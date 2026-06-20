@@ -11,6 +11,9 @@ import { initSocket } from './socket/slot.socket';
 import { errorHandler } from './middleware/errorHandler';
 
 import authRoutes from './routes/auth.routes';
+import venueRoutes from './routes/player/venues.routes';
+import ownerGroundRoutes from './routes/owner/grounds.routes';
+import ownerSlotRoutes from './routes/owner/slots.routes';
 
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
@@ -34,8 +37,9 @@ app.use('/api', limiter);
 app.get('/health', (_req, res) => res.json({ status: 'ok', env: env.NODE_ENV }));
 
 app.use('/api/v1/auth', authRoutes);
-
-// Phase 2+ routes (venues, slots, bookings, profile, etc.) will be registered here
+app.use('/api/v1/venues', venueRoutes);
+app.use('/api/v1/owner/grounds', ownerGroundRoutes);
+app.use('/api/v1/owner/slots', ownerSlotRoutes);
 
 app.use(errorHandler);
 
