@@ -1,0 +1,67 @@
+import { Schema, model, Document, Types } from 'mongoose';
+
+export interface IBooking extends Document {
+  bookingRef: string;
+  playerId: Types.ObjectId;
+  venueId: Types.ObjectId;
+  pitchId: Types.ObjectId;
+  slotId: Types.ObjectId;
+  venueName: string;
+  venueAddress: string;
+  pitchName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  totalAmount: number;
+  platformFee: number;
+  ownerPayout: number;
+  status: 'pending_payment' | 'confirmed' | 'cancelled' | 'completed';
+  paymentStatus: 'unpaid' | 'paid' | 'refunded';
+  paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
+  paymentRef?: string;
+  paymentExpiry?: Date;
+  cancelledBy?: string;
+  cancelReason?: string;
+  hasReview: boolean;
+  isManual: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const bookingSchema = new Schema<IBooking>(
+  {
+    bookingRef: { type: String, required: true, unique: true, index: true },
+    playerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    venueId: { type: Schema.Types.ObjectId, ref: 'Venue', required: true, index: true },
+    pitchId: { type: Schema.Types.ObjectId, ref: 'Pitch', required: true },
+    slotId: { type: Schema.Types.ObjectId, ref: 'Slot', required: true },
+    venueName: { type: String, required: true },
+    venueAddress: { type: String, required: true },
+    pitchName: { type: String, required: true },
+    date: { type: String, required: true },
+    startTime: { type: String, required: true },
+    endTime: { type: String, required: true },
+    totalAmount: { type: Number, required: true },
+    platformFee: { type: Number, required: true },
+    ownerPayout: { type: Number, required: true },
+    status: {
+      type: String,
+      enum: ['pending_payment', 'confirmed', 'cancelled', 'completed'],
+      default: 'pending_payment',
+      index: true,
+    },
+    paymentStatus: { type: String, enum: ['unpaid', 'paid', 'refunded'], default: 'unpaid' },
+    paymentMethod: { type: String, enum: ['bkash', 'nagad', 'card', 'cash'], default: 'bkash' },
+    paymentRef: String,
+    paymentExpiry: Date,
+    cancelledBy: String,
+    cancelReason: String,
+    hasReview: { type: Boolean, default: false },
+    isManual: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+
+bookingSchema.index({ paymentExpiry: 1 });
+
+export const Booking = model<IBooking>('Booking', bookingSchema);
