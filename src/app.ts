@@ -19,6 +19,11 @@ import ownerBookingRoutes from './routes/owner/bookings.routes';
 import profileRoutes from './routes/player/profile.routes';
 import friendRoutes from './routes/player/friends.routes';
 import reviewRoutes from './routes/player/reviews.routes';
+import ownerDashboardRoutes from './routes/owner/dashboard.routes';
+import ownerReportRoutes from './routes/owner/reports.routes';
+import ownerPayoutRoutes from './routes/owner/payouts.routes';
+import ownerSecurityRoutes from './routes/owner/security.routes';
+import ownerOnboardingRoutes from './routes/owner/onboarding.routes';
 
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
@@ -50,6 +55,11 @@ app.use('/api/v1/owner/bookings', ownerBookingRoutes);
 app.use('/api/v1/profile', profileRoutes);
 app.use('/api/v1/friends', friendRoutes);
 app.use('/api/v1/reviews', reviewRoutes);
+app.use('/api/v1/owner/dashboard', ownerDashboardRoutes);
+app.use('/api/v1/owner/reports', ownerReportRoutes);
+app.use('/api/v1/owner/payouts', ownerPayoutRoutes);
+app.use('/api/v1/owner/security', ownerSecurityRoutes);
+app.use('/api/v1/owner/onboarding', ownerOnboardingRoutes);
 
 app.use(errorHandler);
 

@@ -19,6 +19,8 @@ export interface IUser extends Document {
   currentMatchId?: string;
   hasOwnerAccount: boolean;
   favorites: Types.ObjectId[];
+  twoFaEnabled: boolean;
+  biometricEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,6 +45,8 @@ const userSchema = new Schema<IUser>(
     currentMatchId: String,
     hasOwnerAccount: { type: Boolean, default: false },
     favorites: [{ type: Schema.Types.ObjectId, ref: 'Venue' }],
+    twoFaEnabled: { type: Boolean, default: false },
+    biometricEnabled: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
