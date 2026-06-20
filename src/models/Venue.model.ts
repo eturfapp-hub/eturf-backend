@@ -1,0 +1,65 @@
+import { Schema, model, Document, Types } from 'mongoose';
+
+export interface IVenue extends Document {
+  ownerId: Types.ObjectId;
+  name: string;
+  description: string;
+  address: string;
+  location: { type: 'Point'; coordinates: [number, number] };
+  city: string;
+  coverImage: string;
+  images: string[];
+  amenities: string[];
+  dayRate: number;
+  nightRate: number;
+  avgRating: number;
+  avgAuthenticityRating: number;
+  avgVisibilityRating: number;
+  avgHygieneRating: number;
+  avgFacilityRating: number;
+  avgServiceRating: number;
+  totalReviews: number;
+  status: 'pending' | 'active' | 'suspended' | 'rejected';
+  isApproved: boolean;
+  pitchCount: number;
+  occupancyRate: number;
+  totalRevenue: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const venueSchema = new Schema<IVenue>(
+  {
+    ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    name: { type: String, required: true },
+    description: { type: String, default: '' },
+    address: { type: String, required: true },
+    location: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: [0, 0] },
+    },
+    city: { type: String, required: true, index: true },
+    coverImage: { type: String, default: '' },
+    images: [String],
+    amenities: [String],
+    dayRate: { type: Number, default: 0 },
+    nightRate: { type: Number, default: 0 },
+    avgRating: { type: Number, default: 0 },
+    avgAuthenticityRating: { type: Number, default: 0 },
+    avgVisibilityRating: { type: Number, default: 0 },
+    avgHygieneRating: { type: Number, default: 0 },
+    avgFacilityRating: { type: Number, default: 0 },
+    avgServiceRating: { type: Number, default: 0 },
+    totalReviews: { type: Number, default: 0 },
+    status: { type: String, enum: ['pending', 'active', 'suspended', 'rejected'], default: 'pending', index: true },
+    isApproved: { type: Boolean, default: false, index: true },
+    pitchCount: { type: Number, default: 0 },
+    occupancyRate: { type: Number, default: 0 },
+    totalRevenue: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+venueSchema.index({ location: '2dsphere' });
+
+export const Venue = model<IVenue>('Venue', venueSchema);

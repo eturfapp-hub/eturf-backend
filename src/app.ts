@@ -1,0 +1,56 @@
+import express from 'express';
+import http from 'http';
+import { Server as SocketIOServer } from 'socket.io';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+
+import { env } from './config/env';
+import { connectDB } from './config/database';
+import { initSocket } from './socket/slot.socket';
+import { errorHandler } from './middleware/errorHandler';
+
+import authRoutes from './routes/auth.routes';
+
+import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
+import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
+import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
+
+const app = express();
+const httpServer = http.createServer(app);
+
+const io = new SocketIOServer(httpServer, {
+  cors: { origin: env.FRONTEND_URL, methods: ['GET', 'POST'] },
+});
+initSocket(io);
+
+app.use(helmet());
+app.use(cors({ origin: env.FRONTEND_URL }));
+app.use(express.json());
+
+const limiter = rateLimit({ windowMs: 60 * 1000, max: 100, standardHeaders: true });
+app.use('/api', limiter);
+
+app.get('/health', (_req, res) => res.json({ status: 'ok', env: env.NODE_ENV }));
+
+app.use('/api/v1/auth', authRoutes);
+
+// Phase 2+ routes (venues, slots, bookings, profile, etc.) will be registered here
+
+app.use(errorHandler);
+
+async function bootstrap() {
+  await connectDB();
+
+  registerPaymentExpiryJob();
+  registerSlotCleanupJob();
+  registerWeeklyStatsJob();
+
+  httpServer.listen(Number(env.PORT), () => {
+    console.log(`🚀 PitchPerfect API running on port ${env.PORT} [${env.NODE_ENV}]`);
+  });
+}
+
+bootstrap();
+
+export { io };
