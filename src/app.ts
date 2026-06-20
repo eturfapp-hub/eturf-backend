@@ -16,6 +16,9 @@ import ownerGroundRoutes from './routes/owner/grounds.routes';
 import ownerSlotRoutes from './routes/owner/slots.routes';
 import bookingRoutes from './routes/player/bookings.routes';
 import ownerBookingRoutes from './routes/owner/bookings.routes';
+import profileRoutes from './routes/player/profile.routes';
+import friendRoutes from './routes/player/friends.routes';
+import reviewRoutes from './routes/player/reviews.routes';
 
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
@@ -44,6 +47,9 @@ app.use('/api/v1/owner/grounds', ownerGroundRoutes);
 app.use('/api/v1/owner/slots', ownerSlotRoutes);
 app.use('/api/v1/bookings', bookingRoutes);
 app.use('/api/v1/owner/bookings', ownerBookingRoutes);
+app.use('/api/v1/profile', profileRoutes);
+app.use('/api/v1/friends', friendRoutes);
+app.use('/api/v1/reviews', reviewRoutes);
 
 app.use(errorHandler);
 
