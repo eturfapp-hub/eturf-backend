@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyFirebaseToken } from '../../middleware/auth';
+import { verifyAuthToken } from '../../middleware/auth';
 import { requireRole } from '../../middleware/role';
 import {
   listOwnerBookings,
@@ -9,7 +9,7 @@ import {
 } from '../../controllers/owner/bookings.controller';
 
 const router = Router();
-router.use(verifyFirebaseToken, requireRole('owner', 'admin'));
+router.use(verifyAuthToken, requireRole('owner', 'admin'));
 
 router.get('/', listOwnerBookings);
 router.post('/manual', createManualBooking);

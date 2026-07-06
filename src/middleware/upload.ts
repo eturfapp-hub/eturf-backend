@@ -13,7 +13,7 @@ export function uploadToCloudinary(
     if (!req.file) { next(); return; }
 
     const uploadStream = cloudinary.uploader.upload_stream(
-      { folder: `pitchperfect/${folder}`, resource_type: 'image' },
+      { folder: `eturf/${folder}`, resource_type: 'image' },
       (err: Error | undefined, result: UploadApiResponse | undefined) => {
         if (err) { next(err); return; }
         (req as any).cloudinaryUrl = result?.secure_url;
@@ -39,7 +39,7 @@ export function uploadManyToCloudinary(
         (file) =>
           new Promise<string>((resolve, reject) => {
             const stream = cloudinary.uploader.upload_stream(
-              { folder: `pitchperfect/${folder}`, resource_type: 'image' },
+              { folder: `eturf/${folder}`, resource_type: 'image' },
               (err: Error | undefined, result: UploadApiResponse | undefined) => {
                 if (err) reject(err);
                 else resolve(result!.secure_url);

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyFirebaseToken } from '../../middleware/auth';
+import { verifyAuthToken } from '../../middleware/auth';
 import { memUpload, uploadToCloudinary } from '../../middleware/upload';
 import {
   getProfile,
@@ -16,7 +16,7 @@ import {
 } from '../../controllers/player/profile.controller';
 
 const router = Router();
-router.use(verifyFirebaseToken);
+router.use(verifyAuthToken);
 
 router.get('/', getProfile);
 router.put('/', updateProfile);

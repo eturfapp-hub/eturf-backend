@@ -1,8 +1,8 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
 export interface IUser extends Document {
-  firebaseUid: string;
-  phone: string;
+  firebaseUid?: string;
+  phone?: string;
   name: string;
   profilePhoto?: string;
   email?: string;
@@ -27,11 +27,11 @@ export interface IUser extends Document {
 
 const userSchema = new Schema<IUser>(
   {
-    firebaseUid: { type: String, required: true, unique: true, index: true },
-    phone: { type: String, required: true, unique: true, index: true },
+    firebaseUid: { type: String, unique: true, sparse: true, index: true },
+    phone: { type: String, unique: true, sparse: true, index: true },
     name: { type: String, default: '' },
     profilePhoto: String,
-    email: String,
+    email: { type: String, unique: true, sparse: true, index: true },
     role: { type: String, enum: ['player', 'owner', 'admin'], default: 'player', index: true },
     city: String,
     isVerified: { type: Boolean, default: false },

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyFirebaseToken } from '../../middleware/auth';
+import { verifyAuthToken } from '../../middleware/auth';
 import { requireRole } from '../../middleware/role';
 import {
   listOwnerSlots,
@@ -10,7 +10,7 @@ import {
 } from '../../controllers/owner/slots.controller';
 
 const router = Router();
-router.use(verifyFirebaseToken, requireRole('owner', 'admin'));
+router.use(verifyAuthToken, requireRole('owner', 'admin'));
 
 router.get('/', listOwnerSlots);
 router.post('/', createSlot);
