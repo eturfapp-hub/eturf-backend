@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyFirebaseToken } from '../../middleware/auth';
+import { verifyAuthToken } from '../../middleware/auth';
 import {
   listFriends,
   sendFriendRequest,
@@ -8,7 +8,7 @@ import {
 } from '../../controllers/player/friends.controller';
 
 const router = Router();
-router.use(verifyFirebaseToken);
+router.use(verifyAuthToken);
 
 router.get('/', listFriends);
 router.post('/request/:userId', sendFriendRequest);

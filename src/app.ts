@@ -71,7 +71,7 @@ async function bootstrap() {
   registerWeeklyStatsJob();
 
   httpServer.listen(Number(env.PORT), () => {
-    console.log(`🚀 PitchPerfect API running on port ${env.PORT} [${env.NODE_ENV}]`);
+    console.log(`🚀 Eturf API running on port ${env.PORT} [${env.NODE_ENV}]`);
   });
 }
 

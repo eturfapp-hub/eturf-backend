@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyFirebaseToken } from '../../middleware/auth';
+import { verifyAuthToken } from '../../middleware/auth';
 import {
   listMyBookings,
   getBooking,
@@ -9,7 +9,7 @@ import {
 } from '../../controllers/player/bookings.controller';
 
 const router = Router();
-router.use(verifyFirebaseToken);
+router.use(verifyAuthToken);
 
 router.get('/', listMyBookings);
 router.post('/', makeBooking);

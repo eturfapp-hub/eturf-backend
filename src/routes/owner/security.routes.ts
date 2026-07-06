@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyFirebaseToken } from '../../middleware/auth';
+import { verifyAuthToken } from '../../middleware/auth';
 import { requireRole } from '../../middleware/role';
 import {
   getSecuritySettings,
@@ -11,7 +11,7 @@ import {
 } from '../../controllers/owner/security.controller';
 
 const router = Router();
-router.use(verifyFirebaseToken, requireRole('owner', 'admin'));
+router.use(verifyAuthToken, requireRole('owner', 'admin'));
 
 router.get('/', getSecuritySettings);
 router.put('/2fa', toggle2FA);
