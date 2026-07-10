@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 
 import { env } from './config/env';
 import { connectDB } from './config/database';
+import { verifyCloudinaryConfig } from './config/cloudinary';
 import { initSocket } from './socket/slot.socket';
 import { errorHandler } from './middleware/errorHandler';
 
@@ -65,6 +66,7 @@ app.use(errorHandler);
 
 async function bootstrap() {
   await connectDB();
+  await verifyCloudinaryConfig();
 
   registerPaymentExpiryJob();
   registerSlotCleanupJob();

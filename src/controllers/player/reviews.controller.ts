@@ -1,6 +1,8 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
 import { z } from 'zod';
 import { submitReview } from '../../services/review.service';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { ApiResponse } from '../../utils/ApiResponse';
 
 const reviewSchema = z.object({
   bookingId: z.string(),
@@ -12,21 +14,17 @@ const reviewSchema = z.object({
   comment: z.string().default(''),
 });
 
-export async function createReview(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const body = reviewSchema.parse(req.body);
-    const photos: string[] = (req as any).cloudinaryUrls ?? [];
+export const createReview = asyncHandler(async (req: Request, res: Response) => {
+  const body = reviewSchema.parse(req.body);
+  const photos: string[] = (req as any).cloudinaryUrls ?? [];
 
-    const review = await submitReview({
-      playerId: req.user!._id,
-      playerName: (req as any).userName ?? 'Player',
-      playerPhoto: (req as any).userPhoto,
-      highlightPhotos: photos,
-      ...body,
-    });
+  const review = await submitReview({
+    playerId: req.user!._id,
+    playerName: (req as any).userName ?? 'Player',
+    playerPhoto: (req as any).userPhoto,
+    highlightPhotos: photos,
+    ...body,
+  });
 
-    res.status(201).json({ review });
-  } catch (err) {
-    next(err);
-  }
-}
+  res.status(201).json(new ApiResponse(201, { review }));
+});

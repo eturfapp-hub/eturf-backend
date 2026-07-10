@@ -5,7 +5,7 @@ import { Venue } from '../models/Venue.model';
 import { Pitch } from '../models/Pitch.model';
 import { PlatformConfig } from '../models/PlatformConfig.model';
 import { User } from '../models/User.model';
-import { ConflictError, NotFoundError } from '../middleware/errorHandler';
+import { ConflictError, NotFoundError } from '../utils/ApiError';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { sendNotification } from './notification.service';
 import { Types } from 'mongoose';

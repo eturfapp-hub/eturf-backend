@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { verifyAuthToken } from '../../middleware/auth';
-import { uploadManyToCloudinary } from '../../middleware/upload';
+import { uploadManyToCloudinary } from '../../middleware/multer.middleware';
 import { submitIdentity, submitGround } from '../../controllers/owner/onboarding.controller';
 
 const router = Router();

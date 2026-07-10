@@ -1,46 +1,43 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { Error as MongooseError } from 'mongoose';
+import { MulterError } from 'multer';
+import { ApiError } from '../utils/ApiError';
+import { ApiResponse } from '../utils/ApiResponse';
+import { MAX_FILE_SIZE_BYTES } from './multer.middleware';
 
-export class AppError extends Error {
-  constructor(
-    public statusCode: number,
-    message: string,
-    public code?: string
-  ) {
-    super(message);
-    this.name = 'AppError';
-  }
-}
-
-export class ConflictError extends AppError {
-  constructor(code: string, message = 'Conflict') {
-    super(409, message, code);
-  }
-}
-
-export class NotFoundError extends AppError {
-  constructor(message = 'Not found') {
-    super(404, message);
-  }
-}
+const MAX_UPLOAD_SIZE_MB = MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
 export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ZodError) {
-    res.status(400).json({
-      error: 'Validation error',
-      details: err.flatten().fieldErrors,
-    });
+    res.status(400).json(new ApiResponse(400, { details: err.flatten().fieldErrors }, 'Validation error'));
     return;
   }
 
-  if (err instanceof AppError) {
+  if (err instanceof MulterError) {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? `File too large. Maximum size is ${MAX_UPLOAD_SIZE_MB}MB.`
+        : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE'
+          ? 'Too many files uploaded.'
+          : err.message;
+    res.status(400).json(new ApiResponse(400, null, message));
+    return;
+  }
+
+  if (err instanceof ApiError) {
     res.status(err.statusCode).json({
-      error: err.message,
+      ...new ApiResponse(err.statusCode, err.errors.length ? { errors: err.errors } : null, err.message),
       code: err.code,
     });
     return;
   }
 
+  if (err instanceof MongooseError.CastError) {
+    res.status(400).json(new ApiResponse(400, null, `Invalid ${err.path}: ${err.value}`));
+    return;
+  }
+
   console.error('Unhandled error:', err);
-  res.status(500).json({ error: 'Internal server error' });
+  res.status(500).json(new ApiResponse(500, null, 'Internal server error'));
 }
