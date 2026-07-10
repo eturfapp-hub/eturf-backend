@@ -1,0 +1,65 @@
+import nodemailer from 'nodemailer';
+import { env } from '../config/env';
+import { getOtpEmailTemplate } from '../utils/emailTemplates';
+
+class EmailService {
+  private transporter: nodemailer.Transporter | null = null;
+
+  constructor() {
+    this.initializeTransporter();
+  }
+
+  private initializeTransporter() {
+    if (env.SMTP_USER && env.SMTP_PASS) {
+      console.log('✉️ [EMAIL SERVICE] SMTP user and password detected. Initializing SMTP transport...');
+      this.transporter = nodemailer.createTransport({
+        host: env.SMTP_HOST,
+        port: parseInt(env.SMTP_PORT, 10),
+        secure: env.SMTP_PORT === '465', // True for port 465, false for port 587
+        auth: {
+          user: env.SMTP_USER,
+          pass: env.SMTP_PASS,
+        },
+      });
+    } else {
+      console.log('⚠️ [EMAIL SERVICE] SMTP_USER and SMTP_PASS are not configured. Email service will run in console-fallback mode.');
+    }
+  }
+
+  /**
+   * Sends a verification email containing the OTP to the user.
+   * Falls back to logging to console if SMTP is not configured.
+   */
+  async sendVerificationOtp(email: string, otp: string): Promise<boolean> {
+    const lowercaseEmail = email.toLowerCase();
+    const htmlContent = getOtpEmailTemplate(otp);
+
+    // Print to console for easy developer testing (always handy!)
+    console.log(`\n==================================================`);
+    console.log(`[OTP SERVICE] Code for ${lowercaseEmail} is: ${otp}`);
+    console.log(`==================================================\n`);
+
+    if (!this.transporter) {
+      console.log(`⚠️ [EMAIL SERVICE] SMTP not configured. Skipped sending email to ${lowercaseEmail}.`);
+      return false;
+    }
+
+    const fromAddress = env.SMTP_FROM || `"Eturf BD" <${env.SMTP_USER}>`;
+
+    try {
+      await this.transporter.sendMail({
+        from: fromAddress,
+        to: lowercaseEmail,
+        subject: 'Verify Your Email Address - Eturf BD',
+        html: htmlContent,
+      });
+      console.log(`✉️ [EMAIL SERVICE] Verification email successfully sent to ${lowercaseEmail}`);
+      return true;
+    } catch (error) {
+      console.error(`❌ [EMAIL SERVICE] Failed to send email to ${lowercaseEmail}:`, error);
+      return false;
+    }
+  }
+}
+
+export const emailService = new EmailService();
