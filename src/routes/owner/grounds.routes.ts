@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { verifyAuthToken } from '../../middleware/auth';
 import { requireRole } from '../../middleware/role';
-import { memUpload, uploadManyToCloudinary } from '../../middleware/upload';
+import { uploadManyToCloudinary } from '../../middleware/multer.middleware';
 import {
   listMyVenues,
   createVenue,

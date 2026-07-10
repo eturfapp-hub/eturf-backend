@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { verifyAuthToken } from '../../middleware/auth';
-import { memUpload, uploadToCloudinary } from '../../middleware/upload';
+import { upload, uploadToCloudinary } from '../../middleware/multer.middleware';
 import {
   getProfile,
   updateProfile,
@@ -20,7 +20,7 @@ router.use(verifyAuthToken);
 
 router.get('/', getProfile);
 router.put('/', updateProfile);
-router.post('/avatar', memUpload.single('avatar'), uploadToCloudinary('avatars'), uploadAvatar);
+router.post('/avatar', upload.single('avatar'), uploadToCloudinary('avatars'), uploadAvatar);
 
 router.get('/notifications', getNotifications);
 router.put('/notifications/read', markNotificationsRead);

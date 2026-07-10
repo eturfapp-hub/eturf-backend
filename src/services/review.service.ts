@@ -1,7 +1,7 @@
 import { Review } from '../models/Review.model';
 import { Booking } from '../models/Booking.model';
 import { Venue } from '../models/Venue.model';
-import { ConflictError, NotFoundError } from '../middleware/errorHandler';
+import { ConflictError, NotFoundError } from '../utils/ApiError';
 import { Types } from 'mongoose';
 
 interface SubmitReviewInput {

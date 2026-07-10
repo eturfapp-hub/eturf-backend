@@ -1,13 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
+import { ApiError } from '../utils/ApiError';
 
 export function requireRole(...roles: Array<'player' | 'owner' | 'admin'>) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthenticated' });
+      next(new ApiError(401, 'Unauthenticated'));
       return;
     }
     if (!roles.includes(req.user.role)) {
-      res.status(403).json({ error: `Requires role: ${roles.join(' or ')}` });
+      next(new ApiError(403, `Requires role: ${roles.join(' or ')}`));
       return;
     }
     next();

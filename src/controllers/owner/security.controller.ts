@@ -1,74 +1,52 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
 import { User } from '../../models/User.model';
 import { Device } from '../../models/Device.model';
-import { NotFoundError } from '../../middleware/errorHandler';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { ApiResponse } from '../../utils/ApiResponse';
+import { NotFoundError } from '../../utils/ApiError';
 
-export async function getSecuritySettings(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const user = await User.findById(req.user!._id).select('twoFaEnabled biometricEnabled phone').lean();
-    res.json({
-      twoFaEnabled: user?.twoFaEnabled ?? false,
-      biometricEnabled: user?.biometricEnabled ?? false,
-      phone: user?.phone,
-    });
-  } catch (err) {
-    next(err);
-  }
-}
+export const getSecuritySettings = asyncHandler(async (req: Request, res: Response) => {
+  const user = await User.findById(req.user!._id).select('twoFaEnabled biometricEnabled phone').lean();
+  res.json(new ApiResponse(200, {
+    twoFaEnabled: user?.twoFaEnabled ?? false,
+    biometricEnabled: user?.biometricEnabled ?? false,
+    phone: user?.phone,
+  }));
+});
 
-export async function toggle2FA(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const { enabled } = req.body as { enabled: boolean };
-    const user = await User.findByIdAndUpdate(
-      req.user!._id,
-      { twoFaEnabled: enabled },
-      { new: true }
-    ).lean();
-    res.json({ twoFaEnabled: user?.twoFaEnabled });
-  } catch (err) {
-    next(err);
-  }
-}
+export const toggle2FA = asyncHandler(async (req: Request, res: Response) => {
+  const { enabled } = req.body as { enabled: boolean };
+  const user = await User.findByIdAndUpdate(
+    req.user!._id,
+    { twoFaEnabled: enabled },
+    { new: true }
+  ).lean();
+  res.json(new ApiResponse(200, { twoFaEnabled: user?.twoFaEnabled }));
+});
 
-export async function toggleBiometric(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const { enabled } = req.body as { enabled: boolean };
-    const user = await User.findByIdAndUpdate(
-      req.user!._id,
-      { biometricEnabled: enabled },
-      { new: true }
-    ).lean();
-    res.json({ biometricEnabled: user?.biometricEnabled });
-  } catch (err) {
-    next(err);
-  }
-}
+export const toggleBiometric = asyncHandler(async (req: Request, res: Response) => {
+  const { enabled } = req.body as { enabled: boolean };
+  const user = await User.findByIdAndUpdate(
+    req.user!._id,
+    { biometricEnabled: enabled },
+    { new: true }
+  ).lean();
+  res.json(new ApiResponse(200, { biometricEnabled: user?.biometricEnabled }));
+});
 
-export async function listDevices(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const devices = await Device.find({ userId: req.user!._id }).sort({ lastSeen: -1 }).lean();
-    res.json({ devices });
-  } catch (err) {
-    next(err);
-  }
-}
+export const listDevices = asyncHandler(async (req: Request, res: Response) => {
+  const devices = await Device.find({ userId: req.user!._id }).sort({ lastSeen: -1 }).lean();
+  res.json(new ApiResponse(200, { devices }));
+});
 
-export async function revokeDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const result = await Device.findOneAndDelete({ _id: req.params.deviceId, userId: req.user!._id });
-    if (!result) throw new NotFoundError('Device not found');
-    res.json({ success: true });
-  } catch (err) {
-    next(err);
-  }
-}
+export const revokeDevice = asyncHandler(async (req: Request, res: Response) => {
+  const result = await Device.findOneAndDelete({ _id: req.params.deviceId, userId: req.user!._id });
+  if (!result) throw new NotFoundError('Device not found');
+  res.json(new ApiResponse(200, null, 'Device revoked'));
+});
 
-export async function revokeAllDevices(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    await Device.deleteMany({ userId: req.user!._id });
-    await User.findByIdAndUpdate(req.user!._id, { $unset: { fcmToken: 1 } });
-    res.json({ success: true, message: 'All devices signed out' });
-  } catch (err) {
-    next(err);
-  }
-}
+export const revokeAllDevices = asyncHandler(async (req: Request, res: Response) => {
+  await Device.deleteMany({ userId: req.user!._id });
+  await User.findByIdAndUpdate(req.user!._id, { $unset: { fcmToken: 1 } });
+  res.json(new ApiResponse(200, null, 'All devices signed out'));
+});

@@ -2,15 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.model';
 import { env } from '../config/env';
+import { ApiError } from '../utils/ApiError';
 
 export async function verifyAuthToken(
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction,
 ): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) {
-    res.status(401).json({ error: "Missing or invalid Authorization header" });
+    next(new ApiError(401, "Missing or invalid Authorization header"));
     return;
   }
 
@@ -24,13 +25,11 @@ export async function verifyAuthToken(
 
     const user = await User.findById(decoded.userId).lean();
     if (!user) {
-      res
-        .status(401)
-        .json({ error: "User not found. Please complete registration." });
+      next(new ApiError(401, "User not found. Please complete registration."));
       return;
     }
     if (user.isBlocked) {
-      res.status(403).json({ error: "Account suspended. Contact support." });
+      next(new ApiError(403, "Account suspended. Contact support."));
       return;
     }
     req.user = {
@@ -42,7 +41,7 @@ export async function verifyAuthToken(
     next();
   } catch (err: any) {
     console.error("[verifyAuthToken] Token verification failed:", err?.message);
-    res.status(401).json({ error: "Invalid or expired token", code: "TOKEN_INVALID" });
+    next(new ApiError(401, "Invalid or expired token", [], "TOKEN_INVALID"));
   }
 }
 
