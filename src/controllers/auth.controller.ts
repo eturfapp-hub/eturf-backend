@@ -8,6 +8,7 @@ import { env } from "../config/env";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiResponse } from "../utils/ApiResponse";
 import { ApiError } from "../utils/ApiError";
+import { emailService } from "../services/email.service";
 
 const sendOtpSchema = z.object({
   email: z.string().email(),
@@ -67,10 +68,8 @@ export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
     { upsert: true, new: true }
   );
 
-  // Print to console for easy developer testing
-  console.log(`\n==================================================`);
-  console.log(`[OTP SERVICE] Code for ${lowercaseEmail} is: ${otp}`);
-  console.log(`==================================================\n`);
+  // Send the verification OTP (falls back to console if SMTP is not configured)
+  await emailService.sendVerificationOtp(lowercaseEmail, otp);
 
   res.json(new ApiResponse(200, null, "OTP sent successfully to email"));
 });
