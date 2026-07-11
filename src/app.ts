@@ -26,6 +26,14 @@ import ownerPayoutRoutes from './routes/owner/payouts.routes';
 import ownerSecurityRoutes from './routes/owner/security.routes';
 import ownerOnboardingRoutes from './routes/owner/onboarding.routes';
 
+import adminDashboardRoutes from './routes/admin/dashboard.routes';
+import adminOwnerApplicationRoutes from './routes/admin/ownerApplications.routes';
+import adminVenueRoutes from './routes/admin/venues.routes';
+import adminUserRoutes from './routes/admin/users.routes';
+import adminBookingRoutes from './routes/admin/bookings.routes';
+import adminReportRoutes from './routes/admin/reports.routes';
+import adminPricingRoutes from './routes/admin/pricing.routes';
+
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
 import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
@@ -61,6 +69,14 @@ app.use('/api/v1/owner/reports', ownerReportRoutes);
 app.use('/api/v1/owner/payouts', ownerPayoutRoutes);
 app.use('/api/v1/owner/security', ownerSecurityRoutes);
 app.use('/api/v1/owner/onboarding', ownerOnboardingRoutes);
+
+app.use('/api/v1/admin/dashboard', adminDashboardRoutes);
+app.use('/api/v1/admin/owner-applications', adminOwnerApplicationRoutes);
+app.use('/api/v1/admin/venues', adminVenueRoutes);
+app.use('/api/v1/admin/users', adminUserRoutes);
+app.use('/api/v1/admin/bookings', adminBookingRoutes);
+app.use('/api/v1/admin/reports', adminReportRoutes);
+app.use('/api/v1/admin/pricing-requests', adminPricingRoutes);
 
 app.use(errorHandler);
 

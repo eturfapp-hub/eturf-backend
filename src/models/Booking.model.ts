@@ -14,6 +14,7 @@ export interface IBooking extends Document {
   endTime: string;
   totalAmount: number;
   platformFee: number;
+  taxesFees: number;
   ownerPayout: number;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'completed';
   paymentStatus: 'unpaid' | 'paid' | 'refunded';
@@ -43,6 +44,7 @@ const bookingSchema = new Schema<IBooking>(
     endTime: { type: String, required: true },
     totalAmount: { type: Number, required: true },
     platformFee: { type: Number, required: true },
+    taxesFees: { type: Number, default: 0 },
     ownerPayout: { type: Number, required: true },
     status: {
       type: String,

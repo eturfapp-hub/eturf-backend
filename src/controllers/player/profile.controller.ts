@@ -5,9 +5,12 @@ import { Notification } from '../../models/Notification.model';
 import { Venue } from '../../models/Venue.model';
 import { Promotion } from '../../models/Promotion.model';
 import { Referral } from '../../models/Referral.model';
+import { Otp } from '../../models/Otp.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
+
+const PHONE_OTP_RESEND_COOLDOWN_SECONDS = 60;
 
 const MILESTONE_TIERS = [
   { tier: 'Bronze', minBookings: 0, minPoints: 0, badge: '🥉' },
@@ -17,11 +20,44 @@ const MILESTONE_TIERS = [
   { tier: 'Legend', minBookings: 50, minPoints: 1000, badge: '🏆' },
 ];
 
+const addressSchema = z.object({
+  street: z.string().optional(),
+  area: z.string().optional(),
+  city: z.string().optional(),
+  landmark: z.string().optional(),
+});
+
 const updateProfileSchema = z.object({
   name: z.string().min(2).optional(),
+  username: z
+    .string()
+    .min(3)
+    .max(24)
+    .regex(/^[a-z0-9_]+$/, 'Username may only contain lowercase letters, numbers and underscores')
+    .optional(),
   email: z.string().email().optional(),
   city: z.string().optional(),
+  address: addressSchema.optional(),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
 });
+
+const requestPhoneOtpSchema = z.object({
+  countryCode: z.string().default('+880'),
+  phoneNumber: z.string().min(6),
+});
+
+const confirmPhoneSchema = z.object({
+  countryCode: z.string().default('+880'),
+  phoneNumber: z.string().min(6),
+  otp: z.string().length(6),
+});
+
+function normalizePhone(countryCode: string, phoneNumber: string): string {
+  const digits = phoneNumber.replace(/\D/g, '');
+  const code = countryCode.startsWith('+') ? countryCode : `+${countryCode}`;
+  return `${code}${digits.replace(/^0+/, '')}`;
+}
 
 export const getProfile = asyncHandler(async (req: Request, res: Response) => {
   const user = await User.findById(req.user!._id).lean();
@@ -29,9 +65,65 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
-  const body = updateProfileSchema.parse(req.body);
-  const user = await User.findByIdAndUpdate(req.user!._id, body, { new: true }).lean();
+  const { lat, lng, ...body } = updateProfileSchema.parse(req.body);
+
+  if (body.username) {
+    const taken = await User.findOne({ username: body.username, _id: { $ne: req.user!._id } }).lean();
+    if (taken) throw new ApiError(409, 'Username is already taken');
+  }
+
+  const update: Record<string, any> = { ...body };
+  if (lat !== undefined && lng !== undefined) {
+    update.location = { type: 'Point', coordinates: [lng, lat] };
+  }
+
+  const user = await User.findByIdAndUpdate(req.user!._id, update, { new: true }).lean();
   res.json(new ApiResponse(200, { user }));
+});
+
+export const requestPhoneUpdateOtp = asyncHandler(async (req: Request, res: Response) => {
+  const { countryCode, phoneNumber } = requestPhoneOtpSchema.parse(req.body);
+  const phone = normalizePhone(countryCode, phoneNumber);
+
+  const inUse = await User.findOne({ phone, _id: { $ne: req.user!._id } }).lean();
+  if (inUse) throw new ApiError(409, 'Phone number is already in use');
+
+  const existing = await Otp.findOne({ phone }).lean();
+  if (existing) {
+    const elapsedMs = Date.now() - new Date(existing.createdAt).getTime();
+    const remaining = PHONE_OTP_RESEND_COOLDOWN_SECONDS - Math.floor(elapsedMs / 1000);
+    if (remaining > 0) {
+      throw new ApiError(429, `Please wait ${remaining}s before requesting another code`, [], 'OTP_COOLDOWN');
+    }
+  }
+
+  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+  await Otp.findOneAndUpdate({ phone }, { otp, expiresAt }, { upsert: true, new: true });
+
+  console.log(`[OTP SERVICE] Phone-update code for ${phone} is: ${otp}`);
+
+  res.json(new ApiResponse(200, { resendCooldownSeconds: PHONE_OTP_RESEND_COOLDOWN_SECONDS }, 'OTP sent to phone'));
+});
+
+export const confirmPhoneUpdate = asyncHandler(async (req: Request, res: Response) => {
+  const body = confirmPhoneSchema.parse(req.body);
+  const phone = normalizePhone(body.countryCode, body.phoneNumber);
+
+  const otpRecord = await Otp.findOne({ phone });
+  if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
+  if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
+  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, 'Invalid or expired OTP');
+
+  await Otp.deleteOne({ _id: otpRecord._id });
+
+  const user = await User.findByIdAndUpdate(
+    req.user!._id,
+    { phone, phoneVerified: true },
+    { new: true }
+  ).lean();
+
+  res.json(new ApiResponse(200, { user }, 'Phone number updated'));
 });
 
 export const uploadAvatar = asyncHandler(async (req: Request, res: Response) => {

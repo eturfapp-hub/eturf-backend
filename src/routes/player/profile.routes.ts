@@ -5,6 +5,8 @@ import {
   getProfile,
   updateProfile,
   uploadAvatar,
+  requestPhoneUpdateOtp,
+  confirmPhoneUpdate,
   getNotifications,
   markNotificationsRead,
   getMilestones,
@@ -14,6 +16,14 @@ import {
   removeFavorite,
   getOffers,
 } from '../../controllers/player/profile.controller';
+import {
+  getSecuritySettings,
+  toggle2FA,
+  toggleBiometric,
+  listDevices,
+  revokeDevice,
+  revokeAllDevices,
+} from '../../controllers/owner/security.controller';
 
 const router = Router();
 router.use(verifyAuthToken);
@@ -21,6 +31,16 @@ router.use(verifyAuthToken);
 router.get('/', getProfile);
 router.put('/', updateProfile);
 router.post('/avatar', upload.single('avatar'), uploadToCloudinary('avatars'), uploadAvatar);
+
+router.post('/phone/request-otp', requestPhoneUpdateOtp);
+router.put('/phone/confirm', confirmPhoneUpdate);
+
+router.get('/security', getSecuritySettings);
+router.put('/security/2fa', toggle2FA);
+router.put('/security/biometric', toggleBiometric);
+router.get('/security/devices', listDevices);
+router.delete('/security/devices/:deviceId', revokeDevice);
+router.post('/security/devices/revoke-all', revokeAllDevices);
 
 router.get('/notifications', getNotifications);
 router.put('/notifications/read', markNotificationsRead);

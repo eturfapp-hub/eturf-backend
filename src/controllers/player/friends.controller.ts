@@ -80,3 +80,67 @@ export const removeFriend = asyncHandler(async (req: Request, res: Response) => 
   if (!result) throw new NotFoundError('Friendship not found');
   res.json(new ApiResponse(200, null, 'Friendship removed'));
 });
+
+export const listPendingRequests = asyncHandler(async (req: Request, res: Response) => {
+  const friendships = await Friendship.find({
+    participants: req.user!._id,
+    status: 'pending',
+  }).lean();
+
+  const enriched = await Promise.all(
+    friendships.map(async (f) => {
+      const [a, b] = f.participants as unknown as Types.ObjectId[];
+      const otherId = a.toString() === req.user!._id.toString() ? b : a;
+      const other = await User.findById(otherId).select('name profilePhoto city').lean();
+      return {
+        friendshipId: f._id,
+        direction: f.requestedBy.toString() === req.user!._id.toString() ? 'sent' : 'received',
+        user: other,
+      };
+    })
+  );
+
+  res.json(new ApiResponse(200, { requests: enriched }));
+});
+
+export const declineFriendRequest = asyncHandler(async (req: Request, res: Response) => {
+  const result = await Friendship.findOneAndDelete({
+    _id: req.params.friendshipId,
+    participants: req.user!._id,
+    status: 'pending',
+  });
+  if (!result) throw new NotFoundError('Friend request not found');
+  res.json(new ApiResponse(200, null, 'Friend request declined'));
+});
+
+export const blockUser = asyncHandler(async (req: Request, res: Response) => {
+  const targetId = req.params.userId;
+  if (targetId === req.user!._id.toString()) throw new ApiError(400, 'Cannot block yourself');
+
+  const ids = [req.user!._id, new Types.ObjectId(targetId)].sort((a, b) =>
+    a.toString().localeCompare(b.toString())
+  );
+
+  const friendship = await Friendship.findOneAndUpdate(
+    { participants: { $all: ids } },
+    {
+      $setOnInsert: { participants: ids, requestedBy: req.user!._id },
+      $set: { status: 'blocked', blockedBy: req.user!._id },
+    },
+    { upsert: true, new: true }
+  );
+
+  res.json(new ApiResponse(200, { friendship }, 'User blocked'));
+});
+
+export const unblockUser = asyncHandler(async (req: Request, res: Response) => {
+  const friendship = await Friendship.findOne({
+    _id: req.params.friendshipId,
+    participants: req.user!._id,
+    status: 'blocked',
+    blockedBy: req.user!._id,
+  });
+  if (!friendship) throw new NotFoundError('Blocked relationship not found');
+  await Friendship.deleteOne({ _id: friendship._id });
+  res.json(new ApiResponse(200, null, 'User unblocked'));
+});

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Eturf API",
-    "description": "Full API collection for the Eturf BD backend.\n\n## Setup\n1. Set the `baseUrl` variable (default `http://localhost:4000/api/v1`).\n2. Call **Auth → Send OTP** with your email. Retrieve the 6-digit OTP code from the backend server console.\n3. Call **Auth → Verify OTP** with your email and OTP code. The test script will automatically set the `authToken` collection variable. Every authenticated request sends `Authorization: Bearer {{authToken}}`.\n\nFile-upload endpoints (avatar, venue photos, review photos, NID) use multipart/form-data — attach files in the Body tab.",
+    "description": "Full API collection for the Eturf BD backend.\n\n## Setup\n1. Set the `baseUrl` variable (default `http://localhost:4000/api/v1`).\n2. Call **Auth → Send OTP** with your email (or **Send Phone OTP** with a phone number). Retrieve the 6-digit OTP code from the backend server console.\n3. Call **Auth → Verify OTP** (or **Verify Phone OTP**) with the code. The test script automatically sets the `authToken` collection variable. Every authenticated request sends `Authorization: Bearer {{authToken}}`.\n4. To test **Owner** folders, verify-otp as a user, then have an admin approve their Owner Application (see Admin → Owner Applications) — this flips their role to `owner`.\n5. To test **Admin** folders, verify-otp/login as a user whose `role` is `admin` in MongoDB (the seed script creates `admin@example.com` for this), or promote a user manually.\n\nSince this collection only tracks a single `authToken`, switch roles by re-running **Verify OTP** with a different account's email/phone whenever you need to test a different role.\n\nFile-upload endpoints (avatar, venue photos, review photos, NID, tax documents) use multipart/form-data — attach files in the Body tab.\n\n## Precise location fields\nVenues, owner applications, and user profiles all accept a structured address (`street`, `area`, `city`, `landmark`) plus precise `lat`/`lng` coordinates (stored server-side as a GeoJSON Point with a 2dsphere index) — use real decimal-degree coordinates, not placeholders, so geo-search (`/venues?lat=&lng=&radius=`) and distance fields work correctly.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -14,7 +14,9 @@
     { "key": "userId", "value": "" },
     { "key": "friendshipId", "value": "" },
     { "key": "deviceId", "value": "" },
-    { "key": "payoutMethodId", "value": "" }
+    { "key": "payoutMethodId", "value": "" },
+    { "key": "applicationId", "value": "" },
+    { "key": "pricingRequestId", "value": "" }
   ],
   "auth": {
     "type": "bearer",
@@ -25,7 +27,7 @@
       "name": "Auth",
       "item": [
         {
-          "name": "Send OTP",
+          "name": "Send OTP (email)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -34,20 +36,20 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"player@example.com\"\n}"
             },
-            "description": "Generates a 6-digit OTP code for the specified email and prints it to the backend server logs/console."
+            "description": "Generates a 6-digit OTP code for the specified email and prints it to the backend server logs/console. Rate-limited to 1 request per 60s per email (429 OTP_COOLDOWN otherwise)."
           }
         },
         {
-          "name": "Verify OTP (login / register)",
+          "name": "Verify OTP (email login / register)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "const responseJson = pm.response.json();",
-                  "if (responseJson.token) {",
-                  "    pm.collectionVariables.set(\"authToken\", responseJson.token);",
-                  "    console.log(\"Saved authToken to collection variables: \" + responseJson.token);",
+                  "if (responseJson.data && responseJson.data.token) {",
+                  "    pm.collectionVariables.set(\"authToken\", responseJson.data.token);",
+                  "    console.log(\"Saved authToken to collection variables: \" + responseJson.data.token);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -62,7 +64,48 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"player@example.com\",\n  \"otp\": \"123456\",\n  \"fcmToken\": \"optional-fcm-device-token\",\n  \"deviceName\": \"iPhone 17 Pro\",\n  \"deviceType\": \"ios\",\n  \"referralCode\": \"PITCH-24JK-91\"\n}"
             },
-            "description": "Verifies the 6-digit OTP, upserts the user in MongoDB, and returns { user, role, token }."
+            "description": "Verifies the 6-digit OTP, upserts the user in MongoDB, and returns { user, role, token }. If referralCode is supplied and the account is new, a pending Referral record is created and rewarded when the referee completes their first booking."
+          }
+        },
+        {
+          "name": "Send Phone OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/phone/send-otp", "host": ["{{baseUrl}}"], "path": ["auth", "phone", "send-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"+880\",\n  \"phoneNumber\": \"01712345678\"\n}"
+            },
+            "description": "Matches the phone_login_v2 / otp_verification_v1 mockups. Same 60s resend cooldown as email OTP. Code is printed to the server console."
+          }
+        },
+        {
+          "name": "Verify Phone OTP (login / register)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const responseJson = pm.response.json();",
+                  "if (responseJson.data && responseJson.data.token) {",
+                  "    pm.collectionVariables.set(\"authToken\", responseJson.data.token);",
+                  "    console.log(\"Saved authToken to collection variables: \" + responseJson.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/phone/verify-otp", "host": ["{{baseUrl}}"], "path": ["auth", "phone", "verify-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"+880\",\n  \"phoneNumber\": \"01712345678\",\n  \"otp\": \"123456\",\n  \"fcmToken\": \"optional-fcm-device-token\",\n  \"deviceName\": \"Pixel 9\",\n  \"deviceType\": \"android\",\n  \"referralCode\": \"PITCH-24JK-91\"\n}"
+            },
+            "description": "Same upsert/referral/device/JWT behaviour as email verify, keyed by phone instead."
           }
         },
         {
@@ -103,24 +146,35 @@
               "query": [
                 { "key": "city", "value": "Dhaka", "description": "Case-insensitive city filter" },
                 { "key": "minRating", "value": "4", "description": "Minimum avgRating" },
-                { "key": "sort", "value": "rating", "description": "rating | price | nearest" },
+                { "key": "sort", "value": "rating", "description": "rating | price | newest" },
                 { "key": "amenities", "value": "parking,floodlights", "description": "Comma-separated, must have all", "disabled": true },
-                { "key": "lat", "value": "23.8203", "description": "With lng+radius enables geo search", "disabled": true },
+                { "key": "date", "value": "2026-07-15", "description": "YYYY-MM-DD — only return venues with an available slot on this date", "disabled": true },
+                { "key": "time", "value": "18:00", "description": "HH:MM — combine with date to require a slot covering this time", "disabled": true },
+                { "key": "format", "value": "5-a-side", "description": "5-a-side | 7-a-side | 11-a-side — pitch type filter", "disabled": true },
+                { "key": "lat", "value": "23.8203", "description": "With lng+radius enables geo search; also drives distanceKm in the response", "disabled": true },
                 { "key": "lng", "value": "90.4254", "disabled": true },
-                { "key": "radius", "value": "5000", "description": "Metres", "disabled": true },
+                { "key": "radius", "value": "5", "description": "Kilometres", "disabled": true },
                 { "key": "page", "value": "1" },
                 { "key": "limit", "value": "20" }
               ]
             },
-            "description": "Public — no auth required. Returns approved+active venues."
+            "description": "Public — no auth required (but sending Authorization populates isFavorited per venue). Returns approved+active venues, each with isFavorited and, when lat/lng are supplied, distanceKm."
           }
         },
         {
           "name": "Get Venue Detail",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/venues/{{venueId}}", "host": ["{{baseUrl}}"], "path": ["venues", "{{venueId}}"] },
-            "description": "Returns { venue, pitches, reviews }."
+            "url": {
+              "raw": "{{baseUrl}}/venues/{{venueId}}?lat=23.8203&lng=90.4254",
+              "host": ["{{baseUrl}}"],
+              "path": ["venues", "{{venueId}}"],
+              "query": [
+                { "key": "lat", "value": "23.8203", "description": "Optional — enables distanceKm in the response", "disabled": true },
+                { "key": "lng", "value": "90.4254", "disabled": true }
+              ]
+            },
+            "description": "Returns { venue, pitches, reviews }. venue includes isFavorited, distanceKm (if lat/lng given), and nextAvailableSlot."
           }
         },
         {
@@ -128,12 +182,12 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/venues/{{venueId}}/slots?pitchId={{pitchId}}&date=2026-07-04",
+              "raw": "{{baseUrl}}/venues/{{venueId}}/slots?pitchId={{pitchId}}&date=2026-07-15",
               "host": ["{{baseUrl}}"],
               "path": ["venues", "{{venueId}}", "slots"],
               "query": [
                 { "key": "pitchId", "value": "{{pitchId}}", "description": "Required" },
-                { "key": "date", "value": "2026-07-04", "description": "Required, YYYY-MM-DD" }
+                { "key": "date", "value": "2026-07-15", "description": "Required, YYYY-MM-DD" }
               ]
             }
           }
@@ -204,7 +258,7 @@
               "mode": "raw",
               "raw": "{\n  \"paymentRef\": \"TXN8392017465\"\n}"
             },
-            "description": "Confirms payment before the 15-min expiry. paymentRef optional."
+            "description": "Confirms payment before the 15-min expiry. paymentRef optional. On the player's first-ever confirmed booking, if they were referred, the referrer is automatically rewarded and the Referral record marked 'rewarded'."
           }
         },
         {
@@ -239,9 +293,9 @@
             "url": { "raw": "{{baseUrl}}/profile", "host": ["{{baseUrl}}"], "path": ["profile"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Akifur Rahman\",\n  \"email\": \"akifur@example.com\",\n  \"city\": \"Dhaka\"\n}"
+              "raw": "{\n  \"name\": \"Akifur Rahman\",\n  \"username\": \"akifur_rahman\",\n  \"email\": \"akifur@example.com\",\n  \"city\": \"Dhaka\",\n  \"address\": {\n    \"street\": \"House 12, Road 5\",\n    \"area\": \"Banani\",\n    \"city\": \"Dhaka\",\n    \"landmark\": \"Near Kemal Ataturk Ave\"\n  },\n  \"lat\": 23.7937,\n  \"lng\": 90.4043\n}"
             },
-            "description": "All fields optional. name min 2 chars, email must be valid."
+            "description": "All fields optional (partial update). name min 2 chars, username 3-24 lowercase/digits/underscore (must be unique), email must be valid, address is a structured street/area/city/landmark object, lat/lng store a precise GeoJSON Point on the user."
           }
         },
         {
@@ -252,10 +306,36 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "avatar", "type": "file", "src": [], "description": "Image file, max 5MB" }
+                { "key": "avatar", "type": "file", "src": [], "description": "Image file, max 10MB" }
               ]
             },
-            "description": "multipart/form-data — field name must be `avatar`. Uploaded to Cloudinary pitchperfect/avatars."
+            "description": "multipart/form-data — field name must be `avatar`. Uploaded to Cloudinary eturf/avatars."
+          }
+        },
+        {
+          "name": "Request Phone Update OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/profile/phone/request-otp", "host": ["{{baseUrl}}"], "path": ["profile", "phone", "request-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"+880\",\n  \"phoneNumber\": \"01798765432\"\n}"
+            },
+            "description": "Closes the edit_profile_2 gap — sends an OTP to confirm ownership before the phone number on the account changes. 409 if already used by another account, 429 OTP_COOLDOWN within 60s."
+          }
+        },
+        {
+          "name": "Confirm Phone Update",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/profile/phone/confirm", "host": ["{{baseUrl}}"], "path": ["profile", "phone", "confirm"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"+880\",\n  \"phoneNumber\": \"01798765432\",\n  \"otp\": \"123456\"\n}"
+            },
+            "description": "Verifies the OTP from the previous request and updates User.phone + phoneVerified."
           }
         },
         {
@@ -284,7 +364,7 @@
           "request": {
             "method": "GET",
             "url": { "raw": "{{baseUrl}}/profile/referral", "host": ["{{baseUrl}}"], "path": ["profile", "referral"] },
-            "description": "Returns referral code + invited/earned stats."
+            "description": "Returns referral code + invited/earned stats, now backed by real Referral records created at signup and rewarded on the referee's first confirmed booking."
           }
         },
         {
@@ -315,6 +395,53 @@
             "url": { "raw": "{{baseUrl}}/profile/offers", "host": ["{{baseUrl}}"], "path": ["profile", "offers"] },
             "description": "Active promotions."
           }
+        },
+        {
+          "name": "Get Security Settings",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/profile/security", "host": ["{{baseUrl}}"], "path": ["profile", "security"] },
+            "description": "Same security surface previously owner-only, now available to every authenticated role (player/owner/admin)."
+          }
+        },
+        {
+          "name": "Toggle 2FA",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/profile/security/2fa", "host": ["{{baseUrl}}"], "path": ["profile", "security", "2fa"] },
+            "body": { "mode": "raw", "raw": "{\n  \"enabled\": true\n}" }
+          }
+        },
+        {
+          "name": "Toggle Biometric",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/profile/security/biometric", "host": ["{{baseUrl}}"], "path": ["profile", "security", "biometric"] },
+            "body": { "mode": "raw", "raw": "{\n  \"enabled\": true\n}" }
+          }
+        },
+        {
+          "name": "List Trusted Devices",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/profile/security/devices", "host": ["{{baseUrl}}"], "path": ["profile", "security", "devices"] }
+          }
+        },
+        {
+          "name": "Revoke Device",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/profile/security/devices/{{deviceId}}", "host": ["{{baseUrl}}"], "path": ["profile", "security", "devices", "{{deviceId}}"] }
+          }
+        },
+        {
+          "name": "Revoke All Devices (sign out everywhere)",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/profile/security/devices/revoke-all", "host": ["{{baseUrl}}"], "path": ["profile", "security", "devices", "revoke-all"] }
+          }
         }
       ]
     },
@@ -327,6 +454,14 @@
             "method": "GET",
             "url": { "raw": "{{baseUrl}}/friends", "host": ["{{baseUrl}}"], "path": ["friends"] },
             "description": "Accepted friends with online status."
+          }
+        },
+        {
+          "name": "List Pending Requests",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/friends/requests", "host": ["{{baseUrl}}"], "path": ["friends", "requests"] },
+            "description": "Pending friend requests, both sent and received, each tagged with direction: 'sent' | 'received'."
           }
         },
         {
@@ -345,10 +480,34 @@
           }
         },
         {
-          "name": "Remove Friend / Reject Request",
+          "name": "Decline Friend Request",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/friends/{{friendshipId}}/decline", "host": ["{{baseUrl}}"], "path": ["friends", "{{friendshipId}}", "decline"] },
+            "description": "Distinct from delete — only removes a still-pending request that was sent to you."
+          }
+        },
+        {
+          "name": "Remove Friend",
           "request": {
             "method": "DELETE",
             "url": { "raw": "{{baseUrl}}/friends/{{friendshipId}}", "host": ["{{baseUrl}}"], "path": ["friends", "{{friendshipId}}"] }
+          }
+        },
+        {
+          "name": "Block User",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/friends/block/{{userId}}", "host": ["{{baseUrl}}"], "path": ["friends", "block", "{{userId}}"] },
+            "description": "Creates/updates the Friendship as status=blocked, blockedBy=you. Works even if no friendship existed yet."
+          }
+        },
+        {
+          "name": "Unblock User",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/friends/{{friendshipId}}/block", "host": ["{{baseUrl}}"], "path": ["friends", "{{friendshipId}}", "block"] },
+            "description": "Only the user who placed the block can remove it."
           }
         }
       ]
@@ -417,9 +576,9 @@
             "url": { "raw": "{{baseUrl}}/owner/grounds", "host": ["{{baseUrl}}"], "path": ["owner", "grounds"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Bashundhara Sports Complex\",\n  \"description\": \"Premium 4G artificial turf with FIFA-approved surface.\",\n  \"address\": \"Block C, Bashundhara R/A, Dhaka\",\n  \"city\": \"Dhaka\",\n  \"dayRate\": 2000,\n  \"nightRate\": 2500,\n  \"amenities\": [\"parking\", \"washroom\", \"floodlights\", \"water\", \"changing_room\"],\n  \"lat\": 23.8203,\n  \"lng\": 90.4254\n}"
+              "raw": "{\n  \"name\": \"Bashundhara Sports Complex\",\n  \"description\": \"Premium 4G artificial turf with FIFA-approved surface.\",\n  \"address\": \"Block C, Bashundhara R/A, Dhaka\",\n  \"addressDetails\": {\n    \"street\": \"Block C, Road 8\",\n    \"area\": \"Bashundhara R/A\",\n    \"city\": \"Dhaka\",\n    \"landmark\": \"Near Jamuna Future Park\"\n  },\n  \"city\": \"Dhaka\",\n  \"dayRate\": 2000,\n  \"nightRate\": 2500,\n  \"amenities\": [\"parking\", \"washroom\", \"floodlights\", \"water\", \"changing_room\"],\n  \"lat\": 23.8203,\n  \"lng\": 90.4254\n}"
             },
-            "description": "Creates venue in pending state (admin approval required). lat/lng optional."
+            "description": "Creates venue in pending state (admin approval required — see Admin → Venues → Approve Venue). lat/lng are required precise coordinates; addressDetails is the structured street/area/city/landmark breakdown."
           }
         },
         {
@@ -439,7 +598,7 @@
               "mode": "raw",
               "raw": "{\n  \"name\": \"Bashundhara Sports Complex\",\n  \"dayRate\": 2200,\n  \"nightRate\": 2700,\n  \"amenities\": [\"parking\", \"washroom\", \"floodlights\"]\n}"
             },
-            "description": "All create fields accepted, all optional (partial update)."
+            "description": "All create fields accepted, all optional (partial update). Note: direct dayRate/nightRate edits are allowed here for the owner's own convenience; use the Pricing Request flow if you want an auditable admin-approved rate change instead."
           }
         },
         {
@@ -455,6 +614,59 @@
             },
             "description": "multipart/form-data. First photo becomes the cover image."
           }
+        },
+        {
+          "name": "Create Pitch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/grounds/{{venueId}}/pitches", "host": ["{{baseUrl}}"], "path": ["owner", "grounds", "{{venueId}}", "pitches"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pitch C (7-a-side)\",\n  \"type\": \"7-a-side\",\n  \"surface\": \"artificial\",\n  \"defaultDayRate\": 1800,\n  \"defaultNightRate\": 2300\n}"
+            },
+            "description": "Adds a new court/pitch to your ground. type: 5-a-side | 7-a-side | 11-a-side. surface: artificial | grass | futsal."
+          }
+        },
+        {
+          "name": "Update Pitch",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/grounds/{{venueId}}/pitches/{{pitchId}}", "host": ["{{baseUrl}}"], "path": ["owner", "grounds", "{{venueId}}", "pitches", "{{pitchId}}"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pitch C (7-a-side, resurfaced)\",\n  \"defaultDayRate\": 1900,\n  \"defaultNightRate\": 2400,\n  \"isActive\": true\n}"
+            },
+            "description": "All fields optional (partial update)."
+          }
+        },
+        {
+          "name": "Delete Pitch",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/owner/grounds/{{venueId}}/pitches/{{pitchId}}", "host": ["{{baseUrl}}"], "path": ["owner", "grounds", "{{venueId}}", "pitches", "{{pitchId}}"] }
+          }
+        },
+        {
+          "name": "Request Pricing Change",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/grounds/{{venueId}}/pricing-requests", "host": ["{{baseUrl}}"], "path": ["owner", "grounds", "{{venueId}}", "pricing-requests"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestedDayRate\": 2500,\n  \"requestedNightRate\": 3000,\n  \"reason\": \"Facility upgrade — new floodlights and resurfaced pitch.\"\n}"
+            },
+            "description": "Submits a rate-change request for admin review (see Admin → Pricing Requests). 409 if one is already pending for this venue."
+          }
+        },
+        {
+          "name": "List My Pricing Requests",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/owner/grounds/pricing-requests/mine", "host": ["{{baseUrl}}"], "path": ["owner", "grounds", "pricing-requests", "mine"] }
+          }
         }
       ]
     },
@@ -466,12 +678,12 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/owner/slots?venueId={{venueId}}&date=2026-07-04",
+              "raw": "{{baseUrl}}/owner/slots?venueId={{venueId}}&date=2026-07-15",
               "host": ["{{baseUrl}}"],
               "path": ["owner", "slots"],
               "query": [
                 { "key": "venueId", "value": "{{venueId}}", "description": "Required" },
-                { "key": "date", "value": "2026-07-04", "description": "Required, YYYY-MM-DD" }
+                { "key": "date", "value": "2026-07-15", "description": "Required, YYYY-MM-DD" }
               ]
             }
           }
@@ -484,7 +696,7 @@
             "url": { "raw": "{{baseUrl}}/owner/slots", "host": ["{{baseUrl}}"], "path": ["owner", "slots"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pitchId\": \"{{pitchId}}\",\n  \"venueId\": \"{{venueId}}\",\n  \"date\": \"2026-07-04\",\n  \"startTime\": \"18:00\",\n  \"endTime\": \"19:00\",\n  \"price\": 2500,\n  \"durationMinutes\": 60\n}"
+              "raw": "{\n  \"pitchId\": \"{{pitchId}}\",\n  \"venueId\": \"{{venueId}}\",\n  \"date\": \"2026-07-15\",\n  \"startTime\": \"18:00\",\n  \"endTime\": \"19:00\",\n  \"price\": 2500,\n  \"durationMinutes\": 60\n}"
             }
           }
         },
@@ -496,7 +708,7 @@
             "url": { "raw": "{{baseUrl}}/owner/slots/bulk", "host": ["{{baseUrl}}"], "path": ["owner", "slots", "bulk"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pitchId\": \"{{pitchId}}\",\n  \"venueId\": \"{{venueId}}\",\n  \"startDate\": \"2026-07-04\",\n  \"endDate\": \"2026-07-10\",\n  \"openHour\": 6,\n  \"closeHour\": 23,\n  \"slotDurationMinutes\": 60\n}"
+              "raw": "{\n  \"pitchId\": \"{{pitchId}}\",\n  \"venueId\": \"{{venueId}}\",\n  \"startDate\": \"2026-07-15\",\n  \"endDate\": \"2026-07-21\",\n  \"openHour\": 6,\n  \"closeHour\": 23,\n  \"slotDurationMinutes\": 60\n}"
             },
             "description": "Generates hourly slots for the date range. Day/night pricing applied from the venue's dayRate/nightRate (night starts 18:00). openHour default 6, closeHour default 23."
           }
@@ -551,7 +763,7 @@
             "url": { "raw": "{{baseUrl}}/owner/bookings/manual", "host": ["{{baseUrl}}"], "path": ["owner", "bookings", "manual"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pitchId\": \"{{pitchId}}\",\n  \"venueId\": \"{{venueId}}\",\n  \"slotId\": \"{{slotId}}\",\n  \"category\": \"walk-in\",\n  \"teamName\": \"Team Falcons\",\n  \"phone\": \"+8801712345678\",\n  \"paymentStatus\": \"paid\",\n  \"rate\": 2500,\n  \"date\": \"2026-07-04\",\n  \"startTime\": \"18:00\",\n  \"endTime\": \"19:00\"\n}"
+              "raw": "{\n  \"pitchId\": \"{{pitchId}}\",\n  \"venueId\": \"{{venueId}}\",\n  \"slotId\": \"{{slotId}}\",\n  \"category\": \"walk-in\",\n  \"teamName\": \"Team Falcons\",\n  \"phone\": \"+8801712345678\",\n  \"paymentStatus\": \"paid\",\n  \"rate\": 2500,\n  \"date\": \"2026-07-15\",\n  \"startTime\": \"18:00\",\n  \"endTime\": \"19:00\"\n}"
             },
             "description": "category: walk-in | maintenance. paymentStatus: paid | unpaid (default unpaid). phone optional."
           }
@@ -632,7 +844,8 @@
           "name": "List Payout Methods",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/owner/payouts/methods", "host": ["{{baseUrl}}"], "path": ["owner", "payouts", "methods"] }
+            "url": { "raw": "{{baseUrl}}/owner/payouts/methods", "host": ["{{baseUrl}}"], "path": ["owner", "payouts", "methods"] },
+            "description": "Each method now includes verificationStatus (pending|verified|rejected), settlementCycle, and isDefault."
           }
         },
         {
@@ -658,6 +871,13 @@
               "mode": "raw",
               "raw": "{\n  \"bankName\": \"BRAC Bank\",\n  \"accountHolderName\": \"Rakib Hassan\",\n  \"accountNumber\": \"1510203040506\",\n  \"branchName\": \"Banani Branch\"\n}"
             }
+          }
+        },
+        {
+          "name": "Delete Bank Account",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/owner/payouts/bank/{{payoutMethodId}}", "host": ["{{baseUrl}}"], "path": ["owner", "payouts", "bank", "{{payoutMethodId}}"] }
           }
         },
         {
@@ -693,6 +913,14 @@
           }
         },
         {
+          "name": "Set Default Payout Method",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/owner/payouts/{{payoutMethodId}}/default", "host": ["{{baseUrl}}"], "path": ["owner", "payouts", "{{payoutMethodId}}", "default"] },
+            "description": "Marks this method isDefault=true and unsets it on all others."
+          }
+        },
+        {
           "name": "Get Payout Schedule",
           "request": {
             "method": "GET",
@@ -708,7 +936,8 @@
           "name": "Get Security Settings",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/owner/security", "host": ["{{baseUrl}}"], "path": ["owner", "security"] }
+            "url": { "raw": "{{baseUrl}}/owner/security", "host": ["{{baseUrl}}"], "path": ["owner", "security"] },
+            "description": "Same underlying controller as Player → Profile → Security (now mounted for every role at /profile/security too)."
           }
         },
         {
@@ -756,6 +985,14 @@
       "name": "Owner — Onboarding",
       "item": [
         {
+          "name": "Get My Application",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/owner/onboarding", "host": ["{{baseUrl}}"], "path": ["owner", "onboarding"] },
+            "description": "Returns your OwnerApplication (identity, ground, business, tax docs, status, adminNote) or null if you haven't started onboarding."
+          }
+        },
+        {
           "name": "Submit Identity (NID)",
           "request": {
             "method": "POST",
@@ -779,9 +1016,357 @@
             "url": { "raw": "{{baseUrl}}/owner/onboarding/ground", "host": ["{{baseUrl}}"], "path": ["owner", "onboarding", "ground"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"groundName\": \"Green Valley Turf\",\n  \"turfType\": \"5-a-side artificial\",\n  \"dimensions\": \"30m x 20m\",\n  \"address\": \"Gulshan 2 Circle, Dhaka\",\n  \"landmarks\": \"Next to Gulshan Lake Park\"\n}"
+              "raw": "{\n  \"groundName\": \"Green Valley Turf\",\n  \"turfType\": \"5-a-side artificial\",\n  \"dimensions\": \"30m x 20m\",\n  \"address\": \"Gulshan 2 Circle, Dhaka\",\n  \"addressDetails\": {\n    \"street\": \"Road 46, House 7\",\n    \"area\": \"Gulshan 2\",\n    \"city\": \"Dhaka\",\n    \"landmark\": \"Next to Gulshan Lake Park\"\n  },\n  \"lat\": 23.7925,\n  \"lng\": 90.4078,\n  \"landmarks\": \"Next to Gulshan Lake Park\"\n}"
             },
-            "description": "Creates an OwnerApplication for admin approval. landmarks optional."
+            "description": "Creates/updates an OwnerApplication for admin approval (see Admin → Owner Applications → Approve). lat/lng and addressDetails optional but recommended so the auto-created Venue on approval has precise geo data."
+          }
+        },
+        {
+          "name": "Submit Business Details",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/onboarding/business", "host": ["{{baseUrl}}"], "path": ["owner", "onboarding", "business"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessName\": \"Green Valley Sports Ltd.\",\n  \"tradeLicenseNumber\": \"TRAD/DNCC/123456/2025\",\n  \"taxIdNumber\": \"TIN-1234567890\"\n}"
+            },
+            "description": "Closes the owner_settings_quick_actions_update 'Business Details' gap. All fields optional. Requires identity to have been submitted first."
+          }
+        },
+        {
+          "name": "Upload Tax Documents",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/owner/onboarding/tax-documents", "host": ["{{baseUrl}}"], "path": ["owner", "onboarding", "tax-documents"] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "documents", "type": "file", "src": [], "description": "Up to 5 files, field name `documents`" }
+              ]
+            },
+            "description": "multipart/form-data. Closes the 'Tax Documents' gap — files are appended to OwnerApplication.taxDocuments."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Dashboard",
+      "item": [
+        {
+          "name": "Get Admin Dashboard",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/admin/dashboard", "host": ["{{baseUrl}}"], "path": ["admin", "dashboard"] },
+            "description": "Requires admin role. Platform KPIs (users, owners, venues, bookings, gross value, commission), pending owner-application/pricing-request counts, and the 10 most recent bookings — matches admin_dashboard_overview."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Owner Applications",
+      "item": [
+        {
+          "name": "List Owner Applications",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/owner-applications?status=pending&page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "owner-applications"],
+              "query": [
+                { "key": "status", "value": "pending", "description": "pending | approved | rejected | modifications_requested" },
+                { "key": "search", "value": "", "description": "Search ownerName / ownerPhone / groundName", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Matches owner_approval_management's approvals queue."
+          }
+        },
+        {
+          "name": "Get Owner Application",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/admin/owner-applications/{{applicationId}}", "host": ["{{baseUrl}}"], "path": ["admin", "owner-applications", "{{applicationId}}"] }
+          }
+        },
+        {
+          "name": "Approve Owner Application",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/owner-applications/{{applicationId}}/approve", "host": ["{{baseUrl}}"], "path": ["admin", "owner-applications", "{{applicationId}}", "approve"] },
+            "body": { "mode": "raw", "raw": "{\n  \"adminNote\": \"Looks good, welcome aboard!\"\n}" },
+            "description": "Closes the P0 dead-end: flips User.role to 'owner', sets hasOwnerAccount=true, auto-creates a pending Venue from the application's ground details (name/address/addressDetails/location), and sends an owner_approved notification. adminNote optional."
+          }
+        },
+        {
+          "name": "Reject Owner Application",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/owner-applications/{{applicationId}}/reject", "host": ["{{baseUrl}}"], "path": ["admin", "owner-applications", "{{applicationId}}", "reject"] },
+            "body": { "mode": "raw", "raw": "{\n  \"adminNote\": \"NID photo is blurry, please resubmit.\"\n}" },
+            "description": "adminNote is required."
+          }
+        },
+        {
+          "name": "Request Modifications",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/owner-applications/{{applicationId}}/request-modifications", "host": ["{{baseUrl}}"], "path": ["admin", "owner-applications", "{{applicationId}}", "request-modifications"] },
+            "body": { "mode": "raw", "raw": "{\n  \"adminNote\": \"Please provide the ground's exact GPS coordinates.\"\n}" },
+            "description": "adminNote is required."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Venues",
+      "item": [
+        {
+          "name": "List Venues (all)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/venues?status=pending&page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "venues"],
+              "query": [
+                { "key": "status", "value": "pending", "description": "pending | active | suspended | rejected" },
+                { "key": "city", "value": "Dhaka", "disabled": true },
+                { "key": "search", "value": "", "description": "Venue name search", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Matches ground_management's facility table."
+          }
+        },
+        {
+          "name": "Get Venue",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/admin/venues/{{venueId}}", "host": ["{{baseUrl}}"], "path": ["admin", "venues", "{{venueId}}"] }
+          }
+        },
+        {
+          "name": "Approve Venue",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/admin/venues/{{venueId}}/approve", "host": ["{{baseUrl}}"], "path": ["admin", "venues", "{{venueId}}", "approve"] },
+            "description": "Closes the P0 visibility gap: sets status='active', isApproved=true so the venue becomes visible on GET /venues."
+          }
+        },
+        {
+          "name": "Suspend Venue",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/venues/{{venueId}}/suspend", "host": ["{{baseUrl}}"], "path": ["admin", "venues", "{{venueId}}", "suspend"] },
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Repeated player complaints about hygiene.\"\n}" },
+            "description": "reason optional."
+          }
+        },
+        {
+          "name": "Reject Venue",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/admin/venues/{{venueId}}/reject", "host": ["{{baseUrl}}"], "path": ["admin", "venues", "{{venueId}}", "reject"] }
+          }
+        },
+        {
+          "name": "Delete Venue",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/admin/venues/{{venueId}}", "host": ["{{baseUrl}}"], "path": ["admin", "venues", "{{venueId}}"] },
+            "description": "Cascades: also deletes the venue's pitches and any not-yet-booked slots."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Users",
+      "item": [
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?role=player&isBlocked=false&page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"],
+              "query": [
+                { "key": "role", "value": "player", "description": "player | owner | admin", "disabled": true },
+                { "key": "isBlocked", "value": "false", "disabled": true },
+                { "key": "search", "value": "", "description": "Search name/email/phone/username", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Matches user_management's users table (role, totalBookings, isBlocked)."
+          }
+        },
+        {
+          "name": "Get User",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}"] }
+          }
+        },
+        {
+          "name": "Block User",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/block", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "block"] }
+          }
+        },
+        {
+          "name": "Unblock User",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/unblock", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "unblock"] }
+          }
+        },
+        {
+          "name": "Create User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/users", "host": ["{{baseUrl}}"], "path": ["admin", "users"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Support Staff\",\n  \"email\": \"support@example.com\",\n  \"role\": \"admin\"\n}"
+            },
+            "description": "Admin-initiated user creation. Either email or phone is required. role defaults to player."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Bookings",
+      "item": [
+        {
+          "name": "List Bookings (all)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings?status=confirmed&page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "bookings"],
+              "query": [
+                { "key": "status", "value": "confirmed", "description": "pending_payment | confirmed | cancelled | completed", "disabled": true },
+                { "key": "venueId", "value": "{{venueId}}", "disabled": true },
+                { "key": "search", "value": "", "description": "Search bookingRef / venueName", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Platform-wide, not scoped to any single owner — matches booking_management's all-bookings table."
+          }
+        },
+        {
+          "name": "Mark Booking Completed",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/complete", "host": ["{{baseUrl}}"], "path": ["admin", "bookings", "{{bookingId}}", "complete"] },
+            "description": "Only valid from 'confirmed'. Sends a review_reminder notification to the player."
+          }
+        },
+        {
+          "name": "Cancel Booking",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/cancel", "host": ["{{baseUrl}}"], "path": ["admin", "bookings", "{{bookingId}}", "cancel"] },
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Venue reported a scheduling conflict.\"\n}" }
+          }
+        },
+        {
+          "name": "Refund Booking",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/refund", "host": ["{{baseUrl}}"], "path": ["admin", "bookings", "{{bookingId}}", "refund"] },
+            "description": "Only valid when paymentStatus='paid'. Marks paymentStatus='refunded' and notifies the player."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Reports",
+      "item": [
+        {
+          "name": "Revenue Analytics",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/revenue?period=month",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "reports", "revenue"],
+              "query": [{ "key": "period", "value": "month", "description": "week | month | year" }]
+            },
+            "description": "Platform-wide gross booking value, commission, owner payout totals, and a per-city breakdown — matches revenue_analytics."
+          }
+        },
+        {
+          "name": "Export Transactions (JSON or CSV)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/transactions?format=csv",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "reports", "transactions"],
+              "query": [
+                { "key": "from", "value": "2026-07-01", "description": "ISO date, optional", "disabled": true },
+                { "key": "to", "value": "2026-07-31", "description": "ISO date, optional", "disabled": true },
+                { "key": "format", "value": "csv", "description": "Omit for JSON, or 'csv' to download a file" }
+              ]
+            },
+            "description": "The exportable table in revenue_analytics — set format=csv to get a downloadable CSV, or omit for a JSON array."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Pricing Requests",
+      "item": [
+        {
+          "name": "List Pricing Requests",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/pricing-requests?status=pending&page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "pricing-requests"],
+              "query": [
+                { "key": "status", "value": "pending", "description": "pending | approved | rejected" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "The 'pricing-update request' concept referenced by admin_dashboard_overview's Owner Requests panel."
+          }
+        },
+        {
+          "name": "Approve Pricing Request",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/pricing-requests/{{pricingRequestId}}/approve", "host": ["{{baseUrl}}"], "path": ["admin", "pricing-requests", "{{pricingRequestId}}", "approve"] },
+            "body": { "mode": "raw", "raw": "{\n  \"adminNote\": \"Approved — rates align with market.\"\n}" },
+            "description": "Applies requestedDayRate/requestedNightRate straight to the Venue. adminNote optional."
+          }
+        },
+        {
+          "name": "Reject Pricing Request",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/admin/pricing-requests/{{pricingRequestId}}/reject", "host": ["{{baseUrl}}"], "path": ["admin", "pricing-requests", "{{pricingRequestId}}", "reject"] },
+            "body": { "mode": "raw", "raw": "{\n  \"adminNote\": \"Increase too steep for this market — resubmit with a smaller adjustment.\"\n}" },
+            "description": "adminNote is required."
           }
         }
       ]

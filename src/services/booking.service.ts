@@ -5,10 +5,36 @@ import { Venue } from '../models/Venue.model';
 import { Pitch } from '../models/Pitch.model';
 import { PlatformConfig } from '../models/PlatformConfig.model';
 import { User } from '../models/User.model';
+import { Referral } from '../models/Referral.model';
 import { ConflictError, NotFoundError } from '../utils/ApiError';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { sendNotification } from './notification.service';
 import { Types } from 'mongoose';
+
+async function rewardReferralOnFirstBooking(playerId: Types.ObjectId): Promise<void> {
+  const player = await User.findById(playerId).select('referredBy totalBookings').lean();
+  if (!player?.referredBy || player.totalBookings !== 1) return;
+
+  const referral = await Referral.findOne({ referrerUid: player.referredBy, refereeUid: playerId, status: 'pending' });
+  if (!referral) return;
+
+  const config = await PlatformConfig.findOne().lean();
+  const rewardAmount = config?.referralRewardBDT ?? 20;
+
+  referral.status = 'rewarded';
+  referral.rewardAmount = rewardAmount;
+  referral.rewardedAt = new Date();
+  await referral.save();
+
+  await User.findByIdAndUpdate(player.referredBy, { $inc: { totalPoints: rewardAmount } });
+
+  sendNotification(
+    player.referredBy as Types.ObjectId,
+    'booking_confirmed',
+    'Referral Reward Earned!',
+    `You earned ${rewardAmount} points because your referral completed their first booking.`
+  ).catch(() => {});
+}
 
 function generateRef(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
@@ -116,6 +142,7 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
   });
 
   await User.findByIdAndUpdate(playerId, { $inc: { totalBookings: 1 } });
+  rewardReferralOnFirstBooking(playerId).catch(() => {});
 
   emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'booked', booking.date);
 

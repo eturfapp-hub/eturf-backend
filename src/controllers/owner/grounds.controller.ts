@@ -2,23 +2,44 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Venue } from '../../models/Venue.model';
 import { Pitch } from '../../models/Pitch.model';
+import { PricingChangeRequest } from '../../models/PricingChangeRequest.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
+
+const addressDetailsSchema = z.object({
+  street: z.string().optional(),
+  area: z.string().optional(),
+  city: z.string().optional(),
+  landmark: z.string().optional(),
+});
 
 const createVenueSchema = z.object({
   name: z.string().min(2),
   description: z.string().default(''),
   address: z.string().min(5),
+  addressDetails: addressDetailsSchema.optional(),
   city: z.string().min(2),
   dayRate: z.number().positive(),
   nightRate: z.number().positive(),
   amenities: z.array(z.string()).default([]),
-  lat: z.number().optional(),
-  lng: z.number().optional(),
+  lat: z.number(),
+  lng: z.number(),
 });
 
 const updateVenueSchema = createVenueSchema.partial();
+
+const pitchSchema = z.object({
+  name: z.string().min(1),
+  type: z.enum(['5-a-side', '7-a-side', '11-a-side']).default('5-a-side'),
+  surface: z.enum(['artificial', 'grass', 'futsal']).default('artificial'),
+  defaultDayRate: z.number().positive(),
+  defaultNightRate: z.number().positive(),
+});
+
+const updatePitchSchema = pitchSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
 
 export const listMyVenues = asyncHandler(async (req: Request, res: Response) => {
   const venues = await Venue.find({ ownerId: req.user!._id }).lean();
@@ -26,14 +47,14 @@ export const listMyVenues = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const createVenue = asyncHandler(async (req: Request, res: Response) => {
-  const body = createVenueSchema.parse(req.body);
+  const { lat, lng, ...body } = createVenueSchema.parse(req.body);
 
   const venue = await Venue.create({
     ownerId: req.user!._id,
     ...body,
     location: {
       type: 'Point',
-      coordinates: [body.lng ?? 0, body.lat ?? 0],
+      coordinates: [lng, lat],
     },
     status: 'pending',
     isApproved: false,
@@ -84,4 +105,75 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   }
 
   res.json(new ApiResponse(200, { venue }));
+});
+
+async function assertOwnsVenue(venueId: string, ownerId: unknown) {
+  const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
+  if (!venue) throw new NotFoundError('Venue not found');
+  return venue;
+}
+
+export const createPitch = asyncHandler(async (req: Request, res: Response) => {
+  const body = pitchSchema.parse(req.body);
+  await assertOwnsVenue(req.params.venueId, req.user!._id);
+
+  const pitch = await Pitch.create({ venueId: req.params.venueId, ...body, isActive: true });
+  await Venue.findByIdAndUpdate(req.params.venueId, { $inc: { pitchCount: 1 } });
+
+  res.status(201).json(new ApiResponse(201, { pitch }));
+});
+
+export const updatePitch = asyncHandler(async (req: Request, res: Response) => {
+  const body = updatePitchSchema.parse(req.body);
+  await assertOwnsVenue(req.params.venueId, req.user!._id);
+
+  const pitch = await Pitch.findOneAndUpdate(
+    { _id: req.params.pitchId, venueId: req.params.venueId },
+    body,
+    { new: true }
+  );
+  if (!pitch) throw new NotFoundError('Pitch not found');
+
+  res.json(new ApiResponse(200, { pitch }));
+});
+
+export const deletePitch = asyncHandler(async (req: Request, res: Response) => {
+  await assertOwnsVenue(req.params.venueId, req.user!._id);
+
+  const pitch = await Pitch.findOneAndDelete({ _id: req.params.pitchId, venueId: req.params.venueId });
+  if (!pitch) throw new NotFoundError('Pitch not found');
+
+  await Venue.findByIdAndUpdate(req.params.venueId, { $inc: { pitchCount: -1 } });
+  res.json(new ApiResponse(200, null, 'Pitch removed'));
+});
+
+const pricingRequestSchema = z.object({
+  requestedDayRate: z.number().positive(),
+  requestedNightRate: z.number().positive(),
+  reason: z.string().optional(),
+});
+
+export const requestPricingChange = asyncHandler(async (req: Request, res: Response) => {
+  const body = pricingRequestSchema.parse(req.body);
+  const venue = await assertOwnsVenue(req.params.venueId, req.user!._id);
+
+  const existing = await PricingChangeRequest.findOne({ venueId: venue._id, status: 'pending' }).lean();
+  if (existing) throw new ConflictError('ALREADY_PENDING', 'A pricing change request is already pending review');
+
+  const request = await PricingChangeRequest.create({
+    ownerId: req.user!._id,
+    venueId: venue._id,
+    currentDayRate: venue.dayRate,
+    currentNightRate: venue.nightRate,
+    requestedDayRate: body.requestedDayRate,
+    requestedNightRate: body.requestedNightRate,
+    reason: body.reason,
+  });
+
+  res.status(201).json(new ApiResponse(201, { request }, 'Pricing change request submitted for admin review'));
+});
+
+export const listMyPricingRequests = asyncHandler(async (req: Request, res: Response) => {
+  const requests = await PricingChangeRequest.find({ ownerId: req.user!._id }).sort({ createdAt: -1 }).lean();
+  res.json(new ApiResponse(200, { requests }));
 });

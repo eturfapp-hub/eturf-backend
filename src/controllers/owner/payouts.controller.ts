@@ -66,6 +66,27 @@ export const deleteMfsGateway = asyncHandler(async (req: Request, res: Response)
   res.json(new ApiResponse(200, null, 'Payout method removed'));
 });
 
+export const deleteBankAccount = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PayoutMethod.findOneAndDelete({
+    _id: req.params.id,
+    ownerId: req.user!._id,
+    type: 'bank',
+  });
+  if (!result) throw new NotFoundError('Bank account not found');
+  res.json(new ApiResponse(200, null, 'Bank account removed'));
+});
+
+export const setDefaultPayoutMethod = asyncHandler(async (req: Request, res: Response) => {
+  const method = await PayoutMethod.findOne({ _id: req.params.id, ownerId: req.user!._id });
+  if (!method) throw new NotFoundError('Payout method not found');
+
+  await PayoutMethod.updateMany({ ownerId: req.user!._id }, { isDefault: false });
+  method.isDefault = true;
+  await method.save();
+
+  res.json(new ApiResponse(200, { method }, 'Default payout method updated'));
+});
+
 export const getPayoutSchedule = asyncHandler(async (_req: Request, res: Response) => {
   res.json(new ApiResponse(200, {
     schedule: 'Weekly',

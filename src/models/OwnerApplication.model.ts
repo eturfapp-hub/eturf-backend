@@ -12,12 +12,24 @@ export interface IOwnerApplication extends Document {
   turfType: string;
   dimensions: string;
   address: string;
+  addressDetails?: {
+    street?: string;
+    area?: string;
+    city?: string;
+    landmark?: string;
+  };
+  location?: { type: 'Point'; coordinates: [number, number] };
   landmarks?: string;
   status: 'pending' | 'approved' | 'rejected' | 'modifications_requested';
   adminNote?: string;
   reviewedBy?: Types.ObjectId;
   reviewedAt?: Date;
   submittedAt: Date;
+  createdVenueId?: Types.ObjectId;
+  businessName?: string;
+  tradeLicenseNumber?: string;
+  taxIdNumber?: string;
+  taxDocuments: string[];
 }
 
 const ownerApplicationSchema = new Schema<IOwnerApplication>(
@@ -33,6 +45,16 @@ const ownerApplicationSchema = new Schema<IOwnerApplication>(
     turfType: { type: String, required: true },
     dimensions: { type: String, required: true },
     address: { type: String, required: true },
+    addressDetails: {
+      street: String,
+      area: String,
+      city: String,
+      landmark: String,
+    },
+    location: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: [0, 0] },
+    },
     landmarks: String,
     status: {
       type: String,
@@ -44,8 +66,15 @@ const ownerApplicationSchema = new Schema<IOwnerApplication>(
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: Date,
     submittedAt: { type: Date, default: Date.now, index: true },
+    createdVenueId: { type: Schema.Types.ObjectId, ref: 'Venue' },
+    businessName: String,
+    tradeLicenseNumber: String,
+    taxIdNumber: String,
+    taxDocuments: { type: [String], default: [] },
   },
   { timestamps: true }
 );
+
+ownerApplicationSchema.index({ location: '2dsphere' });
 
 export const OwnerApplication = model<IOwnerApplication>('OwnerApplication', ownerApplicationSchema);
