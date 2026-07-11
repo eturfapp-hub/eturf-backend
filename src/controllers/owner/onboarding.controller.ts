@@ -11,12 +11,28 @@ const identitySchema = z.object({
   nidNumber: z.string().min(10),
 });
 
+const addressDetailsSchema = z.object({
+  street: z.string().optional(),
+  area: z.string().optional(),
+  city: z.string().optional(),
+  landmark: z.string().optional(),
+});
+
 const groundSchema = z.object({
   groundName: z.string().min(2),
   turfType: z.string().min(2),
   dimensions: z.string().min(2),
   address: z.string().min(5),
+  addressDetails: addressDetailsSchema.optional(),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
   landmarks: z.string().optional(),
+});
+
+const businessDetailsSchema = z.object({
+  businessName: z.string().min(2).optional(),
+  tradeLicenseNumber: z.string().optional(),
+  taxIdNumber: z.string().optional(),
 });
 
 export const submitIdentity = asyncHandler(async (req: Request, res: Response) => {
@@ -53,15 +69,52 @@ export const submitIdentity = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const submitGround = asyncHandler(async (req: Request, res: Response) => {
-  const body = groundSchema.parse(req.body);
+  const { lat, lng, ...body } = groundSchema.parse(req.body);
+
+  const update: Record<string, any> = { ...body, submittedAt: new Date() };
+  if (lat !== undefined && lng !== undefined) {
+    update.location = { type: 'Point', coordinates: [lng, lat] };
+  }
 
   const application = await OwnerApplication.findOneAndUpdate(
     { ownerId: req.user!._id },
-    { ...body, submittedAt: new Date() },
+    update,
     { new: true }
   );
 
   if (!application) throw new ApiError(400, 'Submit identity verification first');
 
   res.json(new ApiResponse(200, { application }, 'Ground details submitted for admin approval'));
+});
+
+export const getMyApplication = asyncHandler(async (req: Request, res: Response) => {
+  const application = await OwnerApplication.findOne({ ownerId: req.user!._id }).lean();
+  res.json(new ApiResponse(200, { application }));
+});
+
+export const submitBusinessDetails = asyncHandler(async (req: Request, res: Response) => {
+  const body = businessDetailsSchema.parse(req.body);
+
+  const application = await OwnerApplication.findOneAndUpdate(
+    { ownerId: req.user!._id },
+    body,
+    { new: true }
+  );
+  if (!application) throw new ApiError(400, 'Submit identity verification first');
+
+  res.json(new ApiResponse(200, { application }, 'Business details saved'));
+});
+
+export const uploadTaxDocuments = asyncHandler(async (req: Request, res: Response) => {
+  const urls: string[] = (req as any).cloudinaryUrls ?? [];
+  if (!urls.length) throw new ApiError(400, 'No documents uploaded');
+
+  const application = await OwnerApplication.findOneAndUpdate(
+    { ownerId: req.user!._id },
+    { $push: { taxDocuments: { $each: urls } } },
+    { new: true }
+  );
+  if (!application) throw new ApiError(400, 'Submit identity verification first');
+
+  res.json(new ApiResponse(200, { application }, 'Tax documents uploaded'));
 });

@@ -8,6 +8,11 @@ import {
   getMyVenue,
   updateVenue,
   uploadVenuePhotos,
+  createPitch,
+  updatePitch,
+  deletePitch,
+  requestPricingChange,
+  listMyPricingRequests,
 } from '../../controllers/owner/grounds.controller';
 
 const router = Router();
@@ -18,5 +23,12 @@ router.post('/', createVenue);
 router.get('/:venueId', getMyVenue);
 router.put('/:venueId', updateVenue);
 router.post('/:venueId/photos', uploadManyToCloudinary('venues', 'photos', 6), uploadVenuePhotos);
+
+router.post('/:venueId/pitches', createPitch);
+router.put('/:venueId/pitches/:pitchId', updatePitch);
+router.delete('/:venueId/pitches/:pitchId', deletePitch);
+
+router.post('/:venueId/pricing-requests', requestPricingChange);
+router.get('/pricing-requests/mine', listMyPricingRequests);
 
 export default router;

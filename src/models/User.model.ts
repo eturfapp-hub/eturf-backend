@@ -1,13 +1,24 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
+export interface IUserAddress {
+  street?: string;
+  area?: string;
+  city?: string;
+  landmark?: string;
+}
+
 export interface IUser extends Document {
   firebaseUid?: string;
   phone?: string;
+  phoneVerified: boolean;
   name: string;
+  username?: string;
   profilePhoto?: string;
   email?: string;
   role: 'player' | 'owner' | 'admin';
   city?: string;
+  address?: IUserAddress;
+  location?: { type: 'Point'; coordinates: [number, number] };
   isVerified: boolean;
   isBlocked: boolean;
   fcmToken?: string;
@@ -29,11 +40,23 @@ const userSchema = new Schema<IUser>(
   {
     firebaseUid: { type: String, unique: true, sparse: true, index: true },
     phone: { type: String, unique: true, sparse: true, index: true },
+    phoneVerified: { type: Boolean, default: false },
     name: { type: String, default: '' },
+    username: { type: String, unique: true, sparse: true, index: true, lowercase: true, trim: true },
     profilePhoto: String,
     email: { type: String, unique: true, sparse: true, index: true },
     role: { type: String, enum: ['player', 'owner', 'admin'], default: 'player', index: true },
     city: String,
+    address: {
+      street: String,
+      area: String,
+      city: String,
+      landmark: String,
+    },
+    location: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: [0, 0] },
+    },
     isVerified: { type: Boolean, default: false },
     isBlocked: { type: Boolean, default: false },
     fcmToken: String,
@@ -52,5 +75,6 @@ const userSchema = new Schema<IUser>(
 );
 
 userSchema.index({ city: 1 });
+userSchema.index({ location: '2dsphere' });
 
 export const User = model<IUser>('User', userSchema);

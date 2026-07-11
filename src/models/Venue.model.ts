@@ -1,10 +1,18 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
+export interface IVenueAddress {
+  street?: string;
+  area?: string;
+  city?: string;
+  landmark?: string;
+}
+
 export interface IVenue extends Document {
   ownerId: Types.ObjectId;
   name: string;
   description: string;
   address: string;
+  addressDetails?: IVenueAddress;
   location: { type: 'Point'; coordinates: [number, number] };
   city: string;
   coverImage: string;
@@ -34,6 +42,12 @@ const venueSchema = new Schema<IVenue>(
     name: { type: String, required: true },
     description: { type: String, default: '' },
     address: { type: String, required: true },
+    addressDetails: {
+      street: String,
+      area: String,
+      city: String,
+      landmark: String,
+    },
     location: {
       type: { type: String, enum: ['Point'], default: 'Point' },
       coordinates: { type: [Number], default: [0, 0] },

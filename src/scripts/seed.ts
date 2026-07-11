@@ -39,11 +39,14 @@ async function seed() {
   const player = await User.create({
     email: 'player@example.com',
     name: 'Demo Player',
+    username: 'demo_player',
     role: 'player',
     isVerified: true,
     referralCode: 'PITCH-PLAYR-01',
     phone: '01700000003',
     firebaseUid: 'mock-uid-player-01',
+    address: { street: 'House 12, Road 5', area: 'Banani', city: 'Dhaka', landmark: 'Near Kemal Ataturk Ave' },
+    location: { type: 'Point', coordinates: [90.4043, 23.7937] },
   });
 
   console.log(`Users seeded successfully:
@@ -66,6 +69,7 @@ async function seed() {
     name: 'Bashundhara Elite Turf',
     description: 'Premier artificial football turf located in Bashundhara, Dhaka. Offers state-of-the-art facilities, washrooms, parking, and high-intensity floodlights.',
     address: 'Block I, Bashundhara R/A, Dhaka',
+    addressDetails: { street: 'Block I, Road 3', area: 'Bashundhara R/A', city: 'Dhaka', landmark: 'Near Jamuna Future Park' },
     city: 'Dhaka',
     location: { type: 'Point', coordinates: [90.4254, 23.8203] },
     coverImage: 'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
@@ -86,6 +90,7 @@ async function seed() {
     name: 'Dhanmondi Arena',
     description: 'Premium indoor and outdoor sporting complex in Dhanmondi. Features artificial grass pitches perfect for 5-a-side and 7-a-side games.',
     address: 'Road 27, Dhanmondi, Dhaka',
+    addressDetails: { street: 'Road 27, House 14', area: 'Dhanmondi', city: 'Dhaka', landmark: 'Near Rabindra Sarobar' },
     city: 'Dhaka',
     location: { type: 'Point', coordinates: [90.3734, 23.7461] },
     coverImage: 'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&q=80&w=800',
