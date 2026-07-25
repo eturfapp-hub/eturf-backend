@@ -14,6 +14,7 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1, 'CLOUDINARY_API_KEY is required'),
   CLOUDINARY_API_SECRET: z.string().min(1, 'CLOUDINARY_API_SECRET is required'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
+  API_BACKEND_URL: z.string().default('http://localhost:4000'),
   JWT_SECRET: z.string().default('change_me_in_production'),
   SMTP_HOST: z.string().default('smtp.gmail.com'),
   SMTP_PORT: z.string().default('587'),
