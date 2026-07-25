@@ -152,7 +152,7 @@ const customCss = `
     border-bottom-color: var(--brand-600) !important;
   }
 
-  /* 5. Block Code Snippets & Syntax Highlighter Reset (Ensures dark text on light background) */
+  /* 5. Block Code Snippets & Syntax Highlighter Reset (Ensures white text on dark background) */
   .swagger-ui pre,
   .swagger-ui code,
   .swagger-ui .hljs,
@@ -165,10 +165,13 @@ const customCss = `
   .swagger-ui .body-param__text,
   .swagger-ui .body-param__text pre,
   .swagger-ui .curl-command,
-  .swagger-ui .request-url {
-    background-color: var(--surface-muted) !important;
-    background: var(--surface-muted) !important;
-    color: var(--ink-900) !important;
+  .swagger-ui .request-url,
+  .swagger-ui .responses-wrapper pre,
+  .swagger-ui .response-col_description pre,
+  .swagger-ui .responses-table pre {
+    background-color: #2b2b2b !important;
+    background: #2b2b2b !important;
+    color: #ffffff !important;
     border: 1px solid var(--border-strong) !important;
     border-radius: 8px !important;
     padding: 16px !important;
@@ -176,7 +179,7 @@ const customCss = `
     box-shadow: none !important;
   }
 
-  /* Ensure all nested token text inside code blocks is dark (No black-on-black, no white underlines) */
+  /* Ensure all nested token text inside code blocks and response bodies is pure white */
   .swagger-ui pre *,
   .swagger-ui code *,
   .swagger-ui .hljs *,
@@ -184,8 +187,11 @@ const customCss = `
   .swagger-ui .model-example *,
   .swagger-ui .body-param__text *,
   .swagger-ui .curl-command *,
-  .swagger-ui .request-url * {
-    color: var(--ink-900) !important;
+  .swagger-ui .request-url *,
+  .swagger-ui .responses-wrapper pre *,
+  .swagger-ui .response-col_description pre *,
+  .swagger-ui .responses-table pre * {
+    color: #ffffff !important;
     background-color: transparent !important;
     text-shadow: none !important;
     text-decoration: none !important;
