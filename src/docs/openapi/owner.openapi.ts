@@ -100,8 +100,11 @@ registry.registerPath({
     }),
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: GroundSchema.omit({ _id: true, createdAt: true, updatedAt: true }),
+        },
         'application/json': {
-          schema: GroundSchema.omit({ id: true, createdAt: true, updatedAt: true }),
+          schema: GroundSchema.omit({ _id: true, createdAt: true, updatedAt: true }),
         },
       },
     },
@@ -490,6 +493,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: OwnerOnboardingSchema,
+        },
         'application/json': {
           schema: OwnerOnboardingSchema,
         },

@@ -12,14 +12,11 @@ const customCss = `
      the identity to a football turf platform instead of the
      generic SaaS blue/indigo default. POST, Authentication, the
      Authorize button and the primary "Try it out" action all share
-     this one green family so the doc reads as one product instead
-     of a patchwork (the previous version mixed two unrelated
-     greens: #10b981 for Authorize and #16a34a for POST).
-     Module tags (Player / Owner / Admin) are spaced apart on the
-     color wheel — blue, violet, amber — so they stay distinct at a
-     glance, each with a matching bg/border/text triad for contrast.
+     this one green family so the doc reads as one product instead.
      ========================================================= */
   :root {
+    color-scheme: light;
+
     /* Brand — pitch green (primary actions, POST, Auth module) */
     --brand-50:  #ECFDF5;
     --brand-100: #D1FAE5;
@@ -73,6 +70,22 @@ const customCss = `
   .swagger-ui .renderedMarkdown,
   .swagger-ui .renderedMarkdown p {
     color: var(--ink-700) !important;
+    opacity: 1 !important;
+  }
+
+  /* Ensure secondary parameter details (type, format, constraints, checkboxes) are legible */
+  .swagger-ui .parameter__type,
+  .swagger-ui .parameter__type *,
+  .swagger-ui .parameter__format,
+  .swagger-ui .parameter__format *,
+  .swagger-ui .parameter__in,
+  .swagger-ui .parameter__extension,
+  .swagger-ui .parameter__extension *,
+  .swagger-ui .prop-type,
+  .swagger-ui .prop-format,
+  .swagger-ui .parameter__empty_value_toggle,
+  .swagger-ui .parameter__empty_value_toggle * {
+    color: var(--ink-500) !important;
     opacity: 1 !important;
   }
 
@@ -150,7 +163,9 @@ const customCss = `
   .swagger-ui .model-example pre,
   .swagger-ui .microlight,
   .swagger-ui .body-param__text,
-  .swagger-ui .body-param__text pre {
+  .swagger-ui .body-param__text pre,
+  .swagger-ui .curl-command,
+  .swagger-ui .request-url {
     background-color: var(--surface-muted) !important;
     background: var(--surface-muted) !important;
     color: var(--ink-900) !important;
@@ -167,7 +182,9 @@ const customCss = `
   .swagger-ui .hljs *,
   .swagger-ui .highlight-code *,
   .swagger-ui .model-example *,
-  .swagger-ui .body-param__text * {
+  .swagger-ui .body-param__text *,
+  .swagger-ui .curl-command *,
+  .swagger-ui .request-url * {
     color: var(--ink-900) !important;
     background-color: transparent !important;
     text-shadow: none !important;
@@ -402,6 +419,15 @@ const customCss = `
     background: var(--surface-muted) !important;
     border-radius: 6px !important;
     border: 1px solid var(--border-soft) !important;
+  }
+
+  /* Hide any theme toggle button if injected */
+  .dark-mode-toggle,
+  .theme-toggle,
+  .theme-switch,
+  #theme-toggle,
+  #dark-mode-toggle {
+    display: none !important;
   }
 `;
 

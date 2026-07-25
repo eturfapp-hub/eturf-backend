@@ -101,8 +101,11 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }),
+        },
         'application/json': {
-          schema: BookingSchema.pick({ venueId: true, groundId: true, slotIds: true, date: true }),
+          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }),
         },
       },
     },
@@ -147,6 +150,12 @@ registry.registerPath({
     }),
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({
+            method: z.enum(['BKASH', 'NAGAD', 'CARD', 'CASH_AT_TURF']).openapi({ example: 'BKASH' }),
+            transactionId: z.string().optional().openapi({ example: 'TRX982341' }),
+          }),
+        },
         'application/json': {
           schema: z.object({
             method: z.enum(['BKASH', 'NAGAD', 'CARD', 'CASH_AT_TURF']).openapi({ example: 'BKASH' }),
@@ -208,6 +217,11 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({
+            fullName: z.string().optional().openapi({ example: 'Tanvir Ahmed' }),
+          }),
+        },
         'application/json': {
           schema: z.object({
             fullName: z.string().optional().openapi({ example: 'Tanvir Ahmed' }),
@@ -245,6 +259,11 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({
+            phoneNumber: z.string().openapi({ example: '+8801712345678' }),
+          }),
+        },
         'application/json': {
           schema: z.object({
             phoneNumber: z.string().openapi({ example: '+8801712345678' }),
@@ -269,6 +288,12 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({
+            phoneNumber: z.string().openapi({ example: '+8801712345678' }),
+            otp: z.string().length(6).openapi({ example: '584920' }),
+          }),
+        },
         'application/json': {
           schema: z.object({
             phoneNumber: z.string().openapi({ example: '+8801712345678' }),
@@ -307,6 +332,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({ enabled: z.boolean().openapi({ example: true }) }),
+        },
         'application/json': {
           schema: z.object({ enabled: z.boolean().openapi({ example: true }) }),
         },
@@ -575,8 +603,11 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: ReviewSchema.pick({ venueId: true, overallRating: true, comment: true }),
+        },
         'application/json': {
-          schema: ReviewSchema.pick({ venueId: true, rating: true, comment: true }),
+          schema: ReviewSchema.pick({ venueId: true, overallRating: true, comment: true }),
         },
       },
     },
