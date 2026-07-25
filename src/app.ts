@@ -72,6 +72,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Setup Swagger UI Documentation at /docs
 setupSwagger(app);

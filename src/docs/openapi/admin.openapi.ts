@@ -83,6 +83,11 @@ registry.registerPath({
     }),
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: z.object({
+            rejectionReason: z.string().openapi({ example: 'Invalid trade license document.' }),
+          }),
+        },
         'application/json': {
           schema: z.object({
             rejectionReason: z.string().openapi({ example: 'Invalid trade license document.' }),

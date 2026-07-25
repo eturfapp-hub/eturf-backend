@@ -17,6 +17,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: SendEmailOtpRequestSchema,
+        },
         'application/json': {
           schema: SendEmailOtpRequestSchema,
         },
@@ -41,6 +44,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: VerifyEmailOtpRequestSchema,
+        },
         'application/json': {
           schema: VerifyEmailOtpRequestSchema,
         },
@@ -64,6 +70,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: SendPhoneOtpRequestSchema,
+        },
         'application/json': {
           schema: SendPhoneOtpRequestSchema,
         },
@@ -87,6 +96,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: VerifyPhoneOtpRequestSchema,
+        },
         'application/json': {
           schema: VerifyPhoneOtpRequestSchema,
         },
@@ -124,6 +136,9 @@ registry.registerPath({
   request: {
     body: {
       content: {
+        'application/x-www-form-urlencoded': {
+          schema: UpdateFcmTokenRequestSchema,
+        },
         'application/json': {
           schema: UpdateFcmTokenRequestSchema,
         },
