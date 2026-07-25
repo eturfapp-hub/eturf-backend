@@ -50,6 +50,7 @@ initSocket(io);
 
 const allowedOrigins = [
   env.FRONTEND_URL,
+  env.API_BACKEND_URL,
   `http://localhost:${env.PORT}`,
   'http://localhost:3000',
   'http://localhost:4000',

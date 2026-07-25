@@ -63,6 +63,10 @@ Authorization: Bearer <your_access_token>
     },
     servers: [
       {
+        url: env.API_BACKEND_URL,
+        description: 'Configured API Server (from env)',
+      },
+      {
         url: '/',
         description: 'Current Host (Auto-detected)',
       },
