@@ -15,7 +15,7 @@ export interface IUser extends Document {
   username?: string;
   profilePhoto?: string;
   email?: string;
-  role: 'player' | 'owner' | 'admin';
+  role: 'player' | 'owner' | 'staff' | 'admin';
   city?: string;
   address?: IUserAddress;
   location?: { type: 'Point'; coordinates: [number, number] };

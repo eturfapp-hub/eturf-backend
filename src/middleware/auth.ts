@@ -35,7 +35,7 @@ export async function verifyAuthToken(
     req.user = {
       _id: user._id as any,
       firebaseUid: user.firebaseUid || '',
-      role: user.role,
+      role: user.role as any,
       phone: user.phone || '',
     };
     next();
