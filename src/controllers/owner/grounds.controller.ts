@@ -6,6 +6,8 @@ import { PricingChangeRequest } from '../../models/PricingChangeRequest.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
+import { getEffectiveOwnerId } from '../../utils/authHelpers';
+
 
 const addressDetailsSchema = z.object({
   street: z.string().optional(),
@@ -42,7 +44,7 @@ const updatePitchSchema = pitchSchema.partial().extend({
 });
 
 export const listMyVenues = asyncHandler(async (req: Request, res: Response) => {
-  const venues = await Venue.find({ ownerId: req.user!._id }).lean();
+  const venues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).lean();
   res.json(new ApiResponse(200, { venues }));
 });
 
@@ -64,7 +66,7 @@ export const createVenue = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getMyVenue = asyncHandler(async (req: Request, res: Response) => {
-  const venue = await Venue.findOne({ _id: req.params.venueId, ownerId: req.user!._id }).lean();
+  const venue = await Venue.findOne({ _id: req.params.venueId, ownerId: getEffectiveOwnerId(req) }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
   const pitches = await Pitch.find({ venueId: venue._id }).lean();
@@ -80,7 +82,7 @@ export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
   }
 
   const venue = await Venue.findOneAndUpdate(
-    { _id: req.params.venueId, ownerId: req.user!._id },
+    { _id: req.params.venueId, ownerId: getEffectiveOwnerId(req) },
     update,
     { new: true }
   );
@@ -93,7 +95,7 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   if (!urls.length) throw new ApiError(400, 'No photos uploaded');
 
   const venue = await Venue.findOneAndUpdate(
-    { _id: req.params.venueId, ownerId: req.user!._id },
+    { _id: req.params.venueId, ownerId: getEffectiveOwnerId(req) },
     { $push: { images: { $each: urls } }, $setOnInsert: { coverImage: urls[0] } },
     { new: true }
   );
@@ -107,7 +109,8 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   res.json(new ApiResponse(200, { venue }));
 });
 
-async function assertOwnsVenue(venueId: string, ownerId: unknown) {
+async function assertOwnsVenue(venueId: string, req: any) {
+  const ownerId = getEffectiveOwnerId(req);
   const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
   return venue;
@@ -115,7 +118,7 @@ async function assertOwnsVenue(venueId: string, ownerId: unknown) {
 
 export const createPitch = asyncHandler(async (req: Request, res: Response) => {
   const body = pitchSchema.parse(req.body);
-  await assertOwnsVenue(req.params.venueId, req.user!._id);
+  await assertOwnsVenue(req.params.venueId, req);
 
   const pitch = await Pitch.create({ venueId: req.params.venueId, ...body, isActive: true });
   await Venue.findByIdAndUpdate(req.params.venueId, { $inc: { pitchCount: 1 } });
@@ -125,7 +128,7 @@ export const createPitch = asyncHandler(async (req: Request, res: Response) => {
 
 export const updatePitch = asyncHandler(async (req: Request, res: Response) => {
   const body = updatePitchSchema.parse(req.body);
-  await assertOwnsVenue(req.params.venueId, req.user!._id);
+  await assertOwnsVenue(req.params.venueId, req);
 
   const pitch = await Pitch.findOneAndUpdate(
     { _id: req.params.pitchId, venueId: req.params.venueId },
@@ -138,7 +141,7 @@ export const updatePitch = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const deletePitch = asyncHandler(async (req: Request, res: Response) => {
-  await assertOwnsVenue(req.params.venueId, req.user!._id);
+  await assertOwnsVenue(req.params.venueId, req);
 
   const pitch = await Pitch.findOneAndDelete({ _id: req.params.pitchId, venueId: req.params.venueId });
   if (!pitch) throw new NotFoundError('Pitch not found');
@@ -155,13 +158,13 @@ const pricingRequestSchema = z.object({
 
 export const requestPricingChange = asyncHandler(async (req: Request, res: Response) => {
   const body = pricingRequestSchema.parse(req.body);
-  const venue = await assertOwnsVenue(req.params.venueId, req.user!._id);
+  const venue = await assertOwnsVenue(req.params.venueId, req);
 
   const existing = await PricingChangeRequest.findOne({ venueId: venue._id, status: 'pending' }).lean();
   if (existing) throw new ConflictError('ALREADY_PENDING', 'A pricing change request is already pending review');
 
   const request = await PricingChangeRequest.create({
-    ownerId: req.user!._id,
+    ownerId: getEffectiveOwnerId(req),
     venueId: venue._id,
     currentDayRate: venue.dayRate,
     currentNightRate: venue.nightRate,
@@ -174,6 +177,6 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
 });
 
 export const listMyPricingRequests = asyncHandler(async (req: Request, res: Response) => {
-  const requests = await PricingChangeRequest.find({ ownerId: req.user!._id }).sort({ createdAt: -1 }).lean();
+  const requests = await PricingChangeRequest.find({ ownerId: getEffectiveOwnerId(req) }).sort({ createdAt: -1 }).lean();
   res.json(new ApiResponse(200, { requests }));
 });

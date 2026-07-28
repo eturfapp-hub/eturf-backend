@@ -9,7 +9,7 @@ import {
 } from '../../controllers/owner/reports.controller';
 
 const router = Router();
-router.use(verifyAuthToken, requireRole('owner', 'admin'));
+router.use(verifyAuthToken, requireRole('owner', 'staff', 'admin'));
 
 router.get('/summary', getReportSummary);
 router.get('/weekly', getWeeklyChart);

@@ -8,6 +8,8 @@ import { emitSlotUpdate } from '../../socket/slot.socket';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { getEffectiveOwnerId } from '../../utils/authHelpers';
+
 
 const createSlotSchema = z.object({
   pitchId: z.string(),
@@ -33,7 +35,7 @@ export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) =
   const { venueId, date } = req.query as { venueId?: string; date?: string };
   if (!venueId || !date) throw new ApiError(400, 'venueId and date required');
 
-  const venue = await Venue.findOne({ _id: venueId, ownerId: req.user!._id }).lean();
+  const venue = await Venue.findOne({ _id: venueId, ownerId: getEffectiveOwnerId(req) }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
   const slots = await Slot.find({ venueId, date })
@@ -62,7 +64,7 @@ export const createSlot = asyncHandler(async (req: Request, res: Response) => {
 export const createBulkSlots = asyncHandler(async (req: Request, res: Response) => {
   const body = bulkSchema.parse(req.body);
 
-  const venue = await Venue.findOne({ _id: body.venueId, ownerId: req.user!._id }).lean();
+  const venue = await Venue.findOne({ _id: body.venueId, ownerId: getEffectiveOwnerId(req) }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
   const created = await generateSlotsBulk(body);

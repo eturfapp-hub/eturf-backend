@@ -8,6 +8,8 @@ import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { NotFoundError } from '../../utils/ApiError';
+import { getEffectiveOwnerId } from '../../utils/authHelpers';
+
 
 const manualBookingSchema = z.object({
   pitchId: z.string(),
@@ -33,7 +35,7 @@ function generateRef(): string {
 export const listOwnerBookings = asyncHandler(async (req: Request, res: Response) => {
   const { search, status, page = '1', limit = '20' } = req.query as Record<string, string>;
 
-  const myVenues = await Venue.find({ ownerId: req.user!._id }).select('_id').lean();
+  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const filter: Record<string, any> = { venueId: { $in: venueIds } };
@@ -58,7 +60,7 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   const body = manualBookingSchema.parse(req.body);
 
   const [venue, pitch] = await Promise.all([
-    Venue.findOne({ _id: body.venueId, ownerId: req.user!._id }).lean(),
+    Venue.findOne({ _id: body.venueId, ownerId: getEffectiveOwnerId(req) }).lean(),
     Pitch.findById(body.pitchId).lean(),
   ]);
   if (!venue) throw new NotFoundError('Venue not found');

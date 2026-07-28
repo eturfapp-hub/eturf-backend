@@ -37,6 +37,10 @@ export async function verifyAuthToken(
       firebaseUid: user.firebaseUid || '',
       role: user.role as any,
       phone: user.phone || '',
+      ...(user.role === 'staff' && {
+        employerId: user.employerId,
+        permissions: (user.permissions ?? []) as any,
+      }),
     };
     next();
   } catch (err: any) {

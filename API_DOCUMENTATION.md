@@ -29,6 +29,7 @@ the API.
 - [Owner · Payouts](#owner--payouts-apiv1ownerpayouts)
 - [Owner · Security](#owner--security-apiv1ownersecurity)
 - [Owner · Onboarding](#owner--onboarding-apiv1owneronboarding)
+- [Owner · Staff Management](#owner--staff-management-apiv1ownerstaff)
 
 ---
 
@@ -66,12 +67,41 @@ code by email, verifies it, and receives a JWT.
    `verifyAuthToken` middleware re-fetches the user on every request (so a
    blocked/deleted user is rejected immediately, not just at token expiry).
 
-Two authorization layers, applied per-route:
+For phone-based auth, `POST /api/v1/auth/phone/send-otp` and
+`POST /api/v1/auth/phone/verify-otp` follow the same pattern using `phone`
+instead of `email`.
 
-- **`verifyAuthToken`** — requires a valid, non-expired JWT for a
-  non-blocked user. Populates `req.user = { _id, role, phone, firebaseUid }`.
-- **`requireRole('owner', 'admin')`** — layered on top of `verifyAuthToken`
-  on all `/owner/*` routes; rejects anyone whose `role` isn't in the list.
+### Roles
+
+The system supports four roles:
+
+| Role | Description |
+|---|---|
+| `player` | Default role. Can browse venues and make bookings. |
+| `owner` | Venue owner. Full access to their own venues, slots, and bookings. |
+| `staff` | Hired by an Owner. Limited access to that Owner's venues, scoped by delegated permissions. |
+| `admin` | Platform superuser. Full access to all admin endpoints. |
+
+A `staff` user's account contains two additional fields:
+- **`employerId`** — the ObjectId of the Owner who hired them.
+- **`permissions`** — an array of delegated permission tokens granted by the owner.
+
+### Authorization Layers
+
+Three authorization layers are applied per-route:
+
+- **`verifyAuthToken`** — requires a valid, non-expired JWT for a non-blocked user. For `staff` users, populates `req.user = { _id, role, phone, firebaseUid, employerId, permissions }`.
+- **`requireRole('owner', 'staff', 'admin')`** — rejects anyone whose `role` isn't in the list.
+- **`requirePermission('token')`** — for staff-delegated actions. Owners and Admins bypass the check automatically. Staff are granted access only if their `permissions` array contains the required token.
+
+Available permission tokens:
+
+| Token | What it unlocks |
+|---|---|
+| `manage_profile` | Edit venue details, upload cover/gallery photos |
+| `manage_pitches` | Create, update, or deactivate pitches |
+| `request_pricing` | Submit pricing change requests for admin review |
+| `view_financials` | View payout methods, schedule, and earnings reports |
 
 ## Response Envelope
 
@@ -611,13 +641,20 @@ Auth: **required** (any role).
 ---
 
 ## Owner · Grounds (`/api/v1/owner/grounds`)
-Auth: **required**, role `owner` or `admin`.
+Auth: **required**, role `owner`, `staff`, or `admin`.
+
+> **Staff access note**: All GET endpoints are open to any staff member.
+> Write operations require delegated permissions:
+> - `POST /` (create venue) — **owner only**.
+> - `PUT /:venueId`, `POST /:venueId/photos` — requires `manage_profile` permission.
+> - `POST /:venueId/pitches`, `PUT /:venueId/pitches/:pitchId`, `DELETE /:venueId/pitches/:pitchId` — requires `manage_pitches` permission.
+> - `POST /:venueId/pricing-requests` — requires `request_pricing` permission.
 
 ### `GET /`
-List venues owned by the caller. **Response** `200` — `{ "data": { "venues": [ ... ] } }`
+List venues owned by the caller (or employer for staff). **Response** `200` — `{ "data": { "venues": [ ... ] } }`
 
 ### `POST /`
-Create a new venue (starts `pending`/unapproved until admin review).
+**Owner only.** Create a new venue (starts `pending`/unapproved until admin review).
 
 **Body**
 ```json
@@ -637,20 +674,36 @@ Owner's own venue + its pitches. **Response** `200` — `{ "data": { "venue": {.
 **Errors**: `404` `"Venue not found"` (also if it belongs to another owner).
 
 ### `PUT /:venueId`
-Partial update (same fields as create, all optional).
+Partial update (same fields as create, all optional). Requires `manage_profile` permission for staff.
 **Response** `200` — `{ "data": { "venue": { "..." } } }`
 **Errors**: `404` `"Venue not found"`.
 
 ### `POST /:venueId/photos`
 `multipart/form-data`, field `photos`, up to 6 images. Appends to
-`venue.images`; sets `coverImage` if not already set.
+`venue.images`; sets `coverImage` if not already set. Requires `manage_profile` permission for staff.
 **Response** `200` — `{ "data": { "venue": { "images": [...], "coverImage": "..." } } }`
 **Errors**: `400` `"No photos uploaded"`; `404` `"Venue not found"`.
+
+### `POST /:venueId/pitches`
+Create a pitch inside a venue. Requires `manage_pitches` permission for staff.
+
+### `PUT /:venueId/pitches/:pitchId`
+Update pitch name, type, surface, or rates. Requires `manage_pitches` permission for staff.
+
+### `DELETE /:venueId/pitches/:pitchId`
+Delete a pitch. Requires `manage_pitches` permission for staff.
+**Response** `200` — `data: null`, `message: "Pitch removed"`.
+
+### `POST /:venueId/pricing-requests`
+Request a rate change for admin approval. Requires `request_pricing` permission for staff.
+
+### `GET /pricing-requests/mine`
+List pricing change requests submitted by caller (or employer for staff).
 
 ---
 
 ## Owner · Slots (`/api/v1/owner/slots`)
-Auth: **required**, role `owner` or `admin`.
+Auth: **required**, role `owner`, `staff`, or `admin`. Staff see slots scoped to their employer's venues.
 
 ### `GET /`
 **Query params** (both required): `venueId`, `date` (`YYYY-MM-DD`).
@@ -709,8 +762,8 @@ Update price and/or status of a slot.
 ---
 
 ## Owner · Bookings (`/api/v1/owner/bookings`)
-Auth: **required**, role `owner` or `admin`. Scoped to bookings on the
-caller's own venues.
+Auth: **required**, role `owner`, `staff`, or `admin`. Scoped to bookings on the
+caller's own venues (or employer's venues for staff).
 
 ### `GET /`
 **Query params**
@@ -759,7 +812,8 @@ Falls back to a generic "update regarding your booking" message if omitted.
 ---
 
 ## Owner · Dashboard (`/api/v1/owner/dashboard`)
-Auth: **required**, role `owner` or `admin`.
+Auth: **required**, role `owner`, `staff`, or `admin`. Stats are scoped to the
+caller's venues (or employer's venues for staff).
 
 ### `GET /`
 Aggregate stats across all of the caller's venues.
@@ -783,7 +837,8 @@ Last 5 confirmed/completed bookings across the caller's venues.
 ---
 
 ## Owner · Reports (`/api/v1/owner/reports`)
-Auth: **required**, role `owner` or `admin`.
+Auth: **required**, role `owner`, `staff`, or `admin`. All queries are scoped
+to the caller's venues (or employer's venues for staff).
 
 ### `GET /summary`
 **Query**: `period` = `week` (default, 7 days) or `month` (30 days).
@@ -928,3 +983,163 @@ Step 2: submit ground details (requires step 1 to have been submitted first).
 **Response** `200` — `{ "data": { "application": { "status": "pending", "..." } }, "message": "Ground details submitted for admin approval" }`
 **Errors**: `400` `"Submit identity verification first"` if step 1 hasn't
 been completed.
+
+---
+
+## Owner · Staff Management (`/api/v1/owner/staff`)
+Auth: **required**, role `owner` or `admin` **only**. Staff members cannot
+manage other staff. All queries are automatically scoped to the caller's
+hired staff.
+
+> **How it works**: When an owner invites a staff member, a new user
+> account is created with `role: 'staff'`, `employerId` pointing to the
+> owner's `_id`, and a `permissions` array. The staff user logs in with
+> their email/OTP like any other user. Their `employerId` and `permissions`
+> are embedded in the JWT so every protected request automatically resolves
+> the correct owner context without extra DB lookups.
+
+---
+
+### `GET /permissions`
+Returns the list of all available permission tokens with human-readable labels.
+No body required.
+
+**Response** `200`
+```json
+{
+  "data": {
+    "permissions": [
+      { "key": "manage_profile",  "label": "Manage Venue Profile",       "description": "Edit venue details, description, address, and upload photos." },
+      { "key": "manage_pitches",  "label": "Manage Pitches",             "description": "Create, update, or deactivate playing fields." },
+      { "key": "request_pricing", "label": "Request Pricing Changes",    "description": "Submit hourly rate adjustment requests for admin approval." },
+      { "key": "view_financials", "label": "View Financials",            "description": "View payout methods, settlement schedule, and earnings reports." }
+    ]
+  }
+}
+```
+
+---
+
+### `GET /`
+List all staff members hired by the caller.
+
+**Response** `200`
+```json
+{
+  "data": {
+    "staff": [
+      {
+        "_id": "6a50c35858ec1996d1327960",
+        "name": "Arif Hossain",
+        "email": "arif@example.com",
+        "phone": "01712345678",
+        "role": "staff",
+        "permissions": ["manage_profile", "manage_pitches"],
+        "employerId": "6a50c35858ec1996d1327947",
+        "createdAt": "2026-07-28T10:00:00.000Z"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+---
+
+### `POST /`
+Invite/create a new staff member linked to the caller (owner).
+
+**Body**
+```json
+{
+  "email": "arif@example.com",
+  "name": "Arif Hossain",
+  "phone": "01712345678",
+  "permissions": ["manage_profile", "manage_pitches"]
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `email` | string | required, valid email — must be unique in the system |
+| `name` | string | required, min 2 chars |
+| `phone` | string | optional |
+| `permissions` | array | optional, subset of `manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`. Defaults to `[]` (no delegated access). |
+
+**Response** `201`
+```json
+{
+  "data": {
+    "staff": {
+      "_id": "6a50c35858ec1996d1327960",
+      "name": "Arif Hossain",
+      "email": "arif@example.com",
+      "role": "staff",
+      "permissions": ["manage_profile", "manage_pitches"],
+      "employerId": "6a50c35858ec1996d1327947",
+      "createdAt": "2026-07-28T10:00:00.000Z"
+    }
+  },
+  "message": "Staff member added. They can log in using OTP with their email."
+}
+```
+**Errors**: `409` `"An account with this email already exists"`.
+
+---
+
+### `GET /:staffId`
+View a single staff member's profile and permissions.
+
+**Response** `200` — `{ "data": { "staff": { "...full staff object..." } } }`
+**Errors**: `404` `"Staff member not found"` (also returned if the staff member belongs to a different owner).
+
+---
+
+### `PUT /:staffId/permissions`
+Update the delegated permission tokens for a staff member. This completely replaces the existing permissions list.
+
+**Body**
+```json
+{ "permissions": ["manage_profile", "request_pricing", "view_financials"] }
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `permissions` | array | required, subset of the 4 valid tokens. Pass `[]` to revoke all delegated access. |
+
+**Response** `200`
+```json
+{
+  "data": {
+    "staff": {
+      "_id": "6a50c35858ec1996d1327960",
+      "name": "Arif Hossain",
+      "email": "arif@example.com",
+      "permissions": ["manage_profile", "request_pricing", "view_financials"]
+    }
+  },
+  "message": "Permissions updated"
+}
+```
+**Errors**: `404` `"Staff member not found"`.
+
+---
+
+### `DELETE /:staffId`
+Revoke a staff member's access. This does **not** delete the user account —
+it demotes the user's role back to `player` and clears their `employerId`
+and `permissions` fields. The user's email/OTP login will still work but
+they will no longer have access to any owner routes.
+
+**Response** `200` — `data: null`, `message: "Staff access revoked. User account demoted to player."`
+**Errors**: `404` `"Staff member not found"`.
+
+---
+
+> **Security note**: Staff tokens carry `employerId` and `permissions` in
+> `req.user` after `verifyAuthToken`. The `requirePermission()` middleware
+> validates these on every write route. An owner can revoke all access
+> instantly by calling `DELETE /:staffId` or by calling
+> `PUT /:staffId/permissions` with `permissions: []`. The next request the
+> staff member makes will re-read the DB user record and reflect the updated
+> state.
