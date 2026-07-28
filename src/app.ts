@@ -38,6 +38,8 @@ import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
 import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
 
+import { setupSwagger } from './docs/swagger';
+
 const app = express();
 const httpServer = http.createServer(app);
 
@@ -46,9 +48,34 @@ const io = new SocketIOServer(httpServer, {
 });
 initSocket(io);
 
-app.use(helmet());
-app.use(cors({ origin: env.FRONTEND_URL }));
+const allowedOrigins = [
+  env.FRONTEND_URL,
+  env.API_BACKEND_URL,
+  `http://localhost:${env.PORT}`,
+  'http://localhost:3000',
+  'http://localhost:4000',
+  'http://localhost:5000',
+  'https://eturf-backend.onrender.com',
+];
+
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin) || env.NODE_ENV === 'development') {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    credentials: true,
+  })
+);
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Setup Swagger UI Documentation at /docs
+setupSwagger(app);
 
 const limiter = rateLimit({ windowMs: 60 * 1000, max: 100, standardHeaders: true });
 app.use('/api', limiter);
