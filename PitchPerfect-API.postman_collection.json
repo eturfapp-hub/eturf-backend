@@ -16,7 +16,8 @@
     { "key": "deviceId", "value": "" },
     { "key": "payoutMethodId", "value": "" },
     { "key": "applicationId", "value": "" },
-    { "key": "pricingRequestId", "value": "" }
+    { "key": "pricingRequestId", "value": "" },
+    { "key": "staffId", "value": "", "description": "_id of a staff member returned by POST /owner/staff" }
   ],
   "auth": {
     "type": "bearer",
@@ -1367,6 +1368,108 @@
             "url": { "raw": "{{baseUrl}}/admin/pricing-requests/{{pricingRequestId}}/reject", "host": ["{{baseUrl}}"], "path": ["admin", "pricing-requests", "{{pricingRequestId}}", "reject"] },
             "body": { "mode": "raw", "raw": "{\n  \"adminNote\": \"Increase too steep for this market — resubmit with a smaller adjustment.\"\n}" },
             "description": "adminNote is required."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner — Staff Management",
+      "description": "Owner-only endpoints for managing staff accounts. Staff are users with role='staff' linked to the owner via employerId. Owners can grant/revoke any combination of the 4 delegated permission tokens.\n\nRequires authToken from an owner (or admin) account.",
+      "item": [
+        {
+          "name": "List Available Permission Tokens",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/permissions",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "staff", "permissions"]
+            },
+            "description": "Returns all 4 permission tokens (manage_profile, manage_pitches, request_pricing, view_financials) with labels and descriptions. Use this to build permission toggle UIs."
+          }
+        },
+        {
+          "name": "List My Staff",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "staff"]
+            },
+            "description": "Returns all staff members hired by the caller (owner). Each entry includes _id, name, email, phone, role, permissions array, employerId, and createdAt."
+          }
+        },
+        {
+          "name": "Invite Staff Member",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "staff"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"arif@example.com\",\n  \"name\": \"Arif Hossain\",\n  \"phone\": \"01712345678\",\n  \"permissions\": [\"manage_profile\", \"manage_pitches\"]\n}"
+            },
+            "description": "Creates a staff user account linked to the calling owner. The staff member can log in immediately with email OTP. permissions defaults to [] (no delegated access) if omitted.\n\nValid permission tokens: manage_profile | manage_pitches | request_pricing | view_financials\n\nCopy the returned _id into the {{staffId}} variable to test other staff endpoints."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.data && json.data.staff) {",
+                  "  pm.collectionVariables.set('staffId', json.data.staff._id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Staff Member",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "staff", "{{staffId}}"]
+            },
+            "description": "View a single staff member's profile and current permissions. Returns 404 if the staffId belongs to a different owner."
+          }
+        },
+        {
+          "name": "Update Staff Permissions",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/permissions",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "staff", "{{staffId}}", "permissions"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": [\"manage_profile\", \"request_pricing\", \"view_financials\"]\n}"
+            },
+            "description": "Completely replaces the staff member's permissions array. Pass [] to revoke all delegated access without removing the account.\n\nValid tokens: manage_profile | manage_pitches | request_pricing | view_financials"
+          }
+        },
+        {
+          "name": "Revoke Staff Access",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "staff", "{{staffId}}"]
+            },
+            "description": "Demotes the staff member's role back to 'player' and clears their employerId and permissions. The user account is NOT deleted — they can still log in as a regular player. This is the permanent revocation action."
           }
         }
       ]
