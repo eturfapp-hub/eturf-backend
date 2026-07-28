@@ -1,0 +1,487 @@
+# eTurf API Endpoints & Database Mapping
+
+This document provides a comprehensive mapping of all Express REST API endpoints in the eTurf backend to their corresponding database models and collections, along with full schema details and an Entity-Relationship (ER) model.
+
+---
+
+## 1. Database Relationship Map (ER Diagram)
+
+The following diagram visualizes the MongoDB collections (Mongoose models) and how they reference one another via their ObjectIds.
+
+```mermaid
+erDiagram
+    User ||--o{ Booking : "makes (playerId)"
+    User ||--o{ Device : "registers (userId)"
+    User ||--o{ Friendship : "participates (participants, requestedBy, blockedBy)"
+    User ||--o{ Notification : "receives (userId)"
+    User ||--o{ OwnerApplication : "submits (ownerId, reviewedBy)"
+    User ||--o{ PayoutMethod : "configures (ownerId)"
+    User ||--o{ PricingChangeRequest : "requests (ownerId, reviewedBy)"
+    User ||--o{ Referral : "refers / is referred (referrerUid, refereeUid)"
+    User ||--o{ Review : "writes (playerId)"
+    User ||--o{ Slot : "reserves (reservedBy)"
+    User ||--o{ Venue : "owns (ownerId)"
+    
+    Venue ||--o{ Pitch : "contains (venueId)"
+    Venue ||--o{ Slot : "hosts (venueId)"
+    Venue ||--o{ Booking : "receives (venueId)"
+    Venue ||--o{ Review : "gets reviewed (venueId)"
+    Venue ||--o{ OwnerApplication : "created from (createdVenueId)"
+    Venue ||--o{ PricingChangeRequest : "affects (venueId)"
+    
+    Pitch ||--o{ Slot : "has slots (pitchId)"
+    Pitch ||--o{ Booking : "booked on (pitchId)"
+    
+    Slot ||--|| Booking : "linked to (bookingId)"
+    
+    Booking ||--|| Review : "has review (bookingId)"
+```
+
+---
+
+## 2. Database Models & Schema Definitions
+
+Here is a detailed specification of each database model (`src/models/*.ts`) including key fields and their references.
+
+### 2.1 User Model (`User`)
+Represents players, owners, and admins.
+* **`firebaseUid`** (`String`): Unique identifier from Firebase Auth (nullable).
+* **`phone`** (`String`): Unique phone number.
+* **`phoneVerified`** (`Boolean`): Defaults to `false`.
+* **`name`** (`String`): User's name.
+* **`username`** (`String`): Lowercase, trimmed, unique username.
+* **`profilePhoto`** (`String`): URL of avatar image.
+* **`email`** (`String`): Unique, lowercase email.
+* **`role`** (`String`): `'player' | 'owner' | 'admin'`. Defaults to `'player'`.
+* **`city`** (`String`): Location city.
+* **`address`**: Object containing `street`, `area`, `city`, `landmark`.
+* **`location`**: Geospatial index (`Point` coordinates `[longitude, latitude]`).
+* **`isVerified`** (`Boolean`): Platform verification status.
+* **`isBlocked`** (`Boolean`): Suspended state flag.
+* **`fcmToken`** (`String`): Firebase Cloud Messaging token.
+* **`referralCode`** (`String`): Unique code generated for referral system.
+* **`referredBy`** (`ObjectId` → `User`): Who referred this user.
+* **`totalPoints`** (`Number`): Referral/engagement points.
+* **`totalBookings`** (`Number`): Cached count of confirmed bookings.
+* **`lastSeen`** (`Date`): Last API activity timestamp.
+* **`currentMatchId`** (`String`): Real-time match socket identifier.
+* **`hasOwnerAccount`** (`Boolean`): `true` if player has upgraded/owns a venue.
+* **`favorites`** (`ObjectId[]` → `Venue`): Bookmarked venues.
+* **`twoFaEnabled`** (`Boolean`): 2-Factor auth flag.
+* **`biometricEnabled`** (`Boolean`): Mobile biometrics flag.
+
+### 2.2 Venue Model (`Venue`)
+Represents turf complexes owned by an owner.
+* **`ownerId`** (`ObjectId` → `User`): The owner.
+* **`name`** (`String`): Venue name.
+* **`description`** (`String`): Details.
+* **`address`** (`String`): Physical address.
+* **`addressDetails`**: `street`, `area`, `city`, `landmark`.
+* **`location`**: Geospatial index (`Point` coordinates `[longitude, latitude]`).
+* **`city`** (`String`): Location city (indexed).
+* **`coverImage`** (`String`): Cloudinary cover photo URL.
+* **`images`** (`String[]`): Additional photos.
+* **`amenities`** (`String[]`): List of features (e.g. Washroom, Parking).
+* **`dayRate`** (`Number`): Base hourly daytime fee.
+* **`nightRate`** (`Number`): Base hourly nighttime fee.
+* **`avgRating`** (`Number`): Overall review average.
+* **`avgAuthenticityRating` | `avgVisibilityRating` | `avgHygieneRating` | `avgFacilityRating` | `avgServiceRating`**: Breakdown criteria ratings (1-5).
+* **`totalReviews`** (`Number`): Count of reviews.
+* **`status`** (`String`): `'pending' | 'active' | 'suspended' | 'rejected'`.
+* **`isApproved`** (`Boolean`): Approval status.
+* **`pitchCount`** (`Number`): Number of pitches inside the venue.
+* **`occupancyRate`** (`Number`): Statistics calculations.
+* **`totalRevenue`** (`Number`): Statistics calculations.
+
+### 2.3 Pitch Model (`Pitch`)
+Individual playing fields within a venue.
+* **`venueId`** (`ObjectId` → `Venue`): Parent venue.
+* **`name`** (`String`): Pitch designation (e.g., "Pitch A").
+* **`type`** (`String`): `'5-a-side' | '7-a-side' | '11-a-side'`.
+* **`surface`** (`String`): `'artificial' | 'grass' | 'futsal'`.
+* **`defaultDayRate`** (`Number`): Daytime hourly price for this specific pitch.
+* **`defaultNightRate`** (`Number`): Nighttime hourly price for this specific pitch.
+* **`isActive`** (`Boolean`): Availability flag.
+
+### 2.4 Slot Model (`Slot`)
+Hourly schedules available for booking.
+* **`pitchId`** (`ObjectId` → `Pitch`): Associated pitch.
+* **`venueId`** (`ObjectId` → `Venue`): Associated venue.
+* **`date`** (`String`): Date in `YYYY-MM-DD` format.
+* **`startTime`** (`String`): Start time (e.g., `"14:00"`).
+* **`endTime`** (`String`): End time (e.g., `"15:00"`).
+* **`durationMinutes`** (`Number`): defaults to 60.
+* **`price`** (`Number`): Hourly rate (factors day/night rates).
+* **`isNightRate`** (`Boolean`): If slot is after sunset.
+* **`status`** (`String`): `'available' | 'booked' | 'reserved' | 'inactive'`.
+* **`bookingId`** (`ObjectId` → `Booking`): Associated booking if status is `booked`.
+* **`reservedUntil`** (`Date`): Lock expiry timestamp for pending bookings.
+* **`reservedBy`** (`ObjectId` → `User`): The player checkout session owner.
+
+### 2.5 Booking Model (`Booking`)
+Reservations and transactions.
+* **`bookingRef`** (`String`): Unique human-readable booking identifier.
+* **`playerId`** (`ObjectId` → `User`): Booking player.
+* **`venueId`** (`ObjectId` → `Venue`): Venue booked.
+* **`pitchId`** (`ObjectId` → `Pitch`): Pitch booked.
+* **`slotId`** (`ObjectId` → `Slot`): Slot reserved.
+* **`venueName` | `venueAddress` | `pitchName`** (`String`): Snapshot fields to preserve history.
+* **`date` | `startTime` | `endTime`** (`String`): Event timing snapshot.
+* **`totalAmount`** (`Number`): Total price paid.
+* **`platformFee`** (`Number`): Platform commission cut.
+* **`taxesFees`** (`Number`): Municipal/processing fees.
+* **`ownerPayout`** (`Number`): Remaining net payout for the owner.
+* **`status`** (`String`): `'pending_payment' | 'confirmed' | 'cancelled' | 'completed'`.
+* **`paymentStatus`** (`String`): `'unpaid' | 'paid' | 'refunded'`.
+* **`paymentMethod`** (`String`): `'bkash' | 'nagad' | 'card' | 'cash'`.
+* **`paymentRef`** (`String`): Gateway transaction ID.
+* **`paymentExpiry`** (`Date`): Absolute deadline for paying pending reservations.
+* **`cancelledBy`** (`String`): Whom cancelled the booking ('player' | 'owner' | 'admin').
+* **`cancelReason`** (`String`): Reasoning details.
+* **`hasReview`** (`Boolean`): Review status check.
+* **`isManual`** (`Boolean`): `true` if booked manually by owner.
+
+### 2.6 Review Model (`Review`)
+Player feedback for completed bookings.
+* **`playerId`** (`ObjectId` → `User`): Review writer.
+* **`playerName` | `playerPhoto`** (`String`): Snapshot info.
+* **`bookingId`** (`ObjectId` → `Booking`): Associated unique booking.
+* **`venueId`** (`ObjectId` → `Venue`): Rated venue.
+* **`matchType`** (`String`): defaults to `"5v5 Match"`.
+* **`matchDate`** (`String`): Timing snapshot.
+* **`isVerifiedBooking`** (`Boolean`): Always true (only bookings can be reviewed).
+* **`authenticityRating` | `visibilityRating` | `hygieneRating` | `facilityRating` | `serviceRating`** (`Number`): Ratings (1 to 5).
+* **`overallRating`** (`Number`): Calculated average (1 to 5).
+* **`comment`** (`String`): Written critique.
+* **`highlightPhotos`** (`String[]`): Cloudinary uploaded review image URLs.
+
+### 2.7 Friendship Model (`Friendship`)
+Social graph connections between players.
+* **`participants`** (`[ObjectId, ObjectId]` → `User`): The two users involved.
+* **`requestedBy`** (`ObjectId` → `User`): Requester.
+* **`status`** (`String`): `'pending' | 'accepted' | 'blocked'`.
+* **`blockedBy`** (`ObjectId` → `User`): If status is `'blocked'`, which user initiated it.
+
+### 2.8 Device Model (`Device`)
+Notification and security logs.
+* **`userId`** (`ObjectId` → `User`): Connected user.
+* **`deviceName`** (`String`): e.g., `"iPhone 14 Pro"`.
+* **`deviceType`** (`String`): `'ios' | 'android' | 'web'`.
+* **`location`** (`String`): IP geolocation hint.
+* **`fcmToken`** (`String`): Push token (unique).
+* **`isCurrent`** (`Boolean`): Current session device identifier.
+* **`lastSeen`** (`Date`): Last interaction.
+
+### 2.9 Notification Model (`Notification`)
+System events sent to user dashboards.
+* **`userId`** (`ObjectId` → `User`): Recipient.
+* **`type`** (`String`): `'booking_confirmed' | 'booking_cancelled' | 'payment_expiry' | 'friend_request' | 'match_invite' | 'owner_approved' | 'review_reminder'`.
+* **`title`** (`String`): Header.
+* **`body`** (`String`): Main text.
+* **`isRead`** (`Boolean`): Read state.
+* **`refId`** (`String`): ID of target resource.
+* **`refType`** (`String`): `'booking' | 'match' | 'venue'`.
+
+### 2.10 Otp Model (`Otp`)
+One-time security credentials.
+* **`email`** (`String`): Recipient email.
+* **`phone`** (`String`): Recipient phone number.
+* **`otp`** (`String`): 6-digit code.
+* **`expiresAt`** (`Date`): Expiry time. Expired records auto-purged by MongoDB TTL index.
+
+### 2.11 OwnerApplication Model (`OwnerApplication`)
+KYC and registration requests by players wanting to onboard as owners.
+* **`ownerId`** (`ObjectId` → `User`): Applicant.
+* **`ownerName` | `ownerPhone`** (`String`): Contact details.
+* **`nidName` | `nidNumber` | `nidFrontPhoto` | `nidBackPhoto`** (`String`): NID ID verification snapshots.
+* **`groundName` | `turfType` | `dimensions` | `address`** (`String`): Initial venue details.
+* **`addressDetails`**: street, area, city, landmark.
+* **`location`**: Coordinates point.
+* **`landmarks`** (`String`): Nearby landmarks.
+* **`status`** (`String`): `'pending' | 'approved' | 'rejected' | 'modifications_requested'`.
+* **`adminNote`** (`String`): Feedback from reviewer.
+* **`reviewedBy`** (`ObjectId` → `User`): Admin reviewer.
+* **`reviewedAt`** (`Date`): Decision timestamp.
+* **`submittedAt`** (`Date`): Creation timestamp.
+* **`createdVenueId`** (`ObjectId` → `Venue`): Venue created upon approval.
+* **`businessName` | `tradeLicenseNumber` | `taxIdNumber`** (`String`): Business validation.
+* **`taxDocuments`** (`String[]`): Trade license/tax document URLs.
+
+### 2.12 PayoutMethod Model (`PayoutMethod`)
+Settlement channels configured by owners.
+* **`ownerId`** (`ObjectId` → `User`): Owner.
+* **`type`** (`String`): `'bank' | 'bkash' | 'nagad' | 'upay'`.
+* **`isActive`** (`Boolean`): Available status.
+* **`isDefault`** (`Boolean`): Default target channel.
+* **`verificationStatus`** (`String`): `'pending' | 'verified' | 'rejected'`.
+* **`settlementCycle`** (`String`): Defaults to `"Weekly"`.
+* **`bankName` | `accountHolderName` | `accountNumber` | `routingNumber` | `branchName`** (`String`): Bank routing info.
+* **`mfsPhone`** (`String`): Mobile financial services recipient phone.
+
+### 2.13 PlatformConfig Model (`PlatformConfig`)
+Global variables and parameters.
+* **`commissionRate`** (`Number`): Defaults to `0.15` (15%).
+* **`paymentExpiryMinutes`** (`Number`): Defaults to `15`.
+* **`nightRateStartHour`** (`Number`): Hour (0-23) triggering night rate (defaults to 18).
+* **`referralRewardBDT`** (`Number`): BDT reward per referral (defaults to 20).
+* **`maxReviewPhotos`** (`Number`): Defaults to 3.
+* **`reviewSubCategories`** (`String[]`): Subcategories breakdown.
+* **`supportPhone`** (`String`): Contact phone.
+* **`maintenanceMode`** (`Boolean`): Blocks access when `true`.
+* **`appVersion`**: Version locks (`ios`, `android`, `forceUpdate`).
+
+### 2.14 PricingChangeRequest Model (`PricingChangeRequest`)
+Owner submissions to alter active venue rates.
+* **`ownerId`** (`ObjectId` → `User`): Submitting owner.
+* **`venueId`** (`ObjectId` → `Venue`): Affected venue.
+* **`currentDayRate` | `currentNightRate`** (`Number`): Original rates.
+* **`requestedDayRate` | `requestedNightRate`** (`Number`): Target rates.
+* **`reason`** (`String`): Reasoning.
+* **`status`** (`String`): `'pending' | 'approved' | 'rejected'`.
+* **`adminNote`** (`String`): Review comments.
+* **`reviewedBy`** (`ObjectId` → `User`): Approver.
+* **`reviewedAt`** (`Date`): Decision date.
+
+### 2.15 Promotion Model (`Promotion`)
+Discounts and promo codes.
+* **`code`** (`String`): Unique code (e.g. `"WINTER50"`).
+* **`title` | `subtitle`** (`String`): Display copy.
+* **`discount`** (`Number`): Value of deduction.
+* **`type`** (`String`): `'percentage' | 'fixed'`.
+* **`maxUses`** (`Number`): Cap count.
+* **`usedCount`** (`Number`): Total redemptions.
+* **`expiresAt`** (`Date`): Code expiry date.
+* **`isActive`** (`Boolean`): State toggle.
+
+### 2.16 Referral Model (`Referral`)
+Invitation logs.
+* **`referrerUid`** (`ObjectId` → `User`): User sharing code.
+* **`refereeUid`** (`ObjectId` → `User`): User registering.
+* **`code`** (`String`): Code used.
+* **`rewardAmount`** (`Number`): BDT credited.
+* **`status`** (`String`): `'pending' | 'rewarded' | 'invalidated'`.
+* **`rewardedAt`** (`Date`): Transaction date.
+
+---
+
+## 3. Endpoints to Database Mapping Matrix
+
+### 3.1 Authentication endpoints (`/api/v1/auth`)
+
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`POST`** | `/send-otp` | Public | Generates & sends OTP code to email. | `Otp` | **Create**: Creates OTP record. |
+| **`POST`** | `/verify-otp` | Public | Validates OTP. Registers player on first login. | `Otp`, `User` | **Read**: Verifies OTP.<br>**Create**: Saves new User if absent.<br>**Update**: Sets `phoneVerified` or `lastSeen` on User. |
+| **`POST`** | `/phone/send-otp` | Public | Sends OTP verification code to phone number. | `Otp` | **Create**: Creates OTP record. |
+| **`POST`** | `/phone/verify-otp` | Public | Validates phone OTP. Connects phone to account. | `Otp`, `User` | **Read**: Verifies OTP.<br>**Update**: Sets `phoneVerified: true` and updates user object. |
+| **`POST`** | `/logout` | Authenticated | Clears user auth state. | N/A | None (handled via client/jwt invalidation). |
+| **`PUT`** | `/fcm-token` | Authenticated | Registers/updates user FCM notification token. | `Device` | **Create / Update**: Sets FCM token for current device. |
+
+---
+
+### 3.2 Player endpoints
+
+#### Venues & Slots (`/api/v1/venues`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Public | Lists active venues filtered by city or coordinates. | `Venue` | **Read**: Fetches multiple Venues with `'active'` status. |
+| **`GET`** | `/:venueId` | Public | Retrieves specific venue details, including pitches. | `Venue`, `Pitch` | **Read**: Fetches Venue and its child Pitches. |
+| **`GET`** | `/:venueId/slots` | Public | Retrieves available slots for a venue on a given date. | `Slot`, `Pitch` | **Read**: Fetches Slots matching venue, date, and available status. |
+| **`GET`** | `/:venueId/reviews` | Public | Retrieves reviews posted for a venue. | `Review`, `User` | **Read**: Fetches Reviews populated with Player profile info. |
+
+#### Bookings (`/api/v1/bookings`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Player | Lists current user's bookings. | `Booking` | **Read**: Fetches Bookings where `playerId == user._id`. |
+| **`POST`** | `/` | Player | Locks a slot and creates a pending booking. | `Booking`, `Slot`, `User`, `Referral` | **Create**: Creates Booking record.<br>**Update**: Sets Slot status to `'reserved'`, sets `reservedBy` and `reservedUntil`. |
+| **`GET`** | `/:bookingId` | Player | Detailed view of a booking. | `Booking` | **Read**: Fetches specific Booking. |
+| **`POST`** | `/:bookingId/pay` | Player | Simulates gateway payment success. Confirms slot booking. | `Booking`, `Slot`, `Referral`, `User` | **Update**: Sets Booking status to `'confirmed'`, payment to `'paid'`. Updates Slot status to `'booked'`. Credits referral balances. |
+| **`PUT`** | `/:bookingId/cancel` | Player | Cancels a booking. Releases slot. | `Booking`, `Slot`, `User` | **Update**: Sets Booking status to `'cancelled'`, payment status to `'refunded'`. Sets Slot status to `'available'`. Decrements user booking counts. |
+
+#### Profile & Security (`/api/v1/profile`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Player | Fetches current user profile. | `User` | **Read**: Fetches active User record. |
+| **`PUT`** | `/` | Player | Updates username, profile photo, address, location. | `User` | **Update**: Mutates profile details. |
+| **`POST`** | `/avatar` | Player | Uploads profile photo to Cloudinary. | `User` | **Update**: Modifies `profilePhoto` URL. |
+| **`POST`** | `/phone/request-otp` | Player | Request OTP code to verify new phone. | `Otp` | **Create**: Creates OTP record. |
+| **`PUT`** | `/phone/confirm` | Player | Validates OTP and updates phone number. | `Otp`, `User` | **Read**: Verifies OTP.<br>**Update**: Updates user `phone` and sets `phoneVerified: true`. |
+| **`GET`** | `/security` | Player | Fetches current 2FA and Biometric parameters. | `User` | **Read**: Fetches security settings. |
+| **`PUT`** | `/security/2fa` | Player | Toggles 2-Factor Auth state. | `User` | **Update**: Sets `twoFaEnabled`. |
+| **`PUT`** | `/security/biometric` | Player | Toggles biometric login permissions. | `User` | **Update**: Sets `biometricEnabled`. |
+| **`GET`** | `/security/devices` | Player | Lists active devices / session tokens. | `Device` | **Read**: Fetches list of Devices where `userId == user._id`. |
+| **`DELETE`** | `/security/devices/:deviceId`| Player | Revokes/Logs out a specific logged-in device session. | `Device` | **Delete**: Removes the device session from database. |
+| **`POST`** | `/security/devices/revoke-all`| Player | Revokes all active sessions except current. | `Device` | **Delete**: Purges other Devices for user. |
+| **`GET`** | `/notifications` | Player | Fetches system notifications. | `Notification` | **Read**: Fetches latest Notifications. |
+| **`PUT`** | `/notifications/read` | Player | Marks all unread notifications as read. | `Notification` | **Update**: Bulk updates `isRead: true` for recipient. |
+| **`GET`** | `/milestones` | Player | Computes user loyalty milestones (e.g. book count).| `Booking`, `User` | **Read**: Calculates milestones using total bookings. |
+| **`GET`** | `/referral` | Player | Retrieves referral logs and credits. | `Referral`, `User` | **Read**: Fetches Referral statistics. |
+| **`GET`** | `/favorites` | Player | Lists bookmarked venues. | `User`, `Venue` | **Read**: Reads User favorites array, populates Venues. |
+| **`POST`** | `/favorites/:venueId` | Player | Add a venue to bookmarks. | `User` | **Update**: Pushes venueId to favorites array. |
+| **`DELETE`**| `/favorites/:venueId` | Player | Remove a venue from bookmarks. | `User` | **Update**: Pulls venueId from favorites array. |
+| **`GET`** | `/offers` | Player | Returns active promotional discount campaigns. | `Promotion` | **Read**: Fetches active Promotions. |
+
+#### Friends (`/api/v1/friends`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Player | Lists accepted friendships. | `Friendship`, `User` | **Read**: Queries Friendships where status is `'accepted'`. |
+| **`GET`** | `/requests` | Player | Lists pending incoming friend requests. | `Friendship`, `User` | **Read**: Queries Friendships where status is `'pending'`. |
+| **`POST`** | `/request/:userId` | Player | Sends a friend request. | `Friendship` | **Create**: Creates a pending Friendship between users. |
+| **`PUT`** | `/:friendshipId/accept`| Player | Approves a friend request. | `Friendship` | **Update**: Sets status to `'accepted'`. |
+| **`PUT`** | `/:friendshipId/decline`| Player | Rejects a friend request. | `Friendship` | **Delete / Update**: Removes the pending Friendship record. |
+| **`DELETE`**| `/:friendshipId` | Player | Removes an existing friendship. | `Friendship` | **Delete**: Deletes the Friendship record. |
+| **`POST`** | `/block/:userId` | Player | Blocks a user, terminating friendship. | `Friendship` | **Create / Update**: Sets status to `'blocked'`, assigns `blockedBy`. |
+| **`DELETE`**| `/:friendshipId/block`| Player | Unblocks a previously blocked user. | `Friendship` | **Delete**: Removes blocked Friendship log. |
+
+#### Reviews (`/api/v1/reviews`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`POST`** | `/` | Player | Creates review for booking and updates venue rating.| `Review`, `Booking`, `Venue` | **Create**: Saves Review details.<br>**Update**: Sets `hasReview: true` on Booking, updates cumulative rating statistics on Venue. |
+
+---
+
+### 3.3 Owner endpoints
+
+#### Grounds Management (`/api/v1/owner/grounds`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Owner / Admin | Lists venues owned by current user. | `Venue` | **Read**: Fetches Venues owned by current user. |
+| **`POST`** | `/` | Owner / Admin | Directly registers a new venue (admin approved/active).| `Venue` | **Create**: Instantiates new Venue. |
+| **`GET`** | `/:venueId` | Owner / Admin | Fetches venue + pitches details. | `Venue`, `Pitch` | **Read**: Reads specific owner Venue. |
+| **`PUT`** | `/:venueId` | Owner / Admin | Updates details/rates of a venue. | `Venue` | **Update**: Modifies address, description, etc. |
+| **`POST`** | `/:venueId/photos` | Owner / Admin | Uploads turf photos to Cloudinary. | `Venue` | **Update**: appends URLs to `images` list. |
+| **`POST`** | `/:venueId/pitches` | Owner / Admin | Creates a pitch inside the venue. | `Pitch` | **Create**: Instantiates new Pitch. |
+| **`PUT`** | `/:venueId/pitches/:pitchId` | Owner / Admin | Updates pitch configuration. | `Pitch` | **Update**: Updates rates/surface. |
+| **`DELETE`**| `/:venueId/pitches/:pitchId` | Owner / Admin | Deletes a pitch. | `Pitch` | **Delete**: Deletes Pitch. |
+| **`POST`** | `/:venueId/pricing-requests` | Owner / Admin | Submits a pricing adjustment request for admin approval.| `PricingChangeRequest`| **Create**: Pricing request log. |
+| **`GET`** | `/pricing-requests/mine` | Owner / Admin | Lists pricing requests submitted by this owner. | `PricingChangeRequest`| **Read**: Fetches PricingChangeRequests. |
+
+#### Slots Management (`/api/v1/owner/slots`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Owner / Admin | Lists slots matching grounds/date filter. | `Slot` | **Read**: Fetches Slots for owner's pitches. |
+| **`POST`** | `/` | Owner / Admin | Creates a single booking slot. | `Slot` | **Create**: Instantiates new Slot. |
+| **`POST`** | `/bulk` | Owner / Admin | Bulk generates available booking slots. | `Slot` | **Create**: Generates array of Slots. |
+| **`PUT`** | `/:slotId` | Owner / Admin | Modifies slot price or status. | `Slot` | **Update**: Updates Slot rates. |
+| **`DELETE`**| `/:slotId` | Owner / Admin | Deletes a slot. | `Slot` | **Delete**: Removes Slot. |
+
+#### Bookings (`/api/v1/owner/bookings`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Owner / Admin | List bookings placed on owner venues. | `Booking` | **Read**: Reads Bookings referencing owner's venues. |
+| **`POST`** | `/manual` | Owner / Admin | Directly books a slot for offline/cash payments. | `Booking`, `Slot` | **Create**: Creates Booking (isManual: true).<br>**Update**: Slots marked as `'booked'`. |
+| **`GET`** | `/:bookingId/receipt`| Owner / Admin | Retrieves receipt snapshot data for a booking. | `Booking` | **Read**: Fetches specific Booking record. |
+| **`POST`** | `/:bookingId/notify` | Owner / Admin | Dispatches custom push notifications to player. | `Booking`, `Notification`, `Device` | **Create**: Notification record.<br>**Read**: Devices FCM token. |
+
+#### Owner Dashboard & Analytics (`/api/v1/owner/dashboard` & `reports`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/owner/dashboard/` | Owner / Admin | Aggregates earnings, rating, and occupancy counts. | `Booking`, `Venue`, `Pitch`, `Review`| **Read**: Performs database aggregations. |
+| **`GET`** | `/owner/dashboard/recent-bookings`| Owner / Admin | Lists latest bookings for dashboard feed. | `Booking` | **Read**: Fetches top 5 recent Bookings. |
+| **`GET`** | `/owner/reports/summary`| Owner / Admin | Calculates financial metrics (gross, platform cut, net).| `Booking`, `Venue` | **Read**: Aggregates verified revenues. |
+| **`GET`** | `/owner/reports/weekly` | Owner / Admin | Returns weekly analytics charts dataset. | `Booking` | **Read**: Groups earnings by date intervals. |
+| **`GET`** | `/owner/reports/top-grounds`| Owner / Admin | Ranks pitches by revenue/bookings. | `Booking`, `Venue` | **Read**: Aggregates bookings per pitch. |
+| **`GET`** | `/owner/reports/transactions`| Owner / Admin | Lists payments ledger history. | `Booking` | **Read**: Fetches transactions. |
+
+#### Payouts & Security (`/api/v1/owner/payouts` & `security`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/payouts/methods` | Owner / Admin | Lists bank & mobile wallet settlement methods. | `PayoutMethod` | **Read**: Reads owner's PayoutMethods. |
+| **`POST`** | `/payouts/bank` | Owner / Admin | Registers a bank account for payouts. | `PayoutMethod` | **Create**: Adds new bank payout. |
+| **`PUT`** | `/payouts/bank/:id` | Owner / Admin | Updates bank account details. | `PayoutMethod` | **Update**: Mutates bank details. |
+| **`DELETE`**| `/payouts/bank/:id` | Owner / Admin | Removes a bank payout method. | `PayoutMethod` | **Update / Delete**: Deletes or deactivates. |
+| **`POST`** | `/payouts/mfs` | Owner / Admin | Registers mobile financial service (bKash/Nagad). | `PayoutMethod` | **Create**: Adds MFS payout. |
+| **`PUT`** | `/payouts/mfs/:id` | Owner / Admin | Updates mobile financial service details. | `PayoutMethod` | **Update**: Mutates MFS phone number. |
+| **`DELETE`**| `/payouts/mfs/:id` | Owner / Admin | Removes mobile wallet settlement details. | `PayoutMethod` | **Update / Delete**: Deletes or deactivates. |
+| **`PUT`** | `/payouts/:id/default`| Owner / Admin | Sets primary payout channel. | `PayoutMethod` | **Update**: Sets default method. |
+| **`GET`** | `/payouts/schedule` | Owner / Admin | Fetches global platform settlement parameters. | `PlatformConfig` | **Read**: Fetches commission rate and schedule. |
+| **`GET`** | `/security/` | Owner / Admin | Fetches current 2FA and Biometrics settings. | `User` | **Read**: Fetches active User record. |
+| **`PUT`** | `/security/2fa` | Owner / Admin | Toggles 2-Factor Auth state. | `User` | **Update**: Sets `twoFaEnabled`. |
+| **`PUT`** | `/security/biometric` | Owner / Admin | Toggles biometric logins. | `User` | **Update**: Sets `biometricEnabled`. |
+| **`GET`** | `/security/devices` | Owner / Admin | Lists active login locations. | `Device` | **Read**: Fetches current user's Devices. |
+| **`DELETE`**| `/security/devices/:deviceId`| Owner / Admin | Revokes session (logs out device). | `Device` | **Delete**: Removes Device log. |
+| **`POST`** | `/security/devices/revoke-all`| Owner / Admin | Logs out all devices except the active device. | `Device` | **Delete**: Purges other Devices for owner. |
+
+#### Onboarding (`/api/v1/owner/onboarding`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Player | Fetches status of onboarding application. | `OwnerApplication` | **Read**: Reads request where `ownerId == user._id`. |
+| **`POST`** | `/identity` | Player | Uploads NID card images and applicant info. | `OwnerApplication` | **Create / Update**: Starts/saves KYC details. |
+| **`POST`** | `/ground` | Player | Submits initial turf details for approval. | `OwnerApplication` | **Update**: Appends ground configurations. |
+| **`PUT`** | `/business` | Player | Saves business trade details. | `OwnerApplication` | **Update**: Saves tax numbers / business identity. |
+| **`POST`** | `/tax-documents` | Player | Uploads tax files and submits application. | `OwnerApplication` | **Update**: Uploads files, sets status to `'pending'`. |
+
+---
+
+### 3.4 Admin endpoints
+
+#### Dashboard & Applications (`/api/v1/admin/dashboard` & `owner-applications`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/admin/dashboard` | Admin | Fetches global statistics overview. | `User`, `Venue`, `Booking` | **Read**: Aggregates counts across platform. |
+| **`GET`** | `/admin/owner-applications` | Admin | Lists onboarding submissions from prospective owners. | `OwnerApplication` | **Read**: Fetches KYC applications. |
+| **`GET`** | `/admin/owner-applications/:applicationId`| Admin | Fetches specific registration request details. | `OwnerApplication` | **Read**: Reads specific onboarding folder. |
+| **`PUT`** | `/admin/owner-applications/:applicationId/approve`| Admin | Approves application. Creates Venue and promotes user to Owner. | `OwnerApplication`, `User`, `Venue` | **Update**: Sets application status to `'approved'`, User role to `'owner'`. Creates active Venue. |
+| **`PUT`** | `/admin/owner-applications/:applicationId/reject`| Admin | Rejects onboarding application. | `OwnerApplication` | **Update**: Sets status to `'rejected'`. |
+| **`PUT`** | `/admin/owner-applications/:applicationId/request-modifications`| Admin | Sends back application requesting corrections. | `OwnerApplication` | **Update**: Sets status to `'modifications_requested'`. |
+
+#### Venues Management (`/api/v1/admin/venues`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | List all venues. | `Venue` | **Read**: Fetches all Venues. |
+| **`GET`** | `/:venueId` | Admin | Fetches details of a specific venue. | `Venue` | **Read**: Reads venue. |
+| **`PUT`** | `/:venueId/approve` | Admin | Approves/activates a venue. | `Venue` | **Update**: Sets status to `'active'`, `isApproved: true`. |
+| **`PUT`** | `/:venueId/suspend` | Admin | Suspends venue operation. | `Venue` | **Update**: Sets status to `'suspended'`. |
+| **`PUT`** | `/:venueId/reject` | Admin | Rejects a venue. | `Venue` | **Update**: Sets status to `'rejected'`. |
+| **`DELETE`**| `/:venueId` | Admin | Deletes venue from database. | `Venue` | **Delete**: Deletes Venue record. |
+
+#### Users Management (`/api/v1/admin/users`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Lists all user accounts. | `User` | **Read**: Queries Users list. |
+| **`POST`** | `/` | Admin | Direct creator for new accounts. | `User` | **Create**: Instantiates new User. |
+| **`GET`** | `/:userId` | Admin | Fetches user details. | `User` | **Read**: Fetches specific User. |
+| **`PUT`** | `/:userId/block` | Admin | Suspends user access (blocks JWT verification).| `User` | **Update**: Sets `isBlocked: true`. |
+| **`PUT`** | `/:userId/unblock` | Admin | Restores suspended user account. | `User` | **Update**: Sets `isBlocked: false`. |
+
+#### Bookings (`/api/v1/admin/bookings`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Lists all bookings. | `Booking` | **Read**: Fetches all Bookings. |
+| **`PUT`** | `/:bookingId/complete`| Admin | Forces booking status completion. | `Booking` | **Update**: Sets status to `'completed'`. |
+| **`PUT`** | `/:bookingId/cancel`| Admin | Cancels booking and releases slots. | `Booking`, `Slot` | **Update**: Sets Booking status to `'cancelled'`, Slot to `'available'`. |
+| **`PUT`** | `/:bookingId/refund`| Admin | Processes customer refund transaction. | `Booking` | **Update**: Sets payment status to `'refunded'`. |
+
+#### Reports & Pricing Requests (`/api/v1/admin/reports` & `pricing-requests`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/admin/reports/revenue`| Admin | Global revenue aggregate summaries. | `Booking` | **Read**: Performs financial aggregations. |
+| **`GET`** | `/admin/reports/transactions`| Admin | Exports transaction CSV/JSON sheet. | `Booking` | **Read**: Lists all Booking payments. |
+| **`GET`** | `/admin/pricing-requests/` | Admin | Lists pending rate adjustment requests. | `PricingChangeRequest`| **Read**: Queries pending change requests. |
+| **`PUT`** | `/admin/pricing-requests/:requestId/approve`| Admin | Approves pricing request. Mutates venue default rates. | `PricingChangeRequest`, `Pitch` | **Update**: Sets request status to `'approved'`, updates default rates on affected Pitch. |
+| **`PUT`** | `/admin/pricing-requests/:requestId/reject`| Admin | Rejects pricing request. | `PricingChangeRequest`| **Update**: Sets request status to `'rejected'`. |
+
+---
+
+## 4. Background Jobs & Database Side-Effects
+
+Besides API endpoints, background worker cron tasks running in the server context perform automated state transitions and mutations:
+
+### 4.1 Payment Expiry Job (`payment-expiry.job.ts`)
+* **Trigger**: Runs every minute.
+* **Logic**: Finds `Booking` records with status `'pending_payment'` where `paymentExpiry` is past the current system time.
+* **Database Operations**:
+  * **Update**: Sets `Booking` status to `'cancelled'` and `cancelReason` to `"Payment timeout (15 mins)"`.
+  * **Update**: Releases locked `Slot` records, changing their status back to `'available'` and removing `reservedBy` / `reservedUntil`.
+
+### 4.2 Slot Cleanup Job (`slot-cleanup.job.ts`)
+* **Trigger**: Runs every 5 minutes.
+* **Logic**: Finds temporary `Slot` reservations (`status == 'reserved'`) where `reservedUntil` has expired.
+* **Database Operations**:
+  * **Update**: Resets `Slot` status to `'available'`, purging reservation flags.
+
+### 4.3 Weekly Stats Job (`weekly-stats.job.ts`)
+* **Trigger**: Runs weekly.
+* **Logic**: Computes platform performance.
+* **Database Operations**:
+  * **Read**: Scans `Booking` and `Venue` details to calculate aggregate operational metrics.

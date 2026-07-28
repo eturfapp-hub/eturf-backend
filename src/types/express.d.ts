@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { StaffPermission } from '../models/User.model';
 
 declare global {
   namespace Express {
@@ -6,8 +7,10 @@ declare global {
       user?: {
         _id: Types.ObjectId;
         firebaseUid: string;
-        role: 'player' | 'owner' | 'admin';
+        role: 'player' | 'owner' | 'staff' | 'admin';
         phone: string;
+        employerId?: Types.ObjectId; // Staff only: references owner's _id
+        permissions?: StaffPermission[]; // Staff only: granted permission tokens
       };
     }
   }

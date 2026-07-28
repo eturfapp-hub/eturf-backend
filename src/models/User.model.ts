@@ -1,5 +1,18 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
+export type StaffPermission =
+  | 'manage_profile'   // Edit venue details, upload cover/gallery photos
+  | 'manage_pitches'   // Create, update, or disable pitches
+  | 'request_pricing'  // Submit price change requests for admin approval
+  | 'view_financials'; // View payout methods, schedule and report summaries
+
+const STAFF_PERMISSIONS: StaffPermission[] = [
+  'manage_profile',
+  'manage_pitches',
+  'request_pricing',
+  'view_financials',
+];
+
 export interface IUserAddress {
   street?: string;
   area?: string;
@@ -16,6 +29,8 @@ export interface IUser extends Document {
   profilePhoto?: string;
   email?: string;
   role: 'player' | 'owner' | 'staff' | 'admin';
+  employerId?: Types.ObjectId;   // For staff: references their employing Owner's User._id
+  permissions?: StaffPermission[]; // Delegated permissions granted by the owner
   city?: string;
   address?: IUserAddress;
   location?: { type: 'Point'; coordinates: [number, number] };
@@ -45,7 +60,9 @@ const userSchema = new Schema<IUser>(
     username: { type: String, unique: true, sparse: true, index: true, lowercase: true, trim: true },
     profilePhoto: String,
     email: { type: String, unique: true, sparse: true, index: true },
-    role: { type: String, enum: ['player', 'owner', 'admin'], default: 'player', index: true },
+    role: { type: String, enum: ['player', 'owner', 'staff', 'admin'], default: 'player', index: true },
+    employerId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    permissions: { type: [String], enum: STAFF_PERMISSIONS, default: [] },
     city: String,
     address: {
       street: String,

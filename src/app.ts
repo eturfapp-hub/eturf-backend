@@ -25,6 +25,7 @@ import ownerReportRoutes from './routes/owner/reports.routes';
 import ownerPayoutRoutes from './routes/owner/payouts.routes';
 import ownerSecurityRoutes from './routes/owner/security.routes';
 import ownerOnboardingRoutes from './routes/owner/onboarding.routes';
+import ownerStaffRoutes from './routes/owner/staff.routes';
 
 import adminDashboardRoutes from './routes/admin/dashboard.routes';
 import adminOwnerApplicationRoutes from './routes/admin/ownerApplications.routes';
@@ -96,6 +97,7 @@ app.use('/api/v1/owner/reports', ownerReportRoutes);
 app.use('/api/v1/owner/payouts', ownerPayoutRoutes);
 app.use('/api/v1/owner/security', ownerSecurityRoutes);
 app.use('/api/v1/owner/onboarding', ownerOnboardingRoutes);
+app.use('/api/v1/owner/staff', ownerStaffRoutes);
 
 app.use('/api/v1/admin/dashboard', adminDashboardRoutes);
 app.use('/api/v1/admin/owner-applications', adminOwnerApplicationRoutes);

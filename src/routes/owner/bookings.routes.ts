@@ -9,7 +9,7 @@ import {
 } from '../../controllers/owner/bookings.controller';
 
 const router = Router();
-router.use(verifyAuthToken, requireRole('owner', 'admin'));
+router.use(verifyAuthToken, requireRole('owner', 'staff', 'admin'));
 
 router.get('/', listOwnerBookings);
 router.post('/manual', createManualBooking);

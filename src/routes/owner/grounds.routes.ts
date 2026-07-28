@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { verifyAuthToken } from '../../middleware/auth';
-import { requireRole } from '../../middleware/role';
+import { requireRole, requirePermission } from '../../middleware/role';
 import { uploadManyToCloudinary } from '../../middleware/multer.middleware';
 import {
   listMyVenues,
@@ -16,19 +16,28 @@ import {
 } from '../../controllers/owner/grounds.controller';
 
 const router = Router();
-router.use(verifyAuthToken, requireRole('owner', 'admin'));
 
+// Base: Both owners and staff (with any permission) can access this router
+router.use(verifyAuthToken, requireRole('owner', 'staff', 'admin'));
+
+// Read routes - all owners and staff can view
 router.get('/', listMyVenues);
-router.post('/', createVenue);
 router.get('/:venueId', getMyVenue);
-router.put('/:venueId', updateVenue);
-router.post('/:venueId/photos', uploadManyToCloudinary('venues', 'photos', 6), uploadVenuePhotos);
-
-router.post('/:venueId/pitches', createPitch);
-router.put('/:venueId/pitches/:pitchId', updatePitch);
-router.delete('/:venueId/pitches/:pitchId', deletePitch);
-
-router.post('/:venueId/pricing-requests', requestPricingChange);
 router.get('/pricing-requests/mine', listMyPricingRequests);
+
+// Venue creation - owner only
+router.post('/', requireRole('owner', 'admin'), createVenue);
+
+// Venue profile editing - requires 'manage_profile' permission for staff
+router.put('/:venueId', requirePermission('manage_profile'), updateVenue);
+router.post('/:venueId/photos', requirePermission('manage_profile'), uploadManyToCloudinary('venues', 'photos', 6), uploadVenuePhotos);
+
+// Pitch management - requires 'manage_pitches' permission for staff
+router.post('/:venueId/pitches', requirePermission('manage_pitches'), createPitch);
+router.put('/:venueId/pitches/:pitchId', requirePermission('manage_pitches'), updatePitch);
+router.delete('/:venueId/pitches/:pitchId', requirePermission('manage_pitches'), deletePitch);
+
+// Pricing requests - requires 'request_pricing' permission for staff
+router.post('/:venueId/pricing-requests', requirePermission('request_pricing'), requestPricingChange);
 
 export default router;

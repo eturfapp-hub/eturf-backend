@@ -4,6 +4,8 @@ import { Venue } from '../../models/Venue.model';
 import { Slot } from '../../models/Slot.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
+import { getEffectiveOwnerId } from '../../utils/authHelpers';
+
 
 function startOfDay(date: Date): Date {
   const d = new Date(date);
@@ -19,7 +21,7 @@ function daysAgo(n: number): Date {
 }
 
 export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
-  const myVenues = await Venue.find({ ownerId: req.user!._id }).select('_id name').lean();
+  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id name').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const todayStart = startOfDay(new Date());
@@ -72,7 +74,7 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getRecentBookings = asyncHandler(async (req: Request, res: Response) => {
-  const myVenues = await Venue.find({ ownerId: req.user!._id }).select('_id').lean();
+  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const bookings = await Booking.find({
