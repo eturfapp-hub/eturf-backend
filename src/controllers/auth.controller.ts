@@ -203,7 +203,7 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
 
   const token = signAuthToken(user);
 
-  res.json(new ApiResponse(200, { user, role: user.role, token }));
+  res.json(new ApiResponse(200, { user, role: user.role, token, isNewUser }));
 });
 
 export const sendPhoneOtp = asyncHandler(async (req: Request, res: Response) => {
@@ -273,7 +273,7 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
 
   const token = signAuthToken(user);
 
-  res.json(new ApiResponse(200, { user, role: user.role, token }));
+  res.json(new ApiResponse(200, { user, role: user.role, token, isNewUser }));
 });
 
 export const logout = asyncHandler(async (req: Request, res: Response) => {
