@@ -125,12 +125,38 @@ registry.registerPath({
   },
 });
 
-// 6. PUT /api/v1/auth/fcm-token
+// 6. PUT /api/v1/auth/push-token
 registry.registerPath({
-  method: 'post',
+  method: 'put',
+  path: '/api/v1/auth/push-token',
+  summary: 'Register or Update Device Push Token',
+  description: 'Registers or updates active device platform push token (FCM/APNs) for multi-device push notification delivery.',
+  tags: ['Authentication'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/x-www-form-urlencoded': {
+          schema: UpdateFcmTokenRequestSchema,
+        },
+        'application/json': {
+          schema: UpdateFcmTokenRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+  },
+});
+
+// 7. PUT /api/v1/auth/fcm-token (Deprecated)
+registry.registerPath({
+  method: 'put',
   path: '/api/v1/auth/fcm-token',
-  summary: 'Update Device Firebase FCM Push Token',
-  description: 'Updates active device FCM token for push notification delivery.',
+  summary: 'Update Device Firebase FCM Push Token (Deprecated)',
+  description: 'Legacy endpoint. Use PUT /api/v1/auth/push-token instead.',
   tags: ['Authentication'],
   security: [{ bearerAuth: [] }],
   request: {

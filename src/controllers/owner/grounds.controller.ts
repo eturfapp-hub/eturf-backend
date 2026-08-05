@@ -8,7 +8,6 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
 
-
 const addressDetailsSchema = z.object({
   street: z.string().optional(),
   area: z.string().optional(),
@@ -44,7 +43,10 @@ const updatePitchSchema = pitchSchema.partial().extend({
 });
 
 export const listMyVenues = asyncHandler(async (req: Request, res: Response) => {
-  const venues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).lean();
+  // For staff: getEffectiveOwnerId resolves via StaffAssignment (async)
+  // Without a venueId param we return all venues for the owner
+  const ownerId = await getEffectiveOwnerId(req);
+  const venues = await Venue.find({ ownerId }).lean();
   res.json(new ApiResponse(200, { venues }));
 });
 
@@ -66,7 +68,8 @@ export const createVenue = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getMyVenue = asyncHandler(async (req: Request, res: Response) => {
-  const venue = await Venue.findOne({ _id: req.params.venueId, ownerId: getEffectiveOwnerId(req) }).lean();
+  const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
+  const venue = await Venue.findOne({ _id: req.params.venueId, ownerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
   const pitches = await Pitch.find({ venueId: venue._id }).lean();
@@ -81,8 +84,9 @@ export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
     delete update.lat; delete update.lng;
   }
 
+  const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const venue = await Venue.findOneAndUpdate(
-    { _id: req.params.venueId, ownerId: getEffectiveOwnerId(req) },
+    { _id: req.params.venueId, ownerId },
     update,
     { new: true }
   );
@@ -94,8 +98,9 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   const urls: string[] = (req as any).cloudinaryUrls ?? [];
   if (!urls.length) throw new ApiError(400, 'No photos uploaded');
 
+  const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const venue = await Venue.findOneAndUpdate(
-    { _id: req.params.venueId, ownerId: getEffectiveOwnerId(req) },
+    { _id: req.params.venueId, ownerId },
     { $push: { images: { $each: urls } }, $setOnInsert: { coverImage: urls[0] } },
     { new: true }
   );
@@ -109,8 +114,8 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   res.json(new ApiResponse(200, { venue }));
 });
 
-async function assertOwnsVenue(venueId: string, req: any) {
-  const ownerId = getEffectiveOwnerId(req);
+async function assertOwnsVenue(venueId: string, req: Request) {
+  const ownerId = await getEffectiveOwnerId(req, venueId);
   const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
   return venue;
@@ -163,8 +168,9 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
   const existing = await PricingChangeRequest.findOne({ venueId: venue._id, status: 'pending' }).lean();
   if (existing) throw new ConflictError('ALREADY_PENDING', 'A pricing change request is already pending review');
 
+  const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const request = await PricingChangeRequest.create({
-    ownerId: getEffectiveOwnerId(req),
+    ownerId,
     venueId: venue._id,
     currentDayRate: venue.dayRate,
     currentNightRate: venue.nightRate,
@@ -177,6 +183,7 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
 });
 
 export const listMyPricingRequests = asyncHandler(async (req: Request, res: Response) => {
-  const requests = await PricingChangeRequest.find({ ownerId: getEffectiveOwnerId(req) }).sort({ createdAt: -1 }).lean();
+  const ownerId = await getEffectiveOwnerId(req);
+  const requests = await PricingChangeRequest.find({ ownerId }).sort({ createdAt: -1 }).lean();
   res.json(new ApiResponse(200, { requests }));
 });

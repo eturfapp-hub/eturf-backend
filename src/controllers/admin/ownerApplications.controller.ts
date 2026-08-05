@@ -74,7 +74,8 @@ export const approveOwnerApplication = asyncHandler(async (req: Request, res: Re
   }
   await application.save();
 
-  await User.findByIdAndUpdate(application.ownerId, { role: 'owner', hasOwnerAccount: true });
+  // Updated: removed hasOwnerAccount — owner status is determined solely by role === 'owner'
+  await User.findByIdAndUpdate(application.ownerId, { role: 'owner' });
 
   sendNotification(
     application.ownerId,

@@ -15,11 +15,13 @@ function generateReferralCode(): string {
 }
 
 export const listUsersAdmin = asyncHandler(async (req: Request, res: Response) => {
-  const { role, isBlocked, search, page = '1', limit = '20' } = req.query as Record<string, string>;
+  // Changed: replaced isBlocked filter with status filter
+  const { role, status, search, page = '1', limit = '20' } = req.query as Record<string, string>;
 
   const filter: Record<string, any> = {};
   if (role) filter.role = role;
-  if (isBlocked !== undefined) filter.isBlocked = isBlocked === 'true';
+  // status replaces the old isBlocked boolean filter
+  if (status) filter.status = status;
   if (search) {
     filter.$or = [
       { name: new RegExp(search, 'i') },
@@ -44,16 +46,48 @@ export const getUserAdmin = asyncHandler(async (req: Request, res: Response) => 
   res.json(new ApiResponse(200, { user }));
 });
 
+/** Block a user — sets status to 'blocked' instead of isBlocked: true */
 export const blockUserAdmin = asyncHandler(async (req: Request, res: Response) => {
-  const user = await User.findByIdAndUpdate(req.params.userId, { isBlocked: true }, { new: true }).lean();
+  const user = await User.findByIdAndUpdate(
+    req.params.userId,
+    { status: 'blocked' },
+    { new: true }
+  ).lean();
   if (!user) throw new NotFoundError('User not found');
   res.json(new ApiResponse(200, { user }, 'User blocked'));
 });
 
+/** Unblock a user — sets status back to 'active' instead of isBlocked: false */
 export const unblockUserAdmin = asyncHandler(async (req: Request, res: Response) => {
-  const user = await User.findByIdAndUpdate(req.params.userId, { isBlocked: false }, { new: true }).lean();
+  const user = await User.findByIdAndUpdate(
+    req.params.userId,
+    { status: 'active' },
+    { new: true }
+  ).lean();
   if (!user) throw new NotFoundError('User not found');
   res.json(new ApiResponse(200, { user }, 'User unblocked'));
+});
+
+/** Suspend a user */
+export const suspendUserAdmin = asyncHandler(async (req: Request, res: Response) => {
+  const user = await User.findByIdAndUpdate(
+    req.params.userId,
+    { status: 'suspended' },
+    { new: true }
+  ).lean();
+  if (!user) throw new NotFoundError('User not found');
+  res.json(new ApiResponse(200, { user }, 'User suspended'));
+});
+
+/** Soft-delete a user */
+export const deleteUserAdmin = asyncHandler(async (req: Request, res: Response) => {
+  const user = await User.findByIdAndUpdate(
+    req.params.userId,
+    { status: 'deleted', deletedAt: new Date() },
+    { new: true }
+  ).lean();
+  if (!user) throw new NotFoundError('User not found');
+  res.json(new ApiResponse(200, null, 'User deleted'));
 });
 
 const createUserSchema = z.object({
@@ -69,9 +103,10 @@ export const createUserAdmin = asyncHandler(async (req: Request, res: Response) 
 
   const user = await User.create({
     ...body,
-    email: body.email?.toLowerCase(),
+    email: body.email?.toLowerCase().trim(),
     referralCode: generateReferralCode(),
     isVerified: true,
+    status: 'active',
   });
 
   res.status(201).json(new ApiResponse(201, { user }, 'User created'));

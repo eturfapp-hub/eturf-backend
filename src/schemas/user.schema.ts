@@ -6,6 +6,7 @@ export const UserAddressSchema = z.object({
   area: z.string().optional().openapi({ example: 'Banani' }),
   city: z.string().optional().openapi({ example: 'Dhaka' }),
   landmark: z.string().optional().openapi({ example: 'Near Banani Lake' }),
+  country: z.string().optional().openapi({ example: 'Bangladesh' }),
 });
 
 export const UserRoleSchema = z.enum(['player', 'owner', 'staff', 'admin']).openapi({
@@ -13,16 +14,32 @@ export const UserRoleSchema = z.enum(['player', 'owner', 'staff', 'admin']).open
   example: 'player',
 });
 
+export const UserStatusSchema = z.enum(['active', 'blocked', 'suspended', 'pending', 'deleted']).openapi({
+  description: 'Account status — replaces the old isBlocked boolean',
+  example: 'active',
+});
+
+export const UserAvatarSchema = z.object({
+  publicId: z.string().openapi({ example: 'eturf/users/avatar_abc123' }),
+  url: z.string().url().openapi({ example: 'https://res.cloudinary.com/eturf/image/upload/v1/avatar_abc123.jpg' }),
+}).openapi({ description: 'Avatar image with Cloudinary/S3 reference' });
+
 export const UserSchema = z.object({
   _id: z.string().openapi({ description: 'MongoDB ObjectId', example: '66a1b2c3d4e5f6a7b8c9d0e1' }),
   firebaseUid: z.string().optional().openapi({ example: 'firebase_uid_12345' }),
-  phone: z.string().optional().openapi({ example: '+8801712345678' }),
+  // Phone in E.164 format
+  phone: z.string().optional().openapi({ example: '+8801712345678', description: 'Phone number in E.164 format' }),
   phoneVerified: z.boolean().default(false),
-  name: z.string().openapi({ example: 'Tanvir Ahmed' }),
-  username: z.string().optional().openapi({ example: 'tanvir' }),
-  profilePhoto: z.string().optional().openapi({ example: 'https://res.cloudinary.com/eturf/image/upload/avatar.jpg' }),
+  name: z.string().min(2).max(100).openapi({ example: 'Tanvir Ahmed' }),
+  username: z.string().min(3).max(30).optional().openapi({ example: 'tanvir_ahmed' }),
+  // avatar replaces profilePhoto
+  avatar: UserAvatarSchema.optional(),
   email: z.string().email().optional().openapi({ example: 'tanvir@example.com' }),
   role: UserRoleSchema,
+  // status replaces isBlocked
+  status: UserStatusSchema,
+  isVerified: z.boolean().default(false),
+  deletedAt: z.string().datetime().optional().openapi({ description: 'Soft-delete timestamp' }),
   city: z.string().optional().openapi({ example: 'Dhaka' }),
   address: UserAddressSchema.optional(),
   location: z.object({
@@ -32,16 +49,13 @@ export const UserSchema = z.object({
       example: [90.412518, 23.810332],
     }),
   }).optional(),
-  isVerified: z.boolean().default(false),
-  isBlocked: z.boolean().default(false),
-  fcmToken: z.string().optional().openapi({ example: 'fcm_token_xyz123' }),
-  referralCode: z.string().openapi({ example: 'ETURF100' }),
+  referralCode: z.string().openapi({ example: 'PITCH-ABCD-XY' }),
   referredBy: z.string().optional().openapi({ description: 'Referrer MongoDB ObjectId', example: '66a1b2c3d4e5f6a7b8c9d0e0' }),
-  totalPoints: z.number().default(0),
-  totalBookings: z.number().default(0),
+  totalPoints: z.number().default(0).openapi({ description: 'Cached points total — source of truth is PointHistory' }),
+  totalBookings: z.number().default(0).openapi({ description: 'Cached booking count — source of truth is Booking collection' }),
   lastSeen: z.string().datetime().optional(),
-  currentMatchId: z.string().optional().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e9' }),
-  hasOwnerAccount: z.boolean().default(false),
+  lastLoginAt: z.string().datetime().optional().openapi({ description: 'Timestamp of last successful login' }),
+  loginCount: z.number().default(0).openapi({ description: 'Number of times the user has logged in' }),
   favorites: z.array(z.string()).default([]),
   twoFaEnabled: z.boolean().default(false),
   biometricEnabled: z.boolean().default(false),
@@ -52,4 +66,5 @@ export const UserSchema = z.object({
 export const UserComponent = registry.register('User', UserSchema);
 
 export type IUserRole = z.infer<typeof UserRoleSchema>;
+export type IUserStatus = z.infer<typeof UserStatusSchema>;
 export type IUserDto = z.infer<typeof UserSchema>;

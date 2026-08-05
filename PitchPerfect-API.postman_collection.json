@@ -120,15 +120,29 @@
           }
         },
         {
-          "name": "Update FCM Token",
+          "name": "Update Push Token",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/push-token", "host": ["{{baseUrl}}"], "path": ["auth", "push-token"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deviceId\": \"device-uuid-12345\",\n  \"platform\": \"android\",\n  \"pushToken\": \"new-push-notification-token\",\n  \"appVersion\": \"1.2.0\"\n}"
+            },
+            "description": "Registers or updates device push notification token (FCM/APNs) for multi-device push delivery."
+          }
+        },
+        {
+          "name": "Update FCM Token (Deprecated)",
           "request": {
             "method": "PUT",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": { "raw": "{{baseUrl}}/auth/fcm-token", "host": ["{{baseUrl}}"], "path": ["auth", "fcm-token"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fcmToken\": \"new-fcm-device-token\",\n  \"deviceName\": \"iPhone 17 Pro\",\n  \"deviceType\": \"ios\"\n}"
-            }
+              "raw": "{\n  \"deviceId\": \"device-uuid-12345\",\n  \"platform\": \"android\",\n  \"pushToken\": \"new-fcm-device-token\"\n}"
+            },
+            "description": "Legacy endpoint for backward compatibility."
           }
         }
       ]
@@ -1047,6 +1061,96 @@
               ]
             },
             "description": "multipart/form-data. Closes the 'Tax Documents' gap — files are appended to OwnerApplication.taxDocuments."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner — Staff Management",
+      "item": [
+        {
+          "name": "List Available Permissions",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/owner/staff/permissions", "host": ["{{baseUrl}}"], "path": ["owner", "staff", "permissions"] },
+            "description": "Returns dictionary of valid staff permission tokens, labels, and descriptions."
+          }
+        },
+        {
+          "name": "List Venue Staff Assignments",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff", "host": ["{{baseUrl}}"], "path": ["owner", "venues", "{{venueId}}", "staff"] },
+            "description": "Lists all active, invited, and suspended staff assignments for a specific venue."
+          }
+        },
+        {
+          "name": "Invite / Assign Staff to Venue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const responseJson = pm.response.json();",
+                  "if (responseJson.data && responseJson.data.staff && responseJson.data.staff._id) {",
+                  "    pm.collectionVariables.set(\"staffId\", responseJson.data.staff._id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff", "host": ["{{baseUrl}}"], "path": ["owner", "venues", "{{venueId}}", "staff"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"arif@example.com\",\n  \"name\": \"Arif Hossain\",\n  \"phone\": \"+8801712345678\",\n  \"permissions\": [\"manage_profile\", \"manage_pitches\"]\n}"
+            },
+            "description": "Provisions a venue-scoped StaffAssignment for a staff member with explicit permission tokens."
+          }
+        },
+        {
+          "name": "Get Venue Staff Assignment",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}", "host": ["{{baseUrl}}"], "path": ["owner", "venues", "{{venueId}}", "staff", "{{staffId}}"] },
+            "description": "Fetches staff profile and active venue assignment details."
+          }
+        },
+        {
+          "name": "Update Staff Permissions",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}/permissions", "host": ["{{baseUrl}}"], "path": ["owner", "venues", "{{venueId}}", "staff", "{{staffId}}", "permissions"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": [\"manage_profile\", \"request_pricing\", \"view_financials\"]\n}"
+            },
+            "description": "Replaces active delegated permission tokens for a staff member at this venue."
+          }
+        },
+        {
+          "name": "Update Staff Status",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}/status", "host": ["{{baseUrl}}"], "path": ["owner", "venues", "{{venueId}}", "staff", "{{staffId}}", "status"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}"
+            },
+            "description": "Activates or suspends a staff member's venue access (status: active | suspended)."
+          }
+        },
+        {
+          "name": "Revoke Staff Venue Access",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}", "host": ["{{baseUrl}}"], "path": ["owner", "venues", "{{venueId}}", "staff", "{{staffId}}"] },
+            "description": "Revokes staff access to this venue. Demotes user account to player if no other active assignments remain."
           }
         }
       ]

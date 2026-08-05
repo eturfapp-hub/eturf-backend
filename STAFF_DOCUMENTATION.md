@@ -1,18 +1,19 @@
 # eTurf Staff Role & Permission Delegation Documentation
 
-This document serves as the complete technical and architectural guide for the **Staff** role, the **Owner–Staff Relationship**, and the **Dynamic Permission Delegation System** in the eTurf backend.
+This document serves as the complete technical and architectural guide for the **Staff** role, the **Owner–Staff Relationship**, and the **Venue-Scoped Dynamic Permission Delegation System** in the eTurf backend.
 
 ---
 
 ## 1. Executive Summary & Core Philosophy
 
-In eTurf, a **Staff** member is an employee hired by a specific **Turf/Venue Owner**. Staff members are not global platform administrators — their access is strictly scoped to the venues owned by their employer (`employerId`).
+In eTurf, a **Staff** member is an employee assigned by a **Turf/Venue Owner** to manage specific turf venues. Staff members are not global platform administrators — their permissions and venue access are strictly scoped per venue via dedicated **StaffAssignment** records.
 
 ### Key Principles
-1. **Employer Scoping**: Every staff user is attached to an Owner via `employerId: ObjectId`. A staff member can only see and manage grounds/slots/bookings belonging to their employer.
-2. **Dynamic Permission Delegation**: Owners have full control over what their staff members can do. Owners can grant or revoke specific granular permission tokens at any time.
-3. **Seamless Scoping**: All owner-side controllers transparently resolve queries using `getEffectiveOwnerId(req)`, so staff members naturally interact with their employer's data without needing special controller logic branches.
-4. **Instant Revocation**: Revoking a staff member's access or updating their permission tokens takes effect immediately on their next API request without requiring a forced re-login.
+1. **Venue-Scoped Access**: Staff members do not hold global permissions on their `User` profile. Instead, permissions are assigned per venue inside the `StaffAssignment` collection (`staffId`, `venueId`, `permissions[]`, `status`).
+2. **Multi-Venue Delegation**: A single staff member can work for multiple venues across different owners in the future. Access is granted and revoked independently per venue.
+3. **Dynamic DB Permission Checks**: Permission middleware (`requirePermission`) looks up the `StaffAssignment` document for the target `venueId` dynamically on each request.
+4. **Seamless Owner Scoping**: All owner-side controllers resolve effective ownership via `await getEffectiveOwnerId(req, venueId)`, allowing staff members to manage their assigned venue data without modifying controller logic.
+5. **Instant Revocation & Role Cleanliness**: Revoking a staff assignment immediately disables access for that venue. If a staff user has no remaining active assignments, their role automatically resets to `player`.
 
 ---
 
@@ -37,20 +38,22 @@ In eTurf, a **Staff** member is an employee hired by a specific **Turf/Venue Own
 
 ## 3. Delegated Permission Tokens
 
-Owners can assign any combination of the following 4 permission tokens to a staff member:
+Owners can assign any combination of the following 4 permission tokens to a staff member for a specific venue:
 
 | Permission Token | Description & Scope | Associated Endpoints |
 |---|---|---|
-| `manage_profile` | Grants permission to edit venue details (description, address, amenities) and upload venue cover/gallery photos. | `PUT /owner/grounds/:venueId`<br>`POST /owner/grounds/:venueId/photos` |
-| `manage_pitches` | Grants permission to add new playing fields/pitches to a venue, update pitch attributes, or deactivate/delete pitches. | `POST /owner/grounds/:venueId/pitches`<br>`PUT /owner/grounds/:venueId/pitches/:pitchId`<br>`DELETE /owner/grounds/:venueId/pitches/:pitchId` |
-| `request_pricing` | Grants permission to submit hourly day/night rate change requests to platform administrators for approval. | `POST /owner/grounds/:venueId/pricing-requests` |
-| `view_financials` | Grants permission to access detailed earnings reports, settlement schedules, and transaction lists. | `GET /owner/reports/summary`<br>`GET /owner/reports/weekly`<br>`GET /owner/reports/transactions`<br>`GET /owner/payouts/*` |
+| `manage_profile` | Edit venue details (description, address, amenities) and upload venue cover/gallery photos. | `PUT /owner/grounds/:venueId`<br>`POST /owner/grounds/:venueId/photos` |
+| `manage_pitches` | Add new playing fields/pitches to a venue, update pitch attributes, or deactivate/delete pitches. | `POST /owner/grounds/:venueId/pitches`<br>`PUT /owner/grounds/:venueId/pitches/:pitchId`<br>`DELETE /owner/grounds/:venueId/pitches/:pitchId` |
+| `request_pricing` | Submit hourly day/night rate change requests to platform administrators for approval. | `POST /owner/grounds/:venueId/pricing-requests` |
+| `view_financials` | Access detailed earnings reports, settlement schedules, and transaction lists. | `GET /owner/reports/summary`<br>`GET /owner/reports/weekly`<br>`GET /owner/reports/transactions`<br>`GET /owner/payouts/*` |
 
 ---
 
-## 4. Authentication & Data Flow Architecture
+## 4. Architecture & Data Flow
 
-### Database Schema Additions (`User.model.ts`)
+### StaffAssignment Model (`src/models/StaffAssignment.model.ts`)
+Permissions are stored per venue inside `StaffAssignment`, **not** on the `User` model:
+
 ```typescript
 export type StaffPermission =
   | 'manage_profile'
@@ -58,67 +61,74 @@ export type StaffPermission =
   | 'request_pricing'
   | 'view_financials';
 
-export interface IUser {
-  // ... standard user fields ...
-  role: 'player' | 'owner' | 'staff' | 'admin';
-  employerId?: Types.ObjectId;     // For staff: references employing Owner's User._id
-  permissions?: StaffPermission[]; // Granted permission tokens
+export type StaffAssignmentStatus = 'invited' | 'active' | 'suspended' | 'removed';
+
+export interface IStaffAssignment extends Document {
+  staffId: Types.ObjectId;      // References User
+  venueId: Types.ObjectId;      // References Venue
+  invitedBy: Types.ObjectId;    // References Owner User
+  permissions: StaffPermission[];
+  status: StaffAssignmentStatus;
+  joinedAt?: Date;
+  removedAt?: Date;
 }
 ```
 
-### Express Request Integration (`src/types/express.d.ts`)
-When a staff member authenticates, `verifyAuthToken` populates `req.user`:
+### Clean Identity User Model (`src/models/User.model.ts`)
+The `User` model strictly contains identity, profile, and account status fields:
 ```typescript
-req.user = {
-  _id: user._id,
-  firebaseUid: user.firebaseUid,
-  role: user.role, // 'staff'
-  phone: user.phone,
-  employerId: user.employerId, // Owner's _id
-  permissions: ['manage_profile', 'manage_pitches'] // Active permissions
+export interface IUser extends Document {
+  name: string;
+  email?: string;
+  phone?: string;
+  role: 'player' | 'owner' | 'staff' | 'admin';
+  status: 'active' | 'blocked' | 'suspended' | 'pending' | 'deleted';
+  avatar?: { publicId: string; url: string };
+  // ... no business-specific employerId or permissions fields ...
 }
 ```
 
 ### Effective Owner Scoping (`getEffectiveOwnerId`)
-To prevent data leakage between different owners, the backend uses `getEffectiveOwnerId(req)` across all owner controllers:
 ```typescript
-export function getEffectiveOwnerId(req: Request): string {
+export async function getEffectiveOwnerId(req: Request, venueId?: string): Promise<string> {
   if (!req.user) return '';
-  const { role, _id, employerId } = req.user;
-  if (role === 'staff' && employerId) {
-    return employerId.toString(); // Staff acts on behalf of their employer
+  const { role, _id } = req.user;
+
+  if (role === 'staff' && venueId) {
+    const assignment = await StaffAssignment.findOne({ staffId: _id, venueId, status: 'active' }).lean();
+    if (assignment?.invitedBy) return assignment.invitedBy.toString();
   }
-  return _id.toString(); // Owner acts on behalf of themselves
+  return _id.toString();
 }
 ```
 
 ### Dynamic Guard Middleware (`requirePermission`)
 ```typescript
-export function requirePermission(requiredPerm: StaffPermission) {
-  return (req: Request, _res: Response, next: NextFunction): void => {
+export function requirePermission(requiredPerm: StaffPermission, venueIdParam = 'venueId') {
+  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) return next(new ApiError(401, 'Unauthenticated'));
-    const { role, permissions } = req.user;
+    const { role, _id } = req.user;
 
-    // Owners and Admins bypass permission checks
     if (role === 'admin' || role === 'owner') return next();
 
-    // Staff members must possess the required token
-    if (role === 'staff' && permissions?.includes(requiredPerm)) return next();
-
-    next(new ApiError(403, `Access denied. Requires delegated permission: '${requiredPerm}'`));
+    if (role === 'staff') {
+      const venueId = req.params[venueIdParam];
+      const assignment = await StaffAssignment.findOne({ staffId: _id, venueId, status: 'active' }).lean();
+      if (assignment?.permissions.includes(requiredPerm)) return next();
+      return next(new ApiError(403, `Access denied. Requires delegated permission: '${requiredPerm}'`));
+    }
+    next(new ApiError(403, 'Access denied'));
   };
 }
 ```
 
 ---
 
-## 5. Staff Management API Reference (`/api/v1/owner/staff`)
+## 5. Staff Management API Reference (`/api/v1/owner/venues/:venueId/staff`)
 
-All endpoints under `/api/v1/owner/staff` are **owner-only** (`requireRole('owner', 'admin')`). Staff members cannot access staff management endpoints.
+All endpoints under `/api/v1/owner/venues/:venueId/staff` require `verifyAuthToken` and `requireRole('owner', 'admin')`.
 
 ### 5.1 List Available Permission Tokens
-Returns all system permission tokens with human-readable labels and descriptions. Useful for frontend permission assignment UIs.
-
 - **HTTP Method**: `GET`
 - **Path**: `/api/v1/owner/staff/permissions`
 - **Auth**: Required (`owner`, `admin`)
@@ -157,11 +167,9 @@ Returns all system permission tokens with human-readable labels and descriptions
 
 ---
 
-### 5.2 List Hired Staff Members
-Lists all staff members hired by the authenticated owner.
-
+### 5.2 List Hired Staff Members for Venue
 - **HTTP Method**: `GET`
-- **Path**: `/api/v1/owner/staff`
+- **Path**: `/api/v1/owner/venues/:venueId/staff`
 - **Auth**: Required (`owner`, `admin`)
 - **Response** `200 OK`:
 ```json
@@ -170,14 +178,16 @@ Lists all staff members hired by the authenticated owner.
   "data": {
     "staff": [
       {
-        "_id": "6a50c35858ec1996d1327960",
-        "name": "Arif Hossain",
-        "email": "arif@example.com",
-        "phone": "01712345678",
-        "role": "staff",
+        "assignmentId": "6a50c35858ec1996d1327988",
+        "status": "active",
         "permissions": ["manage_profile", "manage_pitches"],
-        "employerId": "6a50c35858ec1996d1327947",
-        "createdAt": "2026-07-28T10:00:00.000Z"
+        "joinedAt": "2026-07-28T10:00:00.000Z",
+        "staff": {
+          "_id": "6a50c35858ec1996d1327960",
+          "name": "Arif Hossain",
+          "email": "arif@example.com",
+          "phone": "01712345678"
+        }
       }
     ],
     "total": 1
@@ -189,11 +199,9 @@ Lists all staff members hired by the authenticated owner.
 
 ---
 
-### 5.3 Invite / Add New Staff Member
-Creates a staff user account linked to the calling owner. The staff member can log in using standard email OTP.
-
+### 5.3 Invite / Assign Staff Member to Venue
 - **HTTP Method**: `POST`
-- **Path**: `/api/v1/owner/staff`
+- **Path**: `/api/v1/owner/venues/:venueId/staff`
 - **Auth**: Required (`owner`, `admin`)
 - **Request Body**:
 ```json
@@ -204,11 +212,6 @@ Creates a staff user account linked to the calling owner. The staff member can l
   "permissions": ["manage_profile", "manage_pitches"]
 }
 ```
-- **Validation Rules**:
-  - `email`: Required, valid email string (must be unique).
-  - `name`: Required, string (min 2 chars).
-  - `phone`: Optional, string.
-  - `permissions`: Optional array of valid tokens (`manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`). Defaults to `[]`.
 - **Response** `201 Created`:
 ```json
 {
@@ -219,55 +222,21 @@ Creates a staff user account linked to the calling owner. The staff member can l
       "name": "Arif Hossain",
       "email": "arif@example.com",
       "phone": "01712345678",
-      "role": "staff",
-      "permissions": ["manage_profile", "manage_pitches"],
-      "employerId": "6a50c35858ec1996d1327947",
-      "createdAt": "2026-07-28T10:00:00.000Z"
-    }
+      "role": "staff"
+    },
+    "venueId": "6a50c35858ec1996d1327900",
+    "permissions": ["manage_profile", "manage_pitches"]
   },
-  "message": "Staff member added. They can log in using OTP with their email.",
+  "message": "Staff member invited. They can log in using OTP with their email.",
   "success": true
 }
 ```
-- **Errors**: `409 Conflict` if the email address is already registered.
 
 ---
 
-### 5.4 Get Staff Member Detail
-Retrieves profile and permissions of a single staff member.
-
-- **HTTP Method**: `GET`
-- **Path**: `/api/v1/owner/staff/:staffId`
-- **Auth**: Required (`owner`, `admin`)
-- **Response** `200 OK`:
-```json
-{
-  "statusCode": 200,
-  "data": {
-    "staff": {
-      "_id": "6a50c35858ec1996d1327960",
-      "name": "Arif Hossain",
-      "email": "arif@example.com",
-      "phone": "01712345678",
-      "role": "staff",
-      "permissions": ["manage_profile", "manage_pitches"],
-      "employerId": "6a50c35858ec1996d1327947",
-      "createdAt": "2026-07-28T10:00:00.000Z"
-    }
-  },
-  "message": "Success",
-  "success": true
-}
-```
-- **Errors**: `404 Not Found` if `staffId` does not exist or belongs to another owner.
-
----
-
-### 5.5 Update Staff Permissions
-Replaces the permission tokens granted to a staff member.
-
+### 5.4 Update Staff Delegated Permissions
 - **HTTP Method**: `PUT`
-- **Path**: `/api/v1/owner/staff/:staffId/permissions`
+- **Path**: `/api/v1/owner/venues/:venueId/staff/:staffId/permissions`
 - **Auth**: Required (`owner`, `admin`)
 - **Request Body**:
 ```json
@@ -275,91 +244,33 @@ Replaces the permission tokens granted to a staff member.
   "permissions": ["manage_profile", "request_pricing", "view_financials"]
 }
 ```
-- **Response** `200 OK`:
-```json
-{
-  "statusCode": 200,
-  "data": {
-    "staff": {
-      "_id": "6a50c35858ec1996d1327960",
-      "name": "Arif Hossain",
-      "email": "arif@example.com",
-      "permissions": ["manage_profile", "request_pricing", "view_financials"]
-    }
-  },
-  "message": "Permissions updated",
-  "success": true
-}
-```
-- **Errors**: `404 Not Found` if `staffId` is invalid.
 
 ---
 
-### 5.6 Revoke Staff Access
-Demotes the staff user's role back to `player` and clears their `employerId` and `permissions` linkage. The user account is preserved so they can still log in as a regular player.
+### 5.5 Update Staff Assignment Status
+- **HTTP Method**: `PUT`
+- **Path**: `/api/v1/owner/venues/:venueId/staff/:staffId/status`
+- **Auth**: Required (`owner`, `admin`)
+- **Request Body**:
+```json
+{
+  "status": "active"
+}
+```
 
+---
+
+### 5.6 Revoke Staff Access for Venue
 - **HTTP Method**: `DELETE`
-- **Path**: `/api/v1/owner/staff/:staffId`
+- **Path**: `/api/v1/owner/venues/:venueId/staff/:staffId`
 - **Auth**: Required (`owner`, `admin`)
 - **Response** `200 OK`:
 ```json
 {
   "statusCode": 200,
   "data": null,
-  "message": "Staff access revoked. User account demoted to player.",
+  "message": "Staff access revoked for this venue.",
   "success": true
 }
 ```
-- **Errors**: `404 Not Found` if `staffId` is invalid.
-
----
-
-## 6. End-to-End Workflow & Lifecycle
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Owner as Venue Owner
-    actor Staff as Staff Member
-    participant API as eTurf Backend API
-    participant DB as MongoDB
-
-    Owner->>API: POST /api/v1/owner/staff (email, name, permissions)
-    API->>DB: Create User (role='staff', employerId=owner._id, permissions=[...])
-    API-->>Owner: 201 Created (Staff record returned)
-
-    Staff->>API: POST /api/v1/auth/send-otp (staff email)
-    API-->>Staff: 200 OK (OTP sent)
-    Staff->>API: POST /api/v1/auth/verify-otp (email + OTP)
-    API-->>Staff: 200 OK (Returns JWT containing userId, role='staff')
-
-    Staff->>API: GET /api/v1/owner/grounds (Bearer Token)
-    API->>DB: Fetch venues where ownerId = staff.employerId
-    API-->>Staff: 200 OK (List of employer's venues)
-
-    Staff->>API: PUT /api/v1/owner/grounds/:venueId (Update Details)
-    Note over API: Checks requirePermission('manage_profile')
-    alt Permission Granted
-        API->>DB: Update Venue
-        API-->>Staff: 200 OK (Venue updated)
-    else Permission Missing
-        API-->>Staff: 403 Forbidden ("Requires delegated permission: 'manage_profile'")
-    end
-
-    Owner->>API: DELETE /api/v1/owner/staff/:staffId
-    API->>DB: Demote user to role='player', unset employerId & permissions
-    API-->>Owner: 200 OK ("Staff access revoked")
-```
-
----
-
-## 7. Verification & Testing
-
-To test staff role functionality using the companion Postman collection ([PitchPerfect-API.postman_collection.json](file:///c:/Users/arafa/Documents/Arafat/eturf-backend/eturf-backend/PitchPerfect-API.postman_collection.json)):
-
-1. Log in as an **Owner** (`POST /auth/verify-otp`).
-2. Navigate to **Owner — Staff Management → Invite Staff Member**.
-3. Submit the request. The test script automatically saves the generated `_id` into the `{{staffId}}` collection variable.
-4. Log in as the newly created **Staff** member using their email.
-5. Use the staff token to request `/owner/grounds`, `/owner/slots`, and `/owner/bookings` to verify proper employer venue scoping.
-6. Test restricted write operations (e.g. updating pitches or venue photos) with and without the requisite permission token to verify `requirePermission` enforcement.
+*Note: If the staff member has no other active venue assignments, their role is automatically reset to `player`.*

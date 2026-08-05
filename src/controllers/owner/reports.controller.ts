@@ -19,7 +19,9 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
   const period = (req.query.period as string) ?? 'week';
   const days = period === 'month' ? 30 : 7;
 
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
+  // getEffectiveOwnerId is now async
+  const ownerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const currentStart = daysAgo(days);
@@ -67,7 +69,8 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
 });
 
 export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) => {
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
+  const ownerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const weekStart = daysAgo(6);
@@ -103,7 +106,8 @@ export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const getTopGrounds = asyncHandler(async (req: Request, res: Response) => {
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).lean();
+  const ownerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId }).lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const stats = await Booking.aggregate([
@@ -140,7 +144,8 @@ export const getTopGrounds = asyncHandler(async (req: Request, res: Response) =>
 
 export const getTransactions = asyncHandler(async (req: Request, res: Response) => {
   const { page = '1', limit = '20' } = req.query as Record<string, string>;
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
+  const ownerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const skip = (parseInt(page) - 1) * parseInt(limit);

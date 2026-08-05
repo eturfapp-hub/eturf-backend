@@ -993,21 +993,20 @@ been completed.
 
 ---
 
-## Owner · Staff Management (`/api/v1/owner/staff`)
+## Owner · Staff Management (`/api/v1/owner`)
 Auth: **required**, role `owner` or `admin` **only**. Staff members cannot
-manage other staff. All queries are automatically scoped to the caller's
-hired staff.
+manage staff. All queries are automatically scoped per venue.
 
-> **How it works**: When an owner invites a staff member, a new user
-> account is created with `role: 'staff'`, `employerId` pointing to the
-> owner's `_id`, and a `permissions` array. The staff user logs in with
-> their email/OTP like any other user. Their `employerId` and `permissions`
-> are embedded in the JWT so every protected request automatically resolves
-> the correct owner context without extra DB lookups.
+> **How it works**: When an owner invites a staff member to a venue, a
+> `StaffAssignment` document is created with `staffId`, `venueId`,
+> `invitedBy` (owner ID), and delegated `permissions[]`. The staff user logs in with
+> their email/OTP like any other user. On protected requests, `requirePermission`
+> queries the `StaffAssignment` document dynamically for the target `venueId` to enforce
+> access controls without embedding permissions in global User state.
 
 ---
 
-### `GET /permissions`
+### `GET /staff/permissions`
 Returns the list of all available permission tokens with human-readable labels.
 No body required.
 
@@ -1027,8 +1026,8 @@ No body required.
 
 ---
 
-### `GET /`
-List all staff members hired by the caller.
+### `GET /venues/:venueId/staff`
+List all staff members assigned to a specific venue.
 
 **Response** `200`
 ```json
@@ -1036,14 +1035,16 @@ List all staff members hired by the caller.
   "data": {
     "staff": [
       {
-        "_id": "6a50c35858ec1996d1327960",
-        "name": "Arif Hossain",
-        "email": "arif@example.com",
-        "phone": "01712345678",
-        "role": "staff",
+        "assignmentId": "6a50c35858ec1996d1327988",
+        "status": "active",
         "permissions": ["manage_profile", "manage_pitches"],
-        "employerId": "6a50c35858ec1996d1327947",
-        "createdAt": "2026-07-28T10:00:00.000Z"
+        "joinedAt": "2026-07-28T10:00:00.000Z",
+        "staff": {
+          "_id": "6a50c35858ec1996d1327960",
+          "name": "Arif Hossain",
+          "email": "arif@example.com",
+          "phone": "01712345678"
+        }
       }
     ],
     "total": 1
@@ -1053,8 +1054,8 @@ List all staff members hired by the caller.
 
 ---
 
-### `POST /`
-Invite/create a new staff member linked to the caller (owner).
+### `POST /venues/:venueId/staff`
+Invite/assign a staff member to a specific venue with delegated permissions.
 
 **Body**
 ```json
@@ -1068,10 +1069,10 @@ Invite/create a new staff member linked to the caller (owner).
 
 | Field | Type | Rules |
 |---|---|---|
-| `email` | string | required, valid email — must be unique in the system |
+| `email` | string | required, valid email |
 | `name` | string | required, min 2 chars |
 | `phone` | string | optional |
-| `permissions` | array | optional, subset of `manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`. Defaults to `[]` (no delegated access). |
+| `permissions` | array | optional, subset of `manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`. Defaults to `[]`. |
 
 **Response** `201`
 ```json
@@ -1081,29 +1082,28 @@ Invite/create a new staff member linked to the caller (owner).
       "_id": "6a50c35858ec1996d1327960",
       "name": "Arif Hossain",
       "email": "arif@example.com",
-      "role": "staff",
-      "permissions": ["manage_profile", "manage_pitches"],
-      "employerId": "6a50c35858ec1996d1327947",
-      "createdAt": "2026-07-28T10:00:00.000Z"
-    }
+      "phone": "01712345678",
+      "role": "staff"
+    },
+    "venueId": "6a50c35858ec1996d1327900",
+    "permissions": ["manage_profile", "manage_pitches"]
   },
-  "message": "Staff member added. They can log in using OTP with their email."
+  "message": "Staff member invited. They can log in using OTP with their email."
 }
 ```
-**Errors**: `409` `"An account with this email already exists"`.
 
 ---
 
-### `GET /:staffId`
-View a single staff member's profile and permissions.
+### `GET /venues/:venueId/staff/:staffId`
+View a staff member's assignment details for a venue.
 
-**Response** `200` — `{ "data": { "staff": { "...full staff object..." } } }`
-**Errors**: `404` `"Staff member not found"` (also returned if the staff member belongs to a different owner).
+**Response** `200` — `{ "data": { "assignmentId": "...", "status": "active", "permissions": [...], "staff": { ... } } }`
+**Errors**: `404` `"Staff assignment not found"`.
 
 ---
 
-### `PUT /:staffId/permissions`
-Update the delegated permission tokens for a staff member. This completely replaces the existing permissions list.
+### `PUT /venues/:venueId/staff/:staffId/permissions`
+Update delegated permissions for a staff member at this venue.
 
 **Body**
 ```json
@@ -1112,44 +1112,50 @@ Update the delegated permission tokens for a staff member. This completely repla
 
 | Field | Type | Rules |
 |---|---|---|
-| `permissions` | array | required, subset of the 4 valid tokens. Pass `[]` to revoke all delegated access. |
+| `permissions` | array | required, subset of valid tokens. |
 
 **Response** `200`
 ```json
 {
   "data": {
-    "staff": {
-      "_id": "6a50c35858ec1996d1327960",
-      "name": "Arif Hossain",
-      "email": "arif@example.com",
-      "permissions": ["manage_profile", "request_pricing", "view_financials"]
-    }
+    "assignmentId": "6a50c35858ec1996d1327988",
+    "staffId": "6a50c35858ec1996d1327960",
+    "venueId": "6a50c35858ec1996d1327900",
+    "permissions": ["manage_profile", "request_pricing", "view_financials"]
   },
   "message": "Permissions updated"
 }
 ```
-**Errors**: `404` `"Staff member not found"`.
 
 ---
 
-### `DELETE /:staffId`
-Revoke a staff member's access. This does **not** delete the user account —
-it demotes the user's role back to `player` and clears their `employerId`
-and `permissions` fields. The user's email/OTP login will still work but
-they will no longer have access to any owner routes.
+### `PUT /venues/:venueId/staff/:staffId/status`
+Activate or suspend a staff member's access to a specific venue.
 
-**Response** `200` — `data: null`, `message: "Staff access revoked. User account demoted to player."`
-**Errors**: `404` `"Staff member not found"`.
+**Body**
+```json
+{ "status": "active" }
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `status` | string | required, `'active' | 'suspended'` |
+
+**Response** `200` — `{ "data": { "assignmentId": "...", "status": "active" }, "message": "Staff status updated to 'active'" }`
 
 ---
 
-> **Security note**: Staff tokens carry `employerId` and `permissions` in
-> `req.user` after `verifyAuthToken`. The `requirePermission()` middleware
-> validates these on every write route. An owner can revoke all access
-> instantly by calling `DELETE /:staffId` or by calling
-> `PUT /:staffId/permissions` with `permissions: []`. The next request the
-> staff member makes will re-read the DB user record and reflect the updated
-> state.
+### `DELETE /venues/:venueId/staff/:staffId`
+Revoke a staff member's assignment for this venue. If the user has no remaining active venue assignments, their role automatically resets to `player`.
+
+**Response** `200` — `data: null`, `message: "Staff access revoked for this venue."`
+**Errors**: `404` `"Staff assignment not found"`.
+
+---
+
+> **Security note**: `requirePermission(perm, venueIdParam)` looks up active `StaffAssignment`
+> records dynamically in MongoDB for the target `venueId`. An owner can revoke venue access
+> instantly via `DELETE /venues/:venueId/staff/:staffId`.
 
 ---
 
