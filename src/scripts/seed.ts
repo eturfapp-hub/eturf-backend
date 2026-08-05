@@ -617,8 +617,8 @@ async function seed() {
     },
   ]);
 
-  // 6. Generating 14-Day Horizon Slots (~1,540 Slots)
-  console.log('📅 Generating 14-day slot horizon across 11 pitches...');
+  // 6. Generating 29-Day Horizon Slots (-14 days past to +14 days future, ~3,190 Slots)
+  console.log('📅 Generating 29-day slot horizon across 11 pitches (-14 days to +14 days)...');
   const pitchList = [
     { pitch: pitch1A, venue: venue1 },
     { pitch: pitch1B, venue: venue1 },
@@ -649,7 +649,7 @@ async function seed() {
   const today = new Date();
   const slotsToInsert: any[] = [];
 
-  for (let offset = -4; offset <= 9; offset++) {
+  for (let offset = -14; offset <= 14; offset++) {
     const d = new Date(today);
     d.setDate(today.getDate() + offset);
     const dateStr = d.toISOString().split('T')[0];
@@ -676,8 +676,8 @@ async function seed() {
 
   console.log(`✅ Generated ${createdSlots.length} slots across 11 pitches.`);
 
-  // 7. Seed Bookings & Reviews (25+ Bookings, 15+ Reviews)
-  console.log('🧾 Seeding 25+ bookings and 15+ detailed reviews...');
+  // 7. Seed Bookings & Reviews (45+ Bookings spread across past, today, future)
+  console.log('🧾 Seeding 45+ bookings and 20+ detailed reviews with distributed timestamps...');
   const todayStr = today.toISOString().split('T')[0];
   const players = [player1, player2, player3, player4, player5, player6];
 
@@ -690,75 +690,102 @@ async function seed() {
     'Great experience booking through eTurf! Instant bKash confirmation.',
     'Smooth turf grass, solid goal nets, and good canteen snacks.',
     'Well maintained grass pitch. Highly recommended for weekend friendlies.',
+    'Excellent lighting for night games and spacious seating.',
+    'Super fast booking process and clear venue directions.',
   ];
 
-  // Seed 15 Historical Completed Bookings with Reviews
-  const pastSlots = createdSlots.filter(s => s.date < todayStr && !s.bookingId).slice(0, 16);
-  for (let i = 0; i < pastSlots.length; i++) {
-    const slot = pastSlots[i];
-    const player = players[i % players.length];
-    const venue = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.venue || venue1;
-    const pitch = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.pitch || pitch1A;
+  // A. Seed Historical Completed Bookings spread across ALL 14 past days (-14 to -1)
+  // This populates all 7 days of weekly charts and enables accurate period-over-period trend comparisons.
+  const pastSlotsByDate: Record<string, any[]> = {};
+  createdSlots.filter(s => s.date < todayStr).forEach(s => {
+    if (!pastSlotsByDate[s.date]) pastSlotsByDate[s.date] = [];
+    pastSlotsByDate[s.date].push(s);
+  });
 
-    const bRef = `BK-2026-00${bookingCounter++}`;
-    const booking = await Booking.create({
-      bookingRef: bRef,
-      playerId: player._id,
-      venueId: venue._id,
-      pitchId: pitch._id,
-      slotId: slot._id,
-      venueName: venue.name,
-      venueAddress: venue.address,
-      pitchName: pitch.name,
-      date: slot.date,
-      startTime: slot.startTime,
-      endTime: slot.endTime,
-      totalAmount: slot.price,
-      platformFee: Math.round(slot.price * 0.15),
-      taxesFees: 0,
-      ownerPayout: Math.round(slot.price * 0.85),
-      status: 'completed',
-      paymentStatus: 'paid',
-      paymentMethod: i % 2 === 0 ? 'bkash' : 'nagad',
-      paymentRef: `${i % 2 === 0 ? 'BKASH' : 'NAGAD'}-TRX-${880000 + i}`,
-      hasReview: true,
-      isManual: i % 5 === 0,
-    });
+  const sortedPastDates = Object.keys(pastSlotsByDate).sort();
+  let completedIndex = 0;
 
-    slot.status = 'booked';
-    slot.bookingId = booking._id;
-    await slot.save();
+  for (const dateKey of sortedPastDates) {
+    const daySlots = pastSlotsByDate[dateKey];
+    // Select 2-3 evening/night slots per day for completed bookings
+    const selectedSlots = daySlots.filter(s => s.startTime >= '16:00').slice(0, 3);
 
-    const overallRating = 4 + (i % 2);
-    await Review.create({
-      playerId: player._id,
-      playerName: player.name,
-      playerPhoto: player1.avatar?.url ?? '',
-      bookingId: booking._id,
-      venueId: venue._id,
-      matchType: i % 2 === 0 ? '5v5 Friendly Match' : '7v7 Tournament Match',
-      matchDate: slot.date,
-      isVerifiedBooking: true,
-      authenticityRating: overallRating,
-      visibilityRating: overallRating,
-      hygieneRating: 4,
-      facilityRating: overallRating,
-      serviceRating: 5,
-      overallRating,
-      comment: sampleComments[i % sampleComments.length],
-      highlightPhotos: i % 3 === 0 ? ['https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800'] : [],
-    });
+    for (const slot of selectedSlots) {
+      completedIndex++;
+      const player = players[completedIndex % players.length];
+      const venue = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.venue || venue1;
+      const pitch = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.pitch || pitch1A;
+
+      const bookingDate = new Date(`${slot.date}T${slot.startTime}:00Z`);
+
+      const bRef = `BK-2026-00${bookingCounter++}`;
+      const booking = await Booking.create({
+        bookingRef: bRef,
+        playerId: player._id,
+        venueId: venue._id,
+        pitchId: pitch._id,
+        slotId: slot._id,
+        venueName: venue.name,
+        venueAddress: venue.address,
+        pitchName: pitch.name,
+        date: slot.date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        totalAmount: slot.price,
+        platformFee: Math.round(slot.price * 0.15),
+        taxesFees: 0,
+        ownerPayout: Math.round(slot.price * 0.85),
+        status: 'completed',
+        paymentStatus: 'paid',
+        paymentMethod: completedIndex % 2 === 0 ? 'bkash' : 'nagad',
+        paymentRef: `${completedIndex % 2 === 0 ? 'BKASH' : 'NAGAD'}-TRX-${880000 + completedIndex}`,
+        hasReview: completedIndex % 2 === 0,
+        isManual: completedIndex % 5 === 0,
+        createdAt: bookingDate,
+        updatedAt: bookingDate,
+      });
+
+      slot.status = 'booked';
+      slot.bookingId = booking._id;
+      await slot.save();
+
+      if (completedIndex % 2 === 0) {
+        const overallRating = 4 + (completedIndex % 2);
+        const reviewDate = new Date(`${slot.date}T22:00:00Z`);
+        await Review.create({
+          playerId: player._id,
+          playerName: player.name,
+          playerPhoto: player1.avatar?.url ?? '',
+          bookingId: booking._id,
+          venueId: venue._id,
+          matchType: completedIndex % 2 === 0 ? '5v5 Friendly Match' : '7v7 Tournament Match',
+          matchDate: slot.date,
+          isVerifiedBooking: true,
+          authenticityRating: overallRating,
+          visibilityRating: overallRating,
+          hygieneRating: 4,
+          facilityRating: overallRating,
+          serviceRating: 5,
+          overallRating,
+          comment: sampleComments[completedIndex % sampleComments.length],
+          highlightPhotos: completedIndex % 3 === 0 ? ['https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800'] : [],
+          createdAt: reviewDate,
+          updatedAt: reviewDate,
+        });
+      }
+    }
   }
 
-  // Seed 5 Upcoming Confirmed Bookings
+  // B. Seed Upcoming Confirmed Bookings across next 7 days (+1 to +7)
   const tomorrowStr = new Date(today.getTime() + 86400000).toISOString().split('T')[0];
-  const upcomingSlots = createdSlots.filter(s => s.date >= tomorrowStr && s.startTime >= '18:00' && !s.bookingId).slice(0, 5);
+  const upcomingSlots = createdSlots.filter(s => s.date >= tomorrowStr && s.startTime >= '18:00' && !s.bookingId).slice(0, 8);
   for (let i = 0; i < upcomingSlots.length; i++) {
     const slot = upcomingSlots[i];
     const player = players[i % players.length];
     const venue = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.venue || venue1;
     const pitch = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.pitch || pitch1A;
 
+    const bookingCreatedDate = new Date(today.getTime() - (i % 3) * 86400000);
     const bRef = `BK-2026-00${bookingCounter++}`;
     const booking = await Booking.create({
       bookingRef: bRef,
@@ -782,6 +809,8 @@ async function seed() {
       paymentRef: `BKASH-TRX-${990000 + i}`,
       hasReview: false,
       isManual: false,
+      createdAt: bookingCreatedDate,
+      updatedAt: bookingCreatedDate,
     });
 
     slot.status = 'booked';
@@ -789,8 +818,8 @@ async function seed() {
     await slot.save();
   }
 
-  // Seed 3 Pending Payment Bookings
-  const pendingSlots = createdSlots.filter(s => s.date === todayStr && s.startTime >= '15:00' && !s.bookingId).slice(0, 3);
+  // C. Seed Pending Payment Bookings for today
+  const pendingSlots = createdSlots.filter(s => s.date === todayStr && s.startTime >= '15:00' && !s.bookingId).slice(0, 4);
   for (let i = 0; i < pendingSlots.length; i++) {
     const slot = pendingSlots[i];
     const player = players[(i + 2) % players.length];
@@ -820,6 +849,8 @@ async function seed() {
       paymentExpiry: new Date(Date.now() + 15 * 60 * 1000),
       hasReview: false,
       isManual: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
 
     slot.status = 'reserved';
@@ -828,8 +859,8 @@ async function seed() {
     await slot.save();
   }
 
-  // Seed 4 Cancelled Bookings
-  const cancelledSlots = createdSlots.filter(s => s.date < todayStr && !s.bookingId).slice(16, 20);
+  // D. Seed Cancelled Bookings across past dates
+  const cancelledSlots = createdSlots.filter(s => s.date < todayStr && !s.bookingId).slice(0, 6);
   const cancelReasons = [
     'Heavy Monsoon Rain / Waterlogging on ground',
     'Player team schedule conflict',
@@ -842,6 +873,7 @@ async function seed() {
     const venue = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.venue || venue1;
     const pitch = pitchList.find(p => p.pitch._id.equals(slot.pitchId))?.pitch || pitch1A;
 
+    const bookingDate = new Date(`${slot.date}T${slot.startTime}:00Z`);
     const bRef = `BK-2026-00${bookingCounter++}`;
     await Booking.create({
       bookingRef: bRef,
@@ -867,11 +899,35 @@ async function seed() {
       cancelReason: cancelReasons[i % cancelReasons.length],
       hasReview: false,
       isManual: false,
+      createdAt: bookingDate,
+      updatedAt: bookingDate,
     });
 
     slot.status = 'available';
     await slot.save();
   }
+
+  // E. Synchronize Venue Aggregates with Seeded Data
+  console.log('📊 Synchronizing venue aggregate stats...');
+  const allVenuesList = [venue1, venue2, venue3, venue4, venue5, venue6];
+  for (const v of allVenuesList) {
+    const venueBookings = await Booking.find({ venueId: v._id, status: { $in: ['confirmed', 'completed'] } });
+    const totalRev = venueBookings.reduce((sum, b) => sum + b.ownerPayout, 0);
+    const totalVenueSlots = await Slot.countDocuments({ venueId: v._id });
+    const bookedVenueSlots = await Slot.countDocuments({ venueId: v._id, status: 'booked' });
+    const occupancy = totalVenueSlots > 0 ? parseFloat(((bookedVenueSlots / totalVenueSlots) * 100).toFixed(1)) : 0;
+    const venueReviews = await Review.find({ venueId: v._id });
+    const revCount = venueReviews.length;
+    const avgR = revCount > 0 ? parseFloat((venueReviews.reduce((sum, r) => sum + r.overallRating, 0) / revCount).toFixed(1)) : 4.5;
+
+    await Venue.findByIdAndUpdate(v._id, {
+      totalRevenue: totalRev,
+      occupancyRate: occupancy,
+      totalReviews: revCount,
+      avgRating: avgR,
+    });
+  }
+
 
   // 8. Owner Applications (Approved, Pending, Rejected, Modifications Requested)
   console.log('📋 Seeding owner applications across 4 statuses...');
