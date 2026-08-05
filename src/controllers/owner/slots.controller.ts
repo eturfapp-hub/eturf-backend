@@ -32,15 +32,19 @@ const bulkSchema = z.object({
 });
 
 export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) => {
-  const { venueId, date } = req.query as { venueId?: string; date?: string };
+  const { venueId, date, pitchId } = req.query as { venueId?: string; date?: string; pitchId?: string };
   if (!venueId || !date) throw new ApiError(400, 'venueId and date required');
 
   const ownerId = await getEffectiveOwnerId(req, venueId);
   const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
-  const slots = await Slot.find({ venueId, date })
-    .populate('bookingId', 'bookingRef playerId status')
+  const filter: Record<string, any> = { venueId, date };
+  if (pitchId) filter.pitchId = pitchId;
+
+  const slots = await Slot.find(filter)
+    .populate('bookingId', 'bookingRef playerId status category isManual')
+    .populate('pitchId', 'name')
     .sort({ startTime: 1 })
     .lean();
 

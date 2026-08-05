@@ -14,15 +14,19 @@ import { emailService } from '../services/email.service';
 
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
+const ALLOWED_OWNER_ROLES = ['owner', 'staff', 'admin'];
+
 // ─── Validation Schemas ───────────────────────────────────────────────────────
 
 const sendOtpSchema = z.object({
   email: z.string().email(),
+  targetApp: z.enum(['player', 'owner']).optional(),
 });
 
 const verifyOtpSchema = z.object({
   email: z.string().email(),
   otp: z.string().length(6),
+  targetApp: z.enum(['player', 'owner']).optional(),
   // Device registration fields
   deviceId: z.string().optional(),
   platform: z.enum(['ios', 'android', 'web']).optional(),
@@ -34,12 +38,14 @@ const verifyOtpSchema = z.object({
 const sendPhoneOtpSchema = z.object({
   countryCode: z.string().default('+880'),
   phoneNumber: z.string().min(6),
+  targetApp: z.enum(['player', 'owner']).optional(),
 });
 
 const verifyPhoneOtpSchema = z.object({
   countryCode: z.string().default('+880'),
   phoneNumber: z.string().min(6),
   otp: z.string().length(6),
+  targetApp: z.enum(['player', 'owner']).optional(),
   // Device registration fields
   deviceId: z.string().optional(),
   platform: z.enum(['ios', 'android', 'web']).optional(),
@@ -86,11 +92,6 @@ async function grantReferralIfNew(referralCode: string | undefined, newUserId: T
   return referrer._id as Types.ObjectId;
 }
 
-/**
- * Registers or updates the device record for a user.
- * Uses (userId, deviceId) as the unique key so that refreshed push tokens
- * for the same physical device update the existing record.
- */
 async function registerDevice(
   userId: Types.ObjectId,
   deviceId?: string,
@@ -148,8 +149,16 @@ async function generateUniqueReferralCode(): Promise<string> {
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
 export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
-  const { email } = sendOtpSchema.parse(req.body);
+  const { email, targetApp } = sendOtpSchema.parse(req.body);
   const lowercaseEmail = email.toLowerCase().trim();
+
+  // If Owner Portal login, ensure account exists and has Owner/Staff role
+  if (targetApp === 'owner') {
+    const existingUser = await User.findOne({ email: lowercaseEmail }).lean();
+    if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
+      throw new ApiError(404, 'No Owner or Staff account found for this email address.');
+    }
+  }
 
   await assertNotOnCooldown({ email: lowercaseEmail });
 
@@ -171,6 +180,15 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
   const body = verifyOtpSchema.parse(req.body);
   const lowercaseEmail = body.email.toLowerCase().trim();
 
+  const existingUser = await User.findOne({ email: lowercaseEmail }).lean();
+
+  // If Owner Portal login, reject non-existing or non-owner/staff users
+  if (body.targetApp === 'owner') {
+    if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
+      throw new ApiError(403, 'Account not authorized for Owner Portal.');
+    }
+  }
+
   const otpRecord = await Otp.findOne({ email: lowercaseEmail });
   if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
   if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
@@ -184,7 +202,6 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
     if (referrer) referredBy = referrer._id;
   }
 
-  const existingUser = await User.findOne({ email: lowercaseEmail }).select('_id').lean();
   const isNewUser = !existingUser;
   const newReferralCode = isNewUser ? await generateUniqueReferralCode() : undefined;
 
@@ -221,8 +238,16 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const sendPhoneOtp = asyncHandler(async (req: Request, res: Response) => {
-  const { countryCode, phoneNumber } = sendPhoneOtpSchema.parse(req.body);
+  const { countryCode, phoneNumber, targetApp } = sendPhoneOtpSchema.parse(req.body);
   const phone = normalizePhone(countryCode, phoneNumber);
+
+  // If Owner Portal login, ensure account exists and has Owner/Staff role
+  if (targetApp === 'owner') {
+    const existingUser = await User.findOne({ phone }).lean();
+    if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
+      throw new ApiError(404, 'No Owner or Staff account found for this phone number.');
+    }
+  }
 
   await assertNotOnCooldown({ phone });
 
@@ -242,6 +267,15 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
   const body = verifyPhoneOtpSchema.parse(req.body);
   const phone = normalizePhone(body.countryCode, body.phoneNumber);
 
+  const existingUser = await User.findOne({ phone }).lean();
+
+  // If Owner Portal login, reject non-existing or non-owner/staff users
+  if (body.targetApp === 'owner') {
+    if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
+      throw new ApiError(403, 'Account not authorized for Owner Portal.');
+    }
+  }
+
   const otpRecord = await Otp.findOne({ phone });
   if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
   if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
@@ -249,7 +283,6 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
 
   await Otp.deleteOne({ _id: otpRecord._id });
 
-  const existingUser = await User.findOne({ phone }).select('_id').lean();
   const isNewUser = !existingUser;
   const newReferralCode = isNewUser ? await generateUniqueReferralCode() : undefined;
 
@@ -295,7 +328,6 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
 export const logout = asyncHandler(async (req: Request, res: Response) => {
   const { deviceId, pushToken } = req.body as { deviceId?: string; pushToken?: string };
 
-  // Remove device by deviceId (preferred) or pushToken (fallback)
   if (deviceId) {
     await Device.deleteOne({ userId: req.user!._id, deviceId });
   } else if (pushToken) {
@@ -305,11 +337,6 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
   res.json(new ApiResponse(200, null, 'Logged out'));
 });
 
-/**
- * POST /auth/push-token
- * Registers or refreshes the push token for a device.
- * The client should call this whenever the push token changes.
- */
 export const updatePushToken = asyncHandler(async (req: Request, res: Response) => {
   const { deviceId, platform, pushToken, appVersion } = updatePushTokenSchema.parse(req.body);
 
@@ -329,8 +356,4 @@ export const updatePushToken = asyncHandler(async (req: Request, res: Response) 
   res.json(new ApiResponse(200, null, 'Push token updated'));
 });
 
-/**
- * @deprecated Use updatePushToken instead.
- * Kept for backward compatibility during client migration.
- */
 export const updateFcmToken = updatePushToken;

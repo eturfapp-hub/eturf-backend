@@ -2,9 +2,16 @@ import { z } from 'zod';
 import { registry } from '../docs/openapi/registry';
 import { UserSchema } from './user.schema';
 
+// Target App Context — 'owner' enforces existing owner/staff role check
+export const TargetAppSchema = z.enum(['player', 'owner']).optional().openapi({
+  description: "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+  example: 'owner',
+});
+
 // 1. Send Email OTP
 export const SendEmailOtpRequestSchema = z.object({
   email: z.string().email().openapi({ example: 'tanvir@example.com', description: 'User registered or target email address' }),
+  targetApp: TargetAppSchema,
 });
 
 export const SendEmailOtpResponseSchema = z.object({
@@ -16,6 +23,7 @@ export const SendEmailOtpResponseSchema = z.object({
 export const VerifyEmailOtpRequestSchema = z.object({
   email: z.string().email().openapi({ example: 'tanvir@example.com' }),
   otp: z.string().length(6).openapi({ example: '584920' }),
+  targetApp: TargetAppSchema,
   // Device registration fields — replaces fcmToken/deviceName/deviceType
   deviceId: z.string().optional().openapi({ example: 'device_uuid_abc123', description: 'Client-generated unique device identifier' }),
   platform: z.enum(['ios', 'android', 'web']).optional().openapi({ example: 'ios' }),
@@ -34,6 +42,7 @@ export const AuthTokenResponseSchema = z.object({
 export const SendPhoneOtpRequestSchema = z.object({
   countryCode: z.string().default('+880').openapi({ example: '+880' }),
   phoneNumber: z.string().min(6).openapi({ example: '01712345678' }),
+  targetApp: TargetAppSchema,
 });
 
 // 4. Verify Phone OTP
@@ -41,6 +50,7 @@ export const VerifyPhoneOtpRequestSchema = z.object({
   countryCode: z.string().default('+880').openapi({ example: '+880' }),
   phoneNumber: z.string().min(6).openapi({ example: '01712345678' }),
   otp: z.string().length(6).openapi({ example: '584920' }),
+  targetApp: TargetAppSchema,
   deviceId: z.string().optional().openapi({ example: 'device_uuid_abc123' }),
   platform: z.enum(['ios', 'android', 'web']).optional(),
   pushToken: z.string().optional(),
