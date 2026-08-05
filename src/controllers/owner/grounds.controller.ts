@@ -43,11 +43,17 @@ const updatePitchSchema = pitchSchema.partial().extend({
 });
 
 export const listMyVenues = asyncHandler(async (req: Request, res: Response) => {
-  // For staff: getEffectiveOwnerId resolves via StaffAssignment (async)
-  // Without a venueId param we return all venues for the owner
   const ownerId = await getEffectiveOwnerId(req);
   const venues = await Venue.find({ ownerId }).lean();
-  res.json(new ApiResponse(200, { venues }));
+
+  const venuesWithPitches = await Promise.all(
+    venues.map(async (v) => {
+      const pitches = await Pitch.find({ venueId: v._id }).lean();
+      return { ...v, pitches };
+    })
+  );
+
+  res.json(new ApiResponse(200, { venues: venuesWithPitches }));
 });
 
 export const createVenue = asyncHandler(async (req: Request, res: Response) => {

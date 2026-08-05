@@ -35,7 +35,8 @@ function generateRef(): string {
 export const listOwnerBookings = asyncHandler(async (req: Request, res: Response) => {
   const { search, status, page = '1', limit = '20' } = req.query as Record<string, string>;
 
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
+  const effectiveOwnerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId: effectiveOwnerId }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const filter: Record<string, any> = { venueId: { $in: venueIds } };
@@ -59,8 +60,9 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
 export const createManualBooking = asyncHandler(async (req: Request, res: Response) => {
   const body = manualBookingSchema.parse(req.body);
 
+  const effectiveOwnerId = await getEffectiveOwnerId(req, body.venueId);
   const [venue, pitch] = await Promise.all([
-    Venue.findOne({ _id: body.venueId, ownerId: getEffectiveOwnerId(req) }).lean(),
+    Venue.findOne({ _id: body.venueId, ownerId: effectiveOwnerId }).lean(),
     Pitch.findById(body.pitchId).lean(),
   ]);
   if (!venue) throw new NotFoundError('Venue not found');
@@ -99,16 +101,18 @@ export const getBookingReceipt = asyncHandler(async (req: Request, res: Response
 });
 
 export const notifyPlayer = asyncHandler(async (req: Request, res: Response) => {
-  const booking = await Booking.findById(req.params.bookingId).lean();
+  const { bookingId } = req.params;
+  const { title, message } = req.body as { title?: string; message?: string };
+  const booking = await Booking.findById(bookingId).lean();
   if (!booking) throw new NotFoundError('Booking not found');
 
   await sendNotification(
     booking.playerId,
     'booking_confirmed',
-    'Message from venue',
-    (req.body as { message?: string }).message ?? `Update regarding your booking at ${booking.venueName}`,
-    { refId: booking.bookingRef, refType: 'booking' }
+    title || 'Update regarding your booking',
+    message || `Message from ${booking.venueName}: Your booking is confirmed.`,
+    { refId: bookingId, refType: 'booking' }
   );
 
-  res.json(new ApiResponse(200, null, 'Notification sent'));
+  res.json(new ApiResponse(200, null, 'Notification sent to player'));
 });
