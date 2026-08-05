@@ -1,0 +1,5347 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Eturf BD Enterprise REST API",
+    "version": "1.0.0",
+    "description": "\n### Eturf BD — High-Performance Turf Booking & Management Platform\n\nWelcome to the official API documentation for **Eturf BD**.\n\n#### Architecture Highlights\n- **Single Source of Truth**: All endpoints, payload shapes, and parameters are generated directly from runtime Zod schemas.\n- **Strict Role-Based Access Control (RBAC)**: Supports 4 platform roles:\n  - **player** (PLAYER): Default role. Can browse venues, reserve slots, write reviews, and manage social connections.\n  - **owner** (TURF_OWNER): Venue owner. Full access to grounds, pitches, pricing, payouts, analytics, and staff delegation.\n  - **staff** (STAFF): Employee hired by a Turf Owner. Access is scoped to the employer's venues and governed by dynamic delegated permissions (manage_profile, manage_pitches, request_pricing, view_financials).\n  - **admin** (SUPER_ADMIN): Platform superuser. Full access to platform management, owner application approvals, pricing request moderation, user blocking, and financial reports.\n- **Real-time Slot Synchronization**: Backed by Socket.io and Redis/Mongoose lock strategies.\n- **Enterprise Error Standard**: Standardized error envelope with machine-readable error codes.\n\n#### Authentication\nRequests requiring authentication must pass the Bearer JWT token in the `Authorization` header:\n```http\nAuthorization: Bearer <your_access_token>\n```\n      ",
+    "contact": {
+      "name": "Eturf API Support",
+      "email": "api-support@eturfbd.com",
+      "url": "https://eturfbd.com"
+    },
+    "license": {
+      "name": "Proprietary / All Rights Reserved",
+      "url": "https://eturfbd.com/terms"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current Host (Auto-detected)"
+    },
+    {
+      "url": "http://api.eturf.app",
+      "description": "Configured API Server (from env)"
+    },
+    {
+      "url": "http://localhost:4000",
+      "description": "Local Development Server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Authentication"
+    },
+    {
+      "name": "Player - Venues"
+    },
+    {
+      "name": "Player - Bookings"
+    },
+    {
+      "name": "Player - Profile"
+    },
+    {
+      "name": "Player - Friends"
+    },
+    {
+      "name": "Player - Reviews"
+    },
+    {
+      "name": "Owner - Grounds"
+    },
+    {
+      "name": "Owner - Slots"
+    },
+    {
+      "name": "Owner - Bookings"
+    },
+    {
+      "name": "Owner - Dashboard & Analytics"
+    },
+    {
+      "name": "Owner - Payouts & Security"
+    },
+    {
+      "name": "Owner - Onboarding"
+    },
+    {
+      "name": "Owner - Staff Management"
+    },
+    {
+      "name": "Admin - Dashboard"
+    },
+    {
+      "name": "Admin - Owner Applications"
+    },
+    {
+      "name": "Admin - User & Venue Management"
+    },
+    {
+      "name": "Admin - Bookings & Reports"
+    }
+  ],
+  "externalDocs": {
+    "description": "Eturf Technical Architecture & API Documentation",
+    "url": "https://github.com/eturfapp_hub/eturf-backend#readme"
+  },
+  "components": {
+    "responses": {
+      "200_OK": {
+        "description": "Success OK - Operation succeeded"
+      },
+      "201_Created": {
+        "description": "Created - Resource created successfully"
+      },
+      "204_NoContent": {
+        "description": "No Content - Request executed with no return content"
+      },
+      "400_BadRequest": {
+        "description": "Bad Request - Invalid payload, parameters, or schema validation failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 400,
+              "success": false,
+              "message": "Invalid phone number or request parameters",
+              "code": "VALIDATION_ERROR",
+              "data": null
+            }
+          }
+        }
+      },
+      "401_Unauthorized": {
+        "description": "Unauthorized - Missing or invalid Bearer JWT token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 401,
+              "success": false,
+              "message": "Access token expired or missing",
+              "code": "AUTH_EXPIRED_TOKEN",
+              "data": null
+            }
+          }
+        }
+      },
+      "403_Forbidden": {
+        "description": "Forbidden - Insufficient role permissions (Player, Owner, Admin required)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 403,
+              "success": false,
+              "message": "Turf Owner privileges required to perform this operation",
+              "code": "AUTH_FORBIDDEN",
+              "data": null
+            }
+          }
+        }
+      },
+      "404_NotFound": {
+        "description": "Not Found - Targeted resource, venue, or slot does not exist",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 404,
+              "success": false,
+              "message": "Targeted venue or slot not found",
+              "code": "VENUE_NOT_FOUND",
+              "data": null
+            }
+          }
+        }
+      },
+      "409_Conflict": {
+        "description": "Conflict - Slot already locked/booked or resource state conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 409,
+              "success": false,
+              "message": "Selected slot has already been booked by another user",
+              "code": "SLOT_ALREADY_BOOKED",
+              "data": null
+            }
+          }
+        }
+      },
+      "422_UnprocessableEntity": {
+        "description": "Unprocessable Entity - Valid payload syntax but unprocessable business logic",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 422,
+              "success": false,
+              "message": "Cannot book slots in the past",
+              "code": "UNPROCESSABLE_ENTITY",
+              "data": null
+            }
+          }
+        }
+      },
+      "429_TooManyRequests": {
+        "description": "Too Many Requests - Rate limit exceeded or OTP cooldown active",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 429,
+              "success": false,
+              "message": "Please wait 45s before requesting another verification code",
+              "code": "OTP_COOLDOWN",
+              "data": null
+            }
+          }
+        }
+      },
+      "500_InternalServerError": {
+        "description": "Internal Server Error - Unexpected server crash or database failure",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "statusCode": 500,
+              "success": false,
+              "message": "An unexpected internal error occurred. Please try again later.",
+              "code": "INTERNAL_SERVER_ERROR",
+              "data": null
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Enter your JWT Access Token (obtained via `/api/v1/auth/verify-otp` or `/api/v1/auth/phone/verify-otp`)."
+      },
+      "refreshTokenAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-refresh-token",
+        "description": "Refresh token provided during authentication for token rotation (`/api/v1/auth/refresh`)."
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Validation failed or resource error"
+          },
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_ERROR"
+          },
+          "errors": {
+            "type": "array",
+            "items": {}
+          },
+          "data": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "statusCode",
+          "success",
+          "message"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "firebaseUid": {
+            "type": "string",
+            "example": "firebase_uid_12345"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+8801712345678"
+          },
+          "phoneVerified": {
+            "type": "boolean",
+            "default": false
+          },
+          "name": {
+            "type": "string",
+            "example": "Tanvir Ahmed"
+          },
+          "username": {
+            "type": "string",
+            "example": "tanvir"
+          },
+          "profilePhoto": {
+            "type": "string",
+            "example": "https://res.cloudinary.com/eturf/image/upload/avatar.jpg"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "tanvir@example.com"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "player",
+              "owner",
+              "staff",
+              "admin"
+            ],
+            "description": "User role in the system",
+            "example": "player"
+          },
+          "city": {
+            "type": "string",
+            "example": "Dhaka"
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "street": {
+                "type": "string",
+                "example": "House 12, Road 5"
+              },
+              "area": {
+                "type": "string",
+                "example": "Banani"
+              },
+              "city": {
+                "type": "string",
+                "example": "Dhaka"
+              },
+              "landmark": {
+                "type": "string",
+                "example": "Near Banani Lake"
+              }
+            }
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Point"
+                ],
+                "default": "Point"
+              },
+              "coordinates": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "description": "[longitude, latitude]",
+                "example": [
+                  90.412518,
+                  23.810332
+                ]
+              }
+            },
+            "required": [
+              "coordinates"
+            ]
+          },
+          "isVerified": {
+            "type": "boolean",
+            "default": false
+          },
+          "isBlocked": {
+            "type": "boolean",
+            "default": false
+          },
+          "fcmToken": {
+            "type": "string",
+            "example": "fcm_token_xyz123"
+          },
+          "referralCode": {
+            "type": "string",
+            "example": "ETURF100"
+          },
+          "referredBy": {
+            "type": "string",
+            "description": "Referrer MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e0"
+          },
+          "totalPoints": {
+            "type": "number",
+            "default": 0
+          },
+          "totalBookings": {
+            "type": "number",
+            "default": 0
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentMatchId": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e9"
+          },
+          "hasOwnerAccount": {
+            "type": "boolean",
+            "default": false
+          },
+          "favorites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "twoFaEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "biometricEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "name",
+          "role",
+          "referralCode"
+        ]
+      },
+      "Venue": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "User MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dhaka Arena Turf & Sports Complex"
+          },
+          "description": {
+            "type": "string",
+            "example": "Premier FIFA quality 3G turf fields with night lighting."
+          },
+          "address": {
+            "type": "string",
+            "example": "House 12, Road 5, Block C, Banani, Dhaka"
+          },
+          "addressDetails": {
+            "type": "object",
+            "properties": {
+              "street": {
+                "type": "string",
+                "example": "House 12, Road 5"
+              },
+              "area": {
+                "type": "string",
+                "example": "Banani"
+              },
+              "city": {
+                "type": "string",
+                "example": "Dhaka"
+              },
+              "landmark": {
+                "type": "string",
+                "example": "Near Banani Lake"
+              }
+            }
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Point"
+                ],
+                "default": "Point"
+              },
+              "coordinates": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "description": "[longitude, latitude]",
+                "example": [
+                  90.412518,
+                  23.810332
+                ]
+              }
+            },
+            "required": [
+              "coordinates"
+            ]
+          },
+          "city": {
+            "type": "string",
+            "example": "Dhaka"
+          },
+          "coverImage": {
+            "type": "string",
+            "example": "https://res.cloudinary.com/eturf/image/upload/venue_cover.jpg"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "dayRate": {
+            "type": "number",
+            "default": 0
+          },
+          "nightRate": {
+            "type": "number",
+            "default": 0
+          },
+          "avgRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0,
+            "example": 4.8
+          },
+          "avgAuthenticityRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0
+          },
+          "avgVisibilityRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0
+          },
+          "avgHygieneRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0
+          },
+          "avgFacilityRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0
+          },
+          "avgServiceRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0
+          },
+          "totalReviews": {
+            "type": "number",
+            "default": 0,
+            "example": 42
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "active",
+              "suspended",
+              "rejected"
+            ],
+            "default": "pending"
+          },
+          "isApproved": {
+            "type": "boolean",
+            "default": false
+          },
+          "pitchCount": {
+            "type": "number",
+            "default": 0
+          },
+          "occupancyRate": {
+            "type": "number",
+            "default": 0
+          },
+          "totalRevenue": {
+            "type": "number",
+            "default": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "ownerId",
+          "name",
+          "description",
+          "address",
+          "location",
+          "city",
+          "coverImage"
+        ]
+      },
+      "Ground": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+          },
+          "venueId": {
+            "type": "string",
+            "description": "Venue MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+          },
+          "name": {
+            "type": "string",
+            "example": "Pitch A (7-a-side)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "5-a-side",
+              "7-a-side",
+              "11-a-side"
+            ],
+            "default": "5-a-side",
+            "example": "7-a-side"
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "artificial",
+              "grass",
+              "futsal"
+            ],
+            "default": "artificial",
+            "example": "artificial"
+          },
+          "defaultDayRate": {
+            "type": "number",
+            "default": 0
+          },
+          "defaultNightRate": {
+            "type": "number",
+            "default": 0
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "venueId",
+          "name"
+        ]
+      },
+      "Slot": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+          },
+          "pitchId": {
+            "type": "string",
+            "description": "Pitch MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+          },
+          "venueId": {
+            "type": "string",
+            "description": "Venue MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-08-01"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "18:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "19:00"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "default": 60
+          },
+          "price": {
+            "type": "number",
+            "default": 0,
+            "example": 2500
+          },
+          "isNightRate": {
+            "type": "boolean",
+            "default": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "booked",
+              "reserved",
+              "inactive"
+            ],
+            "default": "available",
+            "example": "available"
+          },
+          "bookingId": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+          },
+          "reservedUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reservedBy": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "pitchId",
+          "venueId",
+          "date",
+          "startTime",
+          "endTime"
+        ]
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+          },
+          "bookingRef": {
+            "type": "string",
+            "example": "BK-20260801-9876"
+          },
+          "playerId": {
+            "type": "string",
+            "description": "User MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "venueId": {
+            "type": "string",
+            "description": "Venue MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+          },
+          "pitchId": {
+            "type": "string",
+            "description": "Pitch MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+          },
+          "slotId": {
+            "type": "string",
+            "description": "Slot MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+          },
+          "venueName": {
+            "type": "string",
+            "example": "Dhaka Arena Turf"
+          },
+          "venueAddress": {
+            "type": "string",
+            "example": "Banani, Dhaka"
+          },
+          "pitchName": {
+            "type": "string",
+            "example": "Pitch A (7-a-side)"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-08-01"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "18:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "19:00"
+          },
+          "totalAmount": {
+            "type": "number",
+            "example": 2500
+          },
+          "platformFee": {
+            "type": "number",
+            "default": 0
+          },
+          "taxesFees": {
+            "type": "number",
+            "default": 0
+          },
+          "ownerPayout": {
+            "type": "number",
+            "default": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_payment",
+              "confirmed",
+              "cancelled",
+              "completed"
+            ],
+            "default": "pending_payment",
+            "example": "confirmed"
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "paid",
+              "refunded"
+            ],
+            "default": "unpaid",
+            "example": "paid"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "bkash",
+              "nagad",
+              "card",
+              "cash"
+            ],
+            "default": "bkash",
+            "example": "bkash"
+          },
+          "paymentRef": {
+            "type": "string",
+            "example": "BKASH_TRX123456"
+          },
+          "paymentExpiry": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledBy": {
+            "type": "string",
+            "example": "player"
+          },
+          "cancelReason": {
+            "type": "string",
+            "example": "Incorrect slot selected"
+          },
+          "hasReview": {
+            "type": "boolean",
+            "default": false
+          },
+          "isManual": {
+            "type": "boolean",
+            "default": false
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "bookingRef",
+          "playerId",
+          "venueId",
+          "pitchId",
+          "slotId",
+          "venueName",
+          "venueAddress",
+          "pitchName",
+          "date",
+          "startTime",
+          "endTime",
+          "totalAmount"
+        ]
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e6"
+          },
+          "playerId": {
+            "type": "string",
+            "description": "User MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "playerName": {
+            "type": "string",
+            "example": "Tanvir Ahmed"
+          },
+          "playerPhoto": {
+            "type": "string",
+            "example": "https://res.cloudinary.com/eturf/image/upload/avatar.jpg"
+          },
+          "bookingId": {
+            "type": "string",
+            "description": "Booking MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+          },
+          "venueId": {
+            "type": "string",
+            "description": "Venue MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+          },
+          "matchType": {
+            "type": "string",
+            "default": "5v5 Match",
+            "example": "7v7 Match"
+          },
+          "matchDate": {
+            "type": "string",
+            "example": "2026-08-01"
+          },
+          "isVerifiedBooking": {
+            "type": "boolean",
+            "default": true
+          },
+          "authenticityRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "visibilityRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 4
+          },
+          "hygieneRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "facilityRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "serviceRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 4
+          },
+          "overallRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "comment": {
+            "type": "string",
+            "example": "Excellent turf condition, well-maintained lights!"
+          },
+          "highlightPhotos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "playerId",
+          "playerName",
+          "bookingId",
+          "venueId",
+          "matchDate",
+          "authenticityRating",
+          "visibilityRating",
+          "hygieneRating",
+          "facilityRating",
+          "serviceRating",
+          "overallRating",
+          "comment"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e9"
+          },
+          "userId": {
+            "type": "string",
+            "description": "User MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "title": {
+            "type": "string",
+            "example": "Booking Confirmed 🎉"
+          },
+          "body": {
+            "type": "string",
+            "example": "Your booking for Pitch A on 2026-08-01 18:00 is confirmed."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "booking_confirmed",
+              "booking_cancelled",
+              "payment_expiry",
+              "friend_request",
+              "match_invite",
+              "owner_approved",
+              "review_reminder"
+            ],
+            "example": "booking_confirmed"
+          },
+          "isRead": {
+            "type": "boolean",
+            "default": false
+          },
+          "refId": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+          },
+          "refType": {
+            "type": "string",
+            "enum": [
+              "booking",
+              "match",
+              "venue"
+            ],
+            "example": "booking"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "userId",
+          "title",
+          "body",
+          "type"
+        ]
+      },
+      "OTP": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e7"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "tanvir@example.com"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+8801712345678"
+          },
+          "otp": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 6,
+            "example": "584920"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "otp",
+          "expiresAt"
+        ]
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e8"
+          },
+          "bookingId": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+          },
+          "amount": {
+            "type": "number",
+            "example": 2500
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "bkash",
+              "nagad",
+              "card",
+              "cash"
+            ],
+            "example": "bkash"
+          },
+          "transactionId": {
+            "type": "string",
+            "example": "TRX-982341234"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed",
+              "pending"
+            ],
+            "example": "success"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "bookingId",
+          "amount",
+          "method",
+          "transactionId",
+          "status"
+        ]
+      },
+      "FileUploadResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://res.cloudinary.com/eturf/image/upload/v1/grounds/pitch-a.jpg"
+          },
+          "publicId": {
+            "type": "string",
+            "example": "eturf/grounds/pitch-a"
+          },
+          "format": {
+            "type": "string",
+            "example": "jpg"
+          },
+          "bytes": {
+            "type": "number",
+            "example": 1048576
+          }
+        },
+        "required": [
+          "url",
+          "publicId",
+          "format",
+          "bytes"
+        ]
+      },
+      "SearchQuery": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "description": "Search venue by city",
+            "example": "Dhaka"
+          },
+          "minRating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Filter venues by minimum rating",
+            "example": 4
+          },
+          "sort": {
+            "type": "string",
+            "description": "Sort criteria",
+            "example": "rating_desc"
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "User latitude for location search",
+            "example": 23.8103
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "User longitude for location search",
+            "example": 90.4125
+          },
+          "radius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Search radius in km",
+            "example": 5
+          },
+          "amenities": {
+            "type": "string",
+            "description": "Filter by amenities (comma-separated)",
+            "example": "Night Lights,Parking"
+          },
+          "date": {
+            "type": "string",
+            "description": "Availability date",
+            "example": "2026-08-01"
+          },
+          "time": {
+            "type": "string",
+            "description": "Availability start time",
+            "example": "18:00"
+          },
+          "format": {
+            "type": "string",
+            "description": "Pitch type format (e.g. 7-a-side)",
+            "example": "7-a-side"
+          },
+          "page": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": 1,
+            "example": 1
+          },
+          "limit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": 20,
+            "example": 20
+          }
+        }
+      },
+      "OwnerApplication": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "User MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "ownerName": {
+            "type": "string",
+            "example": "Tanvir Ahmed"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "example": "+8801712345678"
+          },
+          "nidName": {
+            "type": "string",
+            "example": "Tanvir Ahmed"
+          },
+          "nidNumber": {
+            "type": "string",
+            "example": "1992269584739201"
+          },
+          "nidFrontPhoto": {
+            "type": "string",
+            "example": "https://res.cloudinary.com/eturf/image/upload/nid_front.jpg"
+          },
+          "nidBackPhoto": {
+            "type": "string",
+            "example": "https://res.cloudinary.com/eturf/image/upload/nid_back.jpg"
+          },
+          "groundName": {
+            "type": "string",
+            "example": "Banani Arena Turf"
+          },
+          "turfType": {
+            "type": "string",
+            "example": "7-a-side"
+          },
+          "dimensions": {
+            "type": "string",
+            "example": "120x80 ft"
+          },
+          "address": {
+            "type": "string",
+            "example": "House 12, Road 5, Block C, Banani, Dhaka"
+          },
+          "addressDetails": {
+            "type": "object",
+            "properties": {
+              "street": {
+                "type": "string",
+                "example": "House 12, Road 5"
+              },
+              "area": {
+                "type": "string",
+                "example": "Banani"
+              },
+              "city": {
+                "type": "string",
+                "example": "Dhaka"
+              },
+              "landmark": {
+                "type": "string",
+                "example": "Near Banani Lake"
+              }
+            }
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Point"
+                ],
+                "default": "Point"
+              },
+              "coordinates": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "description": "[longitude, latitude]",
+                "example": [
+                  90.412518,
+                  23.810332
+                ]
+              }
+            },
+            "required": [
+              "coordinates"
+            ]
+          },
+          "landmarks": {
+            "type": "string",
+            "example": "Next to Banani Lake"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "modifications_requested"
+            ],
+            "default": "pending"
+          },
+          "adminNote": {
+            "type": "string",
+            "example": "Documentation verified"
+          },
+          "reviewedBy": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e0"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdVenueId": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+          },
+          "businessName": {
+            "type": "string",
+            "example": "Dhaka Sports Ltd."
+          },
+          "tradeLicenseNumber": {
+            "type": "string",
+            "example": "TRAD/DNCC/012938/2025"
+          },
+          "taxIdNumber": {
+            "type": "string",
+            "example": "TIN-987654321"
+          },
+          "taxDocuments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "ownerId",
+          "ownerName",
+          "ownerPhone",
+          "nidName",
+          "nidNumber",
+          "nidFrontPhoto",
+          "nidBackPhoto",
+          "groundName",
+          "turfType",
+          "dimensions",
+          "address"
+        ]
+      },
+      "OwnerOnboarding": {
+        "type": "object",
+        "properties": {
+          "nidNumber": {
+            "type": "string",
+            "minLength": 10,
+            "example": "1992269584739201"
+          },
+          "tradeLicenseNumber": {
+            "type": "string",
+            "example": "TRAD/DNCC/012938/2025"
+          },
+          "businessName": {
+            "type": "string",
+            "example": "Dhaka Sports Management Ltd."
+          },
+          "businessAddress": {
+            "type": "string",
+            "example": "House 4, Road 12, Banani, Dhaka"
+          },
+          "bankName": {
+            "type": "string",
+            "example": "Dutch-Bangla Bank PLC"
+          },
+          "accountNumber": {
+            "type": "string",
+            "example": "1071200034928"
+          },
+          "accountHolderName": {
+            "type": "string",
+            "example": "Tanvir Ahmed"
+          }
+        },
+        "required": [
+          "nidNumber",
+          "tradeLicenseNumber",
+          "businessName",
+          "businessAddress",
+          "bankName",
+          "accountNumber",
+          "accountHolderName"
+        ]
+      },
+      "PayoutMethod": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "description": "MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0eb"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "User MongoDB ObjectId",
+            "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "bkash",
+              "nagad",
+              "upay"
+            ],
+            "example": "bank"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "isDefault": {
+            "type": "boolean",
+            "default": false
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "verified",
+              "rejected"
+            ],
+            "default": "pending"
+          },
+          "settlementCycle": {
+            "type": "string",
+            "default": "Weekly"
+          },
+          "bankName": {
+            "type": "string",
+            "example": "Dutch-Bangla Bank PLC"
+          },
+          "accountHolderName": {
+            "type": "string",
+            "example": "Tanvir Ahmed"
+          },
+          "accountNumber": {
+            "type": "string",
+            "example": "1071200034928"
+          },
+          "routingNumber": {
+            "type": "string",
+            "example": "125271829"
+          },
+          "branchName": {
+            "type": "string",
+            "example": "Banani Branch"
+          },
+          "mfsPhone": {
+            "type": "string",
+            "example": "+8801712345678"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "ownerId",
+          "type"
+        ]
+      },
+      "OwnerApplicationReview": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ],
+            "example": "APPROVED"
+          },
+          "rejectionReason": {
+            "type": "string",
+            "example": "Invalid trade license document provided."
+          }
+        },
+        "required": [
+          "applicationId",
+          "status"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/v1/auth/send-otp": {
+      "post": {
+        "summary": "Send Email Verification OTP",
+        "description": "Dispatches a 6-digit verification code to the target email address with resend cooldown limits.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "User registered or target email address",
+                    "example": "tanvir@example.com"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "User registered or target email address",
+                    "example": "tanvir@example.com"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/500_InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify-otp": {
+      "post": {
+        "summary": "Verify Email OTP & Authenticate",
+        "description": "Validates the 6-digit email OTP. Creates user if new, updates device session, and issues JWT access & refresh tokens.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "tanvir@example.com"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6,
+                    "example": "584920"
+                  },
+                  "fcmToken": {
+                    "type": "string",
+                    "example": "fcm_token_sample123"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "example": "iPhone 15 Pro"
+                  },
+                  "deviceType": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ],
+                    "example": "ios"
+                  },
+                  "referralCode": {
+                    "type": "string",
+                    "example": "ETURF100"
+                  }
+                },
+                "required": [
+                  "email",
+                  "otp"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "tanvir@example.com"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6,
+                    "example": "584920"
+                  },
+                  "fcmToken": {
+                    "type": "string",
+                    "example": "fcm_token_sample123"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "example": "iPhone 15 Pro"
+                  },
+                  "deviceType": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ],
+                    "example": "ios"
+                  },
+                  "referralCode": {
+                    "type": "string",
+                    "example": "ETURF100"
+                  }
+                },
+                "required": [
+                  "email",
+                  "otp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/500_InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/phone/send-otp": {
+      "post": {
+        "summary": "Send SMS Phone Verification OTP",
+        "description": "Dispatches an SMS verification code to the given mobile phone number.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryCode": {
+                    "type": "string",
+                    "default": "+880",
+                    "example": "+880"
+                  },
+                  "phoneNumber": {
+                    "type": "string",
+                    "minLength": 6,
+                    "example": "01712345678"
+                  }
+                },
+                "required": [
+                  "phoneNumber"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryCode": {
+                    "type": "string",
+                    "default": "+880",
+                    "example": "+880"
+                  },
+                  "phoneNumber": {
+                    "type": "string",
+                    "minLength": 6,
+                    "example": "01712345678"
+                  }
+                },
+                "required": [
+                  "phoneNumber"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/phone/verify-otp": {
+      "post": {
+        "summary": "Verify Phone OTP & Authenticate",
+        "description": "Validates SMS OTP code and returns authenticated session tokens.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryCode": {
+                    "type": "string",
+                    "default": "+880",
+                    "example": "+880"
+                  },
+                  "phoneNumber": {
+                    "type": "string",
+                    "minLength": 6,
+                    "example": "01712345678"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6,
+                    "example": "584920"
+                  },
+                  "fcmToken": {
+                    "type": "string"
+                  },
+                  "deviceName": {
+                    "type": "string"
+                  },
+                  "deviceType": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ]
+                  },
+                  "referralCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phoneNumber",
+                  "otp"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryCode": {
+                    "type": "string",
+                    "default": "+880",
+                    "example": "+880"
+                  },
+                  "phoneNumber": {
+                    "type": "string",
+                    "minLength": 6,
+                    "example": "01712345678"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6,
+                    "example": "584920"
+                  },
+                  "fcmToken": {
+                    "type": "string"
+                  },
+                  "deviceName": {
+                    "type": "string"
+                  },
+                  "deviceType": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ]
+                  },
+                  "referralCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phoneNumber",
+                  "otp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "summary": "User Session Logout",
+        "description": "Invalidates active session token and clears registered device push token.",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/fcm-token": {
+      "post": {
+        "summary": "Update Device Firebase FCM Push Token",
+        "description": "Updates active device FCM token for push notification delivery.",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fcmToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "new_fcm_push_token_xyz"
+                  }
+                },
+                "required": [
+                  "fcmToken"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fcmToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "new_fcm_push_token_xyz"
+                  }
+                },
+                "required": [
+                  "fcmToken"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/venues": {
+      "get": {
+        "summary": "Search & List Turf Venues",
+        "description": "Search turf venues by location, amenity filters, date availability, and price range.",
+        "tags": [
+          "Player - Venues"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Search venue by city",
+              "example": "Dhaka"
+            },
+            "required": false,
+            "name": "city",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Filter venues by minimum rating",
+              "example": 4
+            },
+            "required": false,
+            "name": "minRating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Sort criteria",
+              "example": "rating_desc"
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "User latitude for location search",
+              "example": 23.8103
+            },
+            "required": false,
+            "name": "lat",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "User longitude for location search",
+              "example": 90.4125
+            },
+            "required": false,
+            "name": "lng",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Search radius in km",
+              "example": 5
+            },
+            "required": false,
+            "name": "radius",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by amenities (comma-separated)",
+              "example": "Night Lights,Parking"
+            },
+            "required": false,
+            "name": "amenities",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Availability date",
+              "example": "2026-08-01"
+            },
+            "required": false,
+            "name": "date",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Availability start time",
+              "example": "18:00"
+            },
+            "required": false,
+            "name": "time",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Pitch type format (e.g. 7-a-side)",
+              "example": "7-a-side"
+            },
+            "required": false,
+            "name": "format",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": 1,
+              "example": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": 20,
+              "example": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/venues/{venueId}": {
+      "get": {
+        "summary": "Get Venue Details by ID",
+        "description": "Fetches comprehensive details for a specific venue, including grounds, pricing, amenities, and location.",
+        "tags": [
+          "Player - Venues"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "MongoDB ObjectId of target venue",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/venues/{venueId}/slots": {
+      "get": {
+        "summary": "Get Venue Available Slots",
+        "description": "Retrieves operating slots for all grounds under the venue for a given date.",
+        "tags": [
+          "Player - Venues"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "2026-08-01"
+            },
+            "required": false,
+            "name": "date",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/venues/{venueId}/reviews": {
+      "get": {
+        "summary": "Get Venue Ratings & Reviews",
+        "description": "Retrieves player feedback, ratings, and comments for a turf venue.",
+        "tags": [
+          "Player - Venues"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings": {
+      "get": {
+        "summary": "List Player Bookings History",
+        "description": "Retrieves booking history for the logged-in player.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create & Reserve Slot Booking",
+        "description": "Locks target slot and initiates booking creation for the authenticated player.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "description": "Venue MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                  },
+                  "pitchId": {
+                    "type": "string",
+                    "description": "Pitch MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+                  },
+                  "slotId": {
+                    "type": "string",
+                    "description": "Slot MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+                  },
+                  "date": {
+                    "type": "string",
+                    "example": "2026-08-01"
+                  }
+                },
+                "required": [
+                  "venueId",
+                  "pitchId",
+                  "slotId",
+                  "date"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "description": "Venue MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                  },
+                  "pitchId": {
+                    "type": "string",
+                    "description": "Pitch MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+                  },
+                  "slotId": {
+                    "type": "string",
+                    "description": "Slot MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+                  },
+                  "date": {
+                    "type": "string",
+                    "example": "2026-08-01"
+                  }
+                },
+                "required": [
+                  "venueId",
+                  "pitchId",
+                  "slotId",
+                  "date"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}": {
+      "get": {
+        "summary": "Get Booking Receipt & Status",
+        "description": "Fetches detailed receipt and QR code for a specific booking.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}/pay": {
+      "post": {
+        "summary": "Process Booking Payment",
+        "description": "Submits payment details via Mobile Financial Services (bKash/Nagad) or Card.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "BKASH",
+                      "NAGAD",
+                      "CARD",
+                      "CASH_AT_TURF"
+                    ],
+                    "example": "BKASH"
+                  },
+                  "transactionId": {
+                    "type": "string",
+                    "example": "TRX982341"
+                  }
+                },
+                "required": [
+                  "method"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "BKASH",
+                      "NAGAD",
+                      "CARD",
+                      "CASH_AT_TURF"
+                    ],
+                    "example": "BKASH"
+                  },
+                  "transactionId": {
+                    "type": "string",
+                    "example": "TRX982341"
+                  }
+                },
+                "required": [
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}/cancel": {
+      "put": {
+        "summary": "Cancel Player Booking",
+        "description": "Cancels an upcoming booking and releases locked slots according to cancellation policy.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "summary": "Get Authenticated Player Profile",
+        "description": "Fetches user details and match statistics for authenticated profile.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Profile Details",
+        "description": "Updates full name and general player preferences.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string",
+                    "example": "Tanvir Ahmed"
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string",
+                    "example": "Tanvir Ahmed"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/avatar": {
+      "post": {
+        "summary": "Upload Profile Avatar Image",
+        "description": "Uploads avatar image to Cloudinary and updates user profile.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/phone/request-otp": {
+      "post": {
+        "summary": "Request Phone Update OTP",
+        "description": "Sends SMS code to verify new phone number change.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phoneNumber": {
+                    "type": "string",
+                    "example": "+8801712345678"
+                  }
+                },
+                "required": [
+                  "phoneNumber"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phoneNumber": {
+                    "type": "string",
+                    "example": "+8801712345678"
+                  }
+                },
+                "required": [
+                  "phoneNumber"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/phone/confirm": {
+      "put": {
+        "summary": "Confirm Phone Update",
+        "description": "Verifies SMS OTP and binds new phone number to account.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phoneNumber": {
+                    "type": "string",
+                    "example": "+8801712345678"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6,
+                    "example": "584920"
+                  }
+                },
+                "required": [
+                  "phoneNumber",
+                  "otp"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phoneNumber": {
+                    "type": "string",
+                    "example": "+8801712345678"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6,
+                    "example": "584920"
+                  }
+                },
+                "required": [
+                  "phoneNumber",
+                  "otp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/security": {
+      "get": {
+        "summary": "Get Security Settings",
+        "description": "Returns 2FA status, biometric status, and active devices count.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/security/2fa": {
+      "put": {
+        "summary": "Toggle Two-Factor Authentication",
+        "description": "Enables or disables 2FA security prompt upon login.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/security/devices": {
+      "get": {
+        "summary": "List Active Login Sessions / Devices",
+        "description": "Retrieves all active mobile and web login sessions.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/security/devices/{deviceId}": {
+      "delete": {
+        "summary": "Revoke Device Session",
+        "description": "Logs out and revokes access for a specific device session.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0eb"
+            },
+            "required": true,
+            "name": "deviceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/security/devices/revoke-all": {
+      "post": {
+        "summary": "Revoke All Active Sessions",
+        "description": "Logs out all active sessions except current device.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/notifications": {
+      "get": {
+        "summary": "Get User Notifications",
+        "description": "Fetches in-app notifications for bookings, match invites, and system updates.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/notifications/read": {
+      "put": {
+        "summary": "Mark Notifications as Read",
+        "description": "Marks all or selected notifications as read.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/milestones": {
+      "get": {
+        "summary": "Get Player Achievement Milestones",
+        "description": "Fetches badges, matches played, and player stats.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/referral": {
+      "get": {
+        "summary": "Get Player Referral Code & Rewards",
+        "description": "Returns referral code and earned wallet credits.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/favorites": {
+      "get": {
+        "summary": "Get Favorite Venues",
+        "description": "Returns list of player bookmarked turf venues.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/favorites/{venueId}": {
+      "post": {
+        "summary": "Add Venue to Favorites",
+        "description": "Bookmarks a turf venue to favorites.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove Venue from Favorites",
+        "description": "Removes venue from saved favorites list.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/offers": {
+      "get": {
+        "summary": "Get Promotional Offers & Discounts",
+        "description": "Returns available promo codes and turf discount coupons.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/friends": {
+      "get": {
+        "summary": "List Player Friends",
+        "description": "Returns list of connected player friends.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/requests": {
+      "get": {
+        "summary": "List Pending Friend Requests",
+        "description": "Returns incoming and outgoing pending friend requests.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/request/{userId}": {
+      "post": {
+        "summary": "Send Friend Request",
+        "description": "Sends a match connection request to another player.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ec"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/{friendshipId}/accept": {
+      "put": {
+        "summary": "Accept Friend Request",
+        "description": "Accepts an incoming friend request.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ed"
+            },
+            "required": true,
+            "name": "friendshipId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/{friendshipId}/decline": {
+      "put": {
+        "summary": "Decline Friend Request",
+        "description": "Declines an incoming friend request.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ed"
+            },
+            "required": true,
+            "name": "friendshipId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/{friendshipId}": {
+      "delete": {
+        "summary": "Remove Friend",
+        "description": "Removes a connected friend.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ed"
+            },
+            "required": true,
+            "name": "friendshipId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/reviews": {
+      "post": {
+        "summary": "Submit Venue Review",
+        "description": "Submits rating and feedback review for a venue after completed booking.",
+        "tags": [
+          "Player - Reviews"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "description": "Venue MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                  },
+                  "overallRating": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "example": 5
+                  },
+                  "comment": {
+                    "type": "string",
+                    "example": "Excellent turf condition, well-maintained lights!"
+                  }
+                },
+                "required": [
+                  "venueId",
+                  "overallRating",
+                  "comment"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "description": "Venue MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                  },
+                  "overallRating": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "example": 5
+                  },
+                  "comment": {
+                    "type": "string",
+                    "example": "Excellent turf condition, well-maintained lights!"
+                  }
+                },
+                "required": [
+                  "venueId",
+                  "overallRating",
+                  "comment"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds": {
+      "get": {
+        "summary": "List Owner Turf Venues & Grounds",
+        "description": "Fetches all grounds and turf venues managed by the authenticated turf owner.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Turf Venue",
+        "description": "Registers a new turf venue under owner profile.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/{venueId}": {
+      "get": {
+        "summary": "Get Owner Venue Details",
+        "description": "Fetches specific venue details including courts and pricing.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Owner Venue Information",
+        "description": "Updates description, amenities, operating hours, and location.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/{venueId}/photos": {
+      "post": {
+        "summary": "Upload Venue Photo Gallery",
+        "description": "Uploads up to 6 gallery photos to Cloudinary.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/{venueId}/pitches": {
+      "post": {
+        "summary": "Add Pitch / Court to Venue",
+        "description": "Adds a new ground pitch to an owner venue.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "description": "Venue MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "Pitch A (7-a-side)"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "5-a-side",
+                      "7-a-side",
+                      "11-a-side"
+                    ],
+                    "default": "5-a-side",
+                    "example": "7-a-side"
+                  },
+                  "surface": {
+                    "type": "string",
+                    "enum": [
+                      "artificial",
+                      "grass",
+                      "futsal"
+                    ],
+                    "default": "artificial",
+                    "example": "artificial"
+                  },
+                  "defaultDayRate": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "defaultNightRate": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "isActive": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "venueId",
+                  "name"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "description": "Venue MongoDB ObjectId",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "Pitch A (7-a-side)"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "5-a-side",
+                      "7-a-side",
+                      "11-a-side"
+                    ],
+                    "default": "5-a-side",
+                    "example": "7-a-side"
+                  },
+                  "surface": {
+                    "type": "string",
+                    "enum": [
+                      "artificial",
+                      "grass",
+                      "futsal"
+                    ],
+                    "default": "artificial",
+                    "example": "artificial"
+                  },
+                  "defaultDayRate": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "defaultNightRate": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "isActive": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "venueId",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/{venueId}/pitches/{pitchId}": {
+      "put": {
+        "summary": "Update Pitch / Court Information",
+        "description": "Updates pitch dimensions, turf type, or pricing.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+            },
+            "required": true,
+            "name": "pitchId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Pitch / Court",
+        "description": "Deletes a pitch from venue.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e3"
+            },
+            "required": true,
+            "name": "pitchId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/{venueId}/pricing-requests": {
+      "post": {
+        "summary": "Submit Pricing Change Request",
+        "description": "Submits a request to admin to update turf peak/off-peak pricing rates.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/pricing-requests/mine": {
+      "get": {
+        "summary": "List Owner Pricing Change Requests",
+        "description": "Fetches status of submitted pricing adjustment requests.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/slots": {
+      "get": {
+        "summary": "List Owner Operating Slots",
+        "description": "Fetches configured time slots across grounds for specified dates.",
+        "tags": [
+          "Owner - Slots"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Single Time Slot",
+        "description": "Creates an individual time slot for a ground pitch.",
+        "tags": [
+          "Owner - Slots"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/slots/bulk": {
+      "post": {
+        "summary": "Bulk Generate Time Slots",
+        "description": "Auto-generates daily operating time slots based on opening hours.",
+        "tags": [
+          "Owner - Slots"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/slots/{slotId}": {
+      "put": {
+        "summary": "Update Slot Price or Status",
+        "description": "Modifies pricing or locks slot for maintenance.",
+        "tags": [
+          "Owner - Slots"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+            },
+            "required": true,
+            "name": "slotId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Operating Slot",
+        "description": "Removes an unbooked operating slot.",
+        "tags": [
+          "Owner - Slots"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+            },
+            "required": true,
+            "name": "slotId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/bookings": {
+      "get": {
+        "summary": "List Incoming Player Bookings",
+        "description": "Fetches incoming player bookings with filter by status and date.",
+        "tags": [
+          "Owner - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/bookings/manual": {
+      "post": {
+        "summary": "Create Manual / Walk-in Offline Booking",
+        "description": "Registers cash walk-in player bookings directly into schedule.",
+        "tags": [
+          "Owner - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/bookings/{bookingId}/receipt": {
+      "get": {
+        "summary": "Generate Booking Printable Receipt",
+        "description": "Returns printable booking invoice receipt for check-in.",
+        "tags": [
+          "Owner - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/bookings/{bookingId}/notify": {
+      "post": {
+        "summary": "Send Push Notification to Booked Player",
+        "description": "Sends custom SMS/FCM reminder push message to booked player.",
+        "tags": [
+          "Owner - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/dashboard": {
+      "get": {
+        "summary": "Owner Dashboard Metrics & Analytics",
+        "description": "Returns real-time occupancy rates, total revenue, active bookings, and customer statistics.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/dashboard/recent-bookings": {
+      "get": {
+        "summary": "Get Recent Incoming Bookings",
+        "description": "Returns latest 5 player bookings for dashboard timeline.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/reports/summary": {
+      "get": {
+        "summary": "Get Financial Reports Summary",
+        "description": "Fetches monthly revenue, net payouts, and tax metrics.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/reports/weekly": {
+      "get": {
+        "summary": "Get Weekly Revenue Chart Data",
+        "description": "Returns daily revenue breakdowns for weekly charts.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/reports/top-grounds": {
+      "get": {
+        "summary": "Get Most Popular Grounds Statistics",
+        "description": "Returns occupancy rankings for venue pitches.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/reports/transactions": {
+      "get": {
+        "summary": "Get Detailed Transactions Log",
+        "description": "Returns itemized list of all payment transactions.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/methods": {
+      "get": {
+        "summary": "List Configured Payout Accounts",
+        "description": "Returns registered bank accounts and MFS mobile wallets.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/bank": {
+      "post": {
+        "summary": "Add Bank Account for Settlement Payouts",
+        "description": "Registers a bank account for automated settlements.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/mfs": {
+      "post": {
+        "summary": "Add MFS Wallet (bKash/Nagad Merchant)",
+        "description": "Registers mobile banking gateway for payouts.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/schedule": {
+      "get": {
+        "summary": "Get Automated Payout Settlement Schedule",
+        "description": "Returns upcoming payout dates and pending balance.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/onboarding": {
+      "get": {
+        "summary": "Get Owner Verification Application Status",
+        "description": "Returns current status of trade license and NID verification application.",
+        "tags": [
+          "Owner - Onboarding"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/onboarding/identity": {
+      "post": {
+        "summary": "Submit NID / Passport Document Photos",
+        "description": "Uploads identity verification documents.",
+        "tags": [
+          "Owner - Onboarding"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/onboarding/ground": {
+      "post": {
+        "summary": "Submit Initial Turf Venue Info during Onboarding",
+        "description": "Submits initial turf details for admin verification.",
+        "tags": [
+          "Owner - Onboarding"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/onboarding/business": {
+      "put": {
+        "summary": "Submit Business & Trade License Info",
+        "description": "Updates trade license number and registered corporate entity name.",
+        "tags": [
+          "Owner - Onboarding"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nidNumber": {
+                    "type": "string",
+                    "minLength": 10,
+                    "example": "1992269584739201"
+                  },
+                  "tradeLicenseNumber": {
+                    "type": "string",
+                    "example": "TRAD/DNCC/012938/2025"
+                  },
+                  "businessName": {
+                    "type": "string",
+                    "example": "Dhaka Sports Management Ltd."
+                  },
+                  "businessAddress": {
+                    "type": "string",
+                    "example": "House 4, Road 12, Banani, Dhaka"
+                  },
+                  "bankName": {
+                    "type": "string",
+                    "example": "Dutch-Bangla Bank PLC"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "example": "1071200034928"
+                  },
+                  "accountHolderName": {
+                    "type": "string",
+                    "example": "Tanvir Ahmed"
+                  }
+                },
+                "required": [
+                  "nidNumber",
+                  "tradeLicenseNumber",
+                  "businessName",
+                  "businessAddress",
+                  "bankName",
+                  "accountNumber",
+                  "accountHolderName"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nidNumber": {
+                    "type": "string",
+                    "minLength": 10,
+                    "example": "1992269584739201"
+                  },
+                  "tradeLicenseNumber": {
+                    "type": "string",
+                    "example": "TRAD/DNCC/012938/2025"
+                  },
+                  "businessName": {
+                    "type": "string",
+                    "example": "Dhaka Sports Management Ltd."
+                  },
+                  "businessAddress": {
+                    "type": "string",
+                    "example": "House 4, Road 12, Banani, Dhaka"
+                  },
+                  "bankName": {
+                    "type": "string",
+                    "example": "Dutch-Bangla Bank PLC"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "example": "1071200034928"
+                  },
+                  "accountHolderName": {
+                    "type": "string",
+                    "example": "Tanvir Ahmed"
+                  }
+                },
+                "required": [
+                  "nidNumber",
+                  "tradeLicenseNumber",
+                  "businessName",
+                  "businessAddress",
+                  "bankName",
+                  "accountNumber",
+                  "accountHolderName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/onboarding/tax-documents": {
+      "post": {
+        "summary": "Upload TIN / VAT Tax Documents",
+        "description": "Uploads tax documents for corporate compliance.",
+        "tags": [
+          "Owner - Onboarding"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/permissions": {
+      "get": {
+        "summary": "List System Permission Tokens for Staff Delegation",
+        "description": "Returns available delegated permission tokens (manage_profile, manage_pitches, request_pricing, view_financials).",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff": {
+      "get": {
+        "summary": "List Hired Staff Members",
+        "description": "Fetches all staff members hired by the calling turf owner.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      },
+      "post": {
+        "summary": "Invite / Create New Staff Member",
+        "description": "Provisions a staff user linked to the caller with delegated permission tokens.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "staff@example.com"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "example": "Arif Hossain"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "example": "01712345678"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "manage_profile",
+                        "manage_pitches",
+                        "request_pricing",
+                        "view_financials"
+                      ]
+                    },
+                    "example": [
+                      "manage_profile",
+                      "manage_pitches"
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{staffId}": {
+      "get": {
+        "summary": "Get Staff Member Profile & Permissions",
+        "description": "Fetches profile, assigned employer, and active permission tokens of a single staff user.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a50c3585ec1996d1327960"
+            },
+            "required": true,
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Revoke Staff Access",
+        "description": "Revokes staff access, clears employerId/permissions, and demotes user account back to player role.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a50c3585ec1996d1327960"
+            },
+            "required": true,
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{staffId}/permissions": {
+      "put": {
+        "summary": "Update Staff Delegated Permissions",
+        "description": "Replaces active permission tokens for a hired staff member.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a50c3585ec1996d1327960"
+            },
+            "required": true,
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "manage_profile",
+                        "manage_pitches",
+                        "request_pricing",
+                        "view_financials"
+                      ]
+                    },
+                    "example": [
+                      "manage_profile",
+                      "view_financials"
+                    ]
+                  }
+                },
+                "required": [
+                  "permissions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "summary": "Platform-wide Executive Metrics",
+        "description": "Returns total platform revenues, venue count, player registrations, and system health status.",
+        "tags": [
+          "Admin - Dashboard"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/owner-applications": {
+      "get": {
+        "summary": "List Pending Owner Verification Applications",
+        "description": "Fetches list of pending turf owner onboarding verification requests.",
+        "tags": [
+          "Admin - Owner Applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/owner-applications/{applicationId}": {
+      "get": {
+        "summary": "Get Owner Verification Application Details",
+        "description": "Returns trade license, NID photos, and business registration details for review.",
+        "tags": [
+          "Admin - Owner Applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/owner-applications/{applicationId}/approve": {
+      "put": {
+        "summary": "Approve Owner Application",
+        "description": "Approves turf owner application and grants TURF_OWNER platform role.",
+        "tags": [
+          "Admin - Owner Applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/owner-applications/{applicationId}/reject": {
+      "put": {
+        "summary": "Reject Owner Application",
+        "description": "Rejects turf owner partner application with reason notification.",
+        "tags": [
+          "Admin - Owner Applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rejectionReason": {
+                    "type": "string",
+                    "example": "Invalid trade license document."
+                  }
+                },
+                "required": [
+                  "rejectionReason"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rejectionReason": {
+                    "type": "string",
+                    "example": "Invalid trade license document."
+                  }
+                },
+                "required": [
+                  "rejectionReason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/owner-applications/{applicationId}/request-modifications": {
+      "put": {
+        "summary": "Request Application Modification",
+        "description": "Requests applicant to re-upload blurred or invalid documents.",
+        "tags": [
+          "Admin - Owner Applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/venues": {
+      "get": {
+        "summary": "List All Platform Venues (Admin Oversight)",
+        "description": "Fetches system-wide venues including pending approval and suspended venues.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/venues/{venueId}": {
+      "get": {
+        "summary": "Get Venue Admin Details",
+        "description": "Fetches complete owner metadata, grounds, bookings history, and reports.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Venue Listing",
+        "description": "Permanently removes venue listing.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/approve": {
+      "put": {
+        "summary": "Approve Venue Listing",
+        "description": "Approves turf venue for public player search and slot booking.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/suspend": {
+      "put": {
+        "summary": "Suspend Venue Listing",
+        "description": "Temporarily suspends venue listing from player discovery due to policy compliance.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/reject": {
+      "put": {
+        "summary": "Reject Venue Listing",
+        "description": "Rejects venue registration application.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "summary": "List All Registered Users",
+        "description": "Fetches system-wide users with filter by role (PLAYER, TURF_OWNER, SUPER_ADMIN).",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create User Account (Admin Provisioning)",
+        "description": "Manually provisions a new user or administrator account.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{userId}": {
+      "get": {
+        "summary": "Get User Account Details",
+        "description": "Fetches user profile, active devices, and transaction history.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{userId}/block": {
+      "put": {
+        "summary": "Block / Ban User Account",
+        "description": "Blocks user from accessing platform.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{userId}/unblock": {
+      "put": {
+        "summary": "Unblock / Restore User Account",
+        "description": "Restores access for a previously blocked user account.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e1"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings": {
+      "get": {
+        "summary": "List All Platform Bookings",
+        "description": "Fetches platform-wide player bookings across all turf venues.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings/{bookingId}/complete": {
+      "put": {
+        "summary": "Force Complete Booking",
+        "description": "Manually marks booking as completed.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings/{bookingId}/cancel": {
+      "put": {
+        "summary": "Force Cancel Booking",
+        "description": "Administrative override to cancel booking.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings/{bookingId}/refund": {
+      "put": {
+        "summary": "Process Administrative Refund",
+        "description": "Initiates financial refund for disputed booking.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/revenue": {
+      "get": {
+        "summary": "Platform Revenue Analytics & Financial Overview",
+        "description": "Returns gross booking value, platform commission, and net owner payouts.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/transactions": {
+      "get": {
+        "summary": "Export Financial Transactions CSV",
+        "description": "Exports itemized transaction log for accounting.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pricing-requests": {
+      "get": {
+        "summary": "List Owner Pricing Adjustment Requests",
+        "description": "Fetches pending rate change requests submitted by turf owners.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pricing-requests/{requestId}/approve": {
+      "put": {
+        "summary": "Approve Owner Pricing Adjustment Request",
+        "description": "Approves new rates for turf venue pitches.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ef"
+            },
+            "required": true,
+            "name": "requestId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pricing-requests/{requestId}/reject": {
+      "put": {
+        "summary": "Reject Owner Pricing Adjustment Request",
+        "description": "Rejects pricing adjustment request.",
+        "tags": [
+          "Admin - Bookings & Reports"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ef"
+            },
+            "required": true,
+            "name": "requestId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

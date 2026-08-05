@@ -518,3 +518,127 @@ registry.registerPath({
     201: { $ref: '#/components/responses/201_Created' },
   },
 });
+
+// ==========================================
+// OWNER - STAFF MANAGEMENT & DELEGATED PERMISSIONS
+// ==========================================
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/owner/staff/permissions',
+  summary: 'List System Permission Tokens for Staff Delegation',
+  description: 'Returns available delegated permission tokens (manage_profile, manage_pitches, request_pricing, view_financials).',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/owner/staff',
+  summary: 'List Hired Staff Members',
+  description: 'Fetches all staff members hired by the calling turf owner.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/owner/staff',
+  summary: 'Invite / Create New Staff Member',
+  description: 'Provisions a staff user linked to the caller with delegated permission tokens.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            email: z.string().email().openapi({ example: 'staff@example.com' }),
+            name: z.string().min(2).openapi({ example: 'Arif Hossain' }),
+            phone: z.string().optional().openapi({ example: '01712345678' }),
+            permissions: z.array(z.enum(['manage_profile', 'manage_pitches', 'request_pricing', 'view_financials'])).optional().openapi({ example: ['manage_profile', 'manage_pitches'] }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: { $ref: '#/components/responses/201_Created' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    409: { $ref: '#/components/responses/409_Conflict' },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/owner/staff/{staffId}',
+  summary: 'Get Staff Member Profile & Permissions',
+  description: 'Fetches profile, assigned employer, and active permission tokens of a single staff user.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/owner/staff/{staffId}/permissions',
+  summary: 'Update Staff Delegated Permissions',
+  description: 'Replaces active permission tokens for a hired staff member.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            permissions: z.array(z.enum(['manage_profile', 'manage_pitches', 'request_pricing', 'view_financials'])).openapi({ example: ['manage_profile', 'view_financials'] }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/owner/staff/{staffId}',
+  summary: 'Revoke Staff Access',
+  description: 'Revokes staff access, clears employerId/permissions, and demotes user account back to player role.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+

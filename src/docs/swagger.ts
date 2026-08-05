@@ -440,8 +440,8 @@ const customCss = `
 export function setupSwagger(app: Express): void {
   const openApiDocument = generateOpenApiDocument();
 
-  // Serve raw JSON spec endpoint at /docs/json
-  app.get('/docs/json', (_req: Request, res: Response) => {
+  // Serve raw JSON spec endpoint at /docs/json, /openapi.json, and /docs/openapi.json
+  app.get(['/docs/json', '/openapi.json', '/docs/openapi.json'], (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
     res.send(openApiDocument);
   });

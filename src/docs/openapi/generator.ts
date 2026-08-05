@@ -41,7 +41,11 @@ Welcome to the official API documentation for **Eturf BD**.
 
 #### Architecture Highlights
 - **Single Source of Truth**: All endpoints, payload shapes, and parameters are generated directly from runtime Zod schemas.
-- **Strict Role-Based Access Control (RBAC)**: Supports 3 primary roles — \`PLAYER\`, \`TURF_OWNER\`, and \`SUPER_ADMIN\`.
+- **Strict Role-Based Access Control (RBAC)**: Supports 4 platform roles:
+  - **player** (PLAYER): Default role. Can browse venues, reserve slots, write reviews, and manage social connections.
+  - **owner** (TURF_OWNER): Venue owner. Full access to grounds, pitches, pricing, payouts, analytics, and staff delegation.
+  - **staff** (STAFF): Employee hired by a Turf Owner. Access is scoped to the employer's venues and governed by dynamic delegated permissions (manage_profile, manage_pitches, request_pricing, view_financials).
+  - **admin** (SUPER_ADMIN): Platform superuser. Full access to platform management, owner application approvals, pricing request moderation, user blocking, and financial reports.
 - **Real-time Slot Synchronization**: Backed by Socket.io and Redis/Mongoose lock strategies.
 - **Enterprise Error Standard**: Standardized error envelope with machine-readable error codes.
 
@@ -88,6 +92,7 @@ Authorization: Bearer <your_access_token>
       { name: 'Owner - Dashboard & Analytics' },
       { name: 'Owner - Payouts & Security' },
       { name: 'Owner - Onboarding' },
+      { name: 'Owner - Staff Management' },
       { name: 'Admin - Dashboard' },
       { name: 'Admin - Owner Applications' },
       { name: 'Admin - User & Venue Management' },
