@@ -30,6 +30,13 @@ the API.
 - [Owner · Security](#owner--security-apiv1ownersecurity)
 - [Owner · Onboarding](#owner--onboarding-apiv1owneronboarding)
 - [Owner · Staff Management](#owner--staff-management-apiv1ownerstaff)
+- [Admin · Dashboard](#admin--dashboard-apiv1admindashboard)
+- [Admin · Owner Applications](#admin--owner-applications-apiv1adminowner-applications)
+- [Admin · Pricing Requests](#admin--pricing-requests-apiv1adminpricing-requests)
+- [Admin · Venues](#admin--venues-apiv1adminvenues)
+- [Admin · Bookings](#admin--bookings-apiv1adminbookings)
+- [Admin · Users](#admin--users-apiv1adminusers)
+- [Admin · Reports & Revenue](#admin--reports--revenue-apiv1adminreports)
 
 ---
 
@@ -1143,3 +1150,663 @@ they will no longer have access to any owner routes.
 > `PUT /:staffId/permissions` with `permissions: []`. The next request the
 > staff member makes will re-read the DB user record and reflect the updated
 > state.
+
+---
+
+## Admin · Dashboard (`/api/v1/admin/dashboard`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /`
+Returns platform-wide executive metrics, key performance indicators, pending requests count, and recent activity.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "kpis": {
+      "totalUsers": 1250,
+      "totalOwners": 45,
+      "totalVenues": 58,
+      "activeVenues": 48,
+      "pendingVenues": 10,
+      "totalBookings": 3420,
+      "weekBookings": 280,
+      "totalGrossBookingValue": 5130000,
+      "totalCommission": 513000,
+      "weekGrossBookingValue": 420000,
+      "weekCommission": 42000
+    },
+    "ownerRequests": {
+      "pendingOwnerApplications": 3,
+      "pendingPricingRequests": 2
+    },
+    "recentBookings": [
+      {
+        "_id": "66a1b2c3d4e5f6a7b8c9d0ea",
+        "bookingRef": "ET-883921",
+        "venueName": "Dhanmondi Turf Arena",
+        "totalAmount": 1500,
+        "platformFee": 150,
+        "status": "confirmed",
+        "createdAt": "2026-08-05T10:00:00.000Z"
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+## Admin · Owner Applications (`/api/v1/admin/owner-applications`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /`
+List pending or historical owner onboarding verification applications.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by status (`pending`, `approved`, `rejected`, `modifications_requested`) |
+| `search` | string | optional | Search by owner name, phone, or ground name |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "applications": [
+      {
+        "_id": "66a1b2c3d4e5f6a7b8c9d0ea",
+        "ownerId": "651a2b3c4d5e6f7a8b9c0d1e",
+        "ownerName": "Karim Rahman",
+        "ownerPhone": "01711223344",
+        "groundName": "Green Valley Turf",
+        "address": "Block D, Bashundhara R/A, Dhaka",
+        "status": "pending",
+        "nidPhotos": [
+          "https://res.cloudinary.com/eturf/image/upload/v1234567/nid_front.jpg",
+          "https://res.cloudinary.com/eturf/image/upload/v1234567/nid_back.jpg"
+        ],
+        "submittedAt": "2026-08-04T14:30:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+### `GET /:applicationId`
+Get full details of a specific owner verification application.
+
+**Response** `200` — `{ "statusCode": 200, "data": { "application": { "...application details..." } }, "message": "Success", "success": true }`
+**Errors**: `404` `"Application not found"`.
+
+---
+
+### `PUT /:applicationId/approve`
+Approve an owner application. Automatically promotes the applicant to the `owner` role (`hasOwnerAccount: true`) and creates an initial venue record.
+
+**Body**
+```json
+{
+  "adminNote": "Verification documents verified successfully."
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `adminNote` | string | optional |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "application": {
+      "_id": "66a1b2c3d4e5f6a7b8c9d0ea",
+      "status": "approved",
+      "adminNote": "Verification documents verified successfully.",
+      "createdVenueId": "66a1b2c3d4e5f6a7b8c9d0eb"
+    },
+    "venue": {
+      "_id": "66a1b2c3d4e5f6a7b8c9d0eb",
+      "name": "Green Valley Turf",
+      "status": "pending",
+      "isApproved": false
+    }
+  },
+  "message": "Owner application approved",
+  "success": true
+}
+```
+**Errors**: `404` `"Application not found"`, `409` `"Application already approved"`.
+
+---
+
+### `PUT /:applicationId/reject`
+Reject an owner verification application with a mandatory reason.
+
+**Body**
+```json
+{
+  "adminNote": "NID photo quality is blurry and unreadable. Please resubmit."
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `adminNote` | string | required |
+
+**Response** `200` — `{ "statusCode": 200, "data": { "application": { "status": "rejected", "..." } }, "message": "Owner application rejected", "success": true }`
+**Errors**: `400` `"adminNote is required when rejecting an application"`, `404` `"Application not found"`.
+
+---
+
+### `PUT /:applicationId/request-modifications`
+Request corrections or additional documentation from the owner applicant.
+
+**Body**
+```json
+{
+  "adminNote": "Please submit an updated trade license document."
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `adminNote` | string | required |
+
+**Response** `200` — `{ "statusCode": 200, "data": { "application": { "status": "modifications_requested", "..." } }, "message": "Modifications requested", "success": true }`
+**Errors**: `400` `"adminNote is required when requesting modifications"`, `404` `"Application not found"`.
+
+---
+
+## Admin · Pricing Requests (`/api/v1/admin/pricing-requests`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /`
+List venue rate adjustment requests submitted by venue owners.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by request status (`pending`, `approved`, `rejected`) |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "requests": [
+      {
+        "_id": "66a5e4d3c2b1a09876543210",
+        "venueId": "66a1b2c3d4e5f6a7b8c9d0eb",
+        "venueName": "Dhanmondi Turf Arena",
+        "ownerId": "651a2b3c4d5e6f7a8b9c0d1e",
+        "currentDayRate": 1200,
+        "requestedDayRate": 1500,
+        "currentNightRate": 1600,
+        "requestedNightRate": 2000,
+        "reason": "Increased peak-hour demand and lighting maintenance costs.",
+        "status": "pending",
+        "createdAt": "2026-08-04T10:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+### `PUT /:requestId/approve`
+Approve a venue hourly rate adjustment request and immediately apply new day/night rates to the venue profile.
+
+**Body**
+```json
+{
+  "adminNote": "Approved based on peak demand standard adjustments."
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `adminNote` | string | optional |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "request": {
+      "_id": "66a5e4d3c2b1a09876543210",
+      "status": "approved",
+      "adminNote": "Approved based on peak demand standard adjustments.",
+      "reviewedAt": "2026-08-05T09:00:00.000Z"
+    }
+  },
+  "message": "Pricing change approved",
+  "success": true
+}
+```
+**Errors**: `404` `"Pricing change request not found"`, `409` `"Request already reviewed"`.
+
+---
+
+### `PUT /:requestId/reject`
+Reject a venue hourly rate adjustment request.
+
+**Body**
+```json
+{
+  "adminNote": "Requested rate exceeds platform regional threshold."
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `adminNote` | string | required |
+
+**Response** `200` — `{ "statusCode": 200, "data": { "request": { "status": "rejected", "..." } }, "message": "Pricing change rejected", "success": true }`
+**Errors**: `400` `"adminNote is required when rejecting a pricing request"`, `404` `"Pricing change request not found"`, `409` `"Request already reviewed"`.
+
+---
+
+## Admin · Venues (`/api/v1/admin/venues`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /`
+List all venue grounds registered on the platform across all owners.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by venue status (`pending`, `active`, `suspended`, `rejected`) |
+| `city` | string | optional | Case-insensitive city filter |
+| `search` | string | optional | Case-insensitive name filter |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "venues": [
+      {
+        "_id": "66a1b2c3d4e5f6a7b8c9d0eb",
+        "name": "Dhanmondi Turf Arena",
+        "city": "Dhaka",
+        "status": "active",
+        "isApproved": true,
+        "dayRate": 1500,
+        "nightRate": 2000,
+        "rating": 4.8
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+### `GET /:venueId`
+Retrieve venue document along with all associated pitch configurations.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "venue": { "_id": "66a1b2c3d4e5f6a7b8c9d0eb", "name": "Dhanmondi Turf Arena", "status": "active" },
+    "pitches": [
+      { "_id": "66a2c3d4e5f6a7b8c9d0e111", "name": "Pitch A", "format": "7v7", "turfType": "Artificial" }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+**Errors**: `404` `"Venue not found"`.
+
+---
+
+### `PUT /:venueId/approve`
+Approve and publish a venue ground live on the player marketplace (`status: 'active'`, `isApproved: true`).
+
+**Response** `200` — `{ "statusCode": 200, "data": { "venue": { "status": "active", "isApproved": true } }, "message": "Venue approved and is now live", "success": true }`
+**Errors**: `404` `"Venue not found"`.
+
+---
+
+### `PUT /:venueId/suspend`
+Suspend an active venue ground and hide it from search results (`status: 'suspended'`, `isApproved: false`).
+
+**Body**
+```json
+{
+  "reason": "Safety compliance review required"
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `reason` | string | optional reason appended to venue description |
+
+**Response** `200` — `{ "statusCode": 200, "data": { "venue": { "status": "suspended", "isApproved": false } }, "message": "Venue suspended", "success": true }`
+**Errors**: `404` `"Venue not found"`.
+
+---
+
+### `PUT /:venueId/reject`
+Reject a pending venue ground registration (`status: 'rejected'`, `isApproved: false`).
+
+**Response** `200` — `{ "statusCode": 200, "data": { "venue": { "status": "rejected", "isApproved": false } }, "message": "Venue rejected", "success": true }`
+**Errors**: `404` `"Venue not found"`.
+
+---
+
+### `DELETE /:venueId`
+Permanently remove a venue ground, all associated pitches, and unbooked/available slots.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "removedPitches": 2
+  },
+  "message": "Venue deleted",
+  "success": true
+}
+```
+**Errors**: `404` `"Venue not found"`.
+
+---
+
+## Admin · Bookings (`/api/v1/admin/bookings`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /`
+Search and filter all match bookings across the entire platform.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by status (`pending_payment`, `confirmed`, `completed`, `cancelled`) |
+| `venueId` | string | optional | Filter by venue ObjectId |
+| `search` | string | optional | Search by booking reference or venue name |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "bookings": [
+      {
+        "_id": "66a1b2c3d4e5f6a7b8c9d0ea",
+        "bookingRef": "ET-883921",
+        "venueId": "66a1b2c3d4e5f6a7b8c9d0eb",
+        "venueName": "Dhanmondi Turf Arena",
+        "playerId": "651a2b3c4d5e6f7a8b9c0d99",
+        "date": "2026-08-10",
+        "totalAmount": 1500,
+        "platformFee": 150,
+        "ownerPayout": 1350,
+        "paymentStatus": "paid",
+        "status": "confirmed"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+### `PUT /:bookingId/complete`
+Manually mark a confirmed booking as completed and trigger a player review prompt.
+
+**Response** `200` — `{ "statusCode": 200, "data": { "booking": { "status": "completed" } }, "message": "Booking marked as completed", "success": true }`
+**Errors**: `404` `"Booking not found"`, `409` `"Only confirmed bookings can be marked completed"`.
+
+---
+
+### `PUT /:bookingId/cancel`
+Cancel any booking on behalf of administration.
+
+**Body**
+```json
+{
+  "reason": "Extreme weather closure"
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `reason` | string | optional, defaults to `"Cancelled by admin"` |
+
+**Response** `200` — `{ "statusCode": 200, "data": { "booking": { "status": "cancelled" } }, "message": "Booking cancelled", "success": true }`
+**Errors**: `404` `"Booking not found"`.
+
+---
+
+### `PUT /:bookingId/refund`
+Mark a paid booking's payment status as refunded (`paymentStatus: 'refunded'`).
+
+**Response** `200` — `{ "statusCode": 200, "data": { "booking": { "paymentStatus": "refunded" } }, "message": "Refund processed", "success": true }`
+**Errors**: `400` `"Only paid bookings can be refunded"`, `404` `"Booking not found"`.
+
+---
+
+## Admin · Users (`/api/v1/admin/users`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /`
+List and manage registered user accounts (players, owners, staff, admins).
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `role` | string | optional | Filter by user role (`player`, `owner`, `staff`, `admin`) |
+| `isBlocked` | boolean | optional | Filter by blocked status (`true` / `false`) |
+| `search` | string | optional | Search by name, email, phone, or username |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "users": [
+      {
+        "_id": "651a2b3c4d5e6f7a8b9c0d99",
+        "name": "Tanvir Hasan",
+        "email": "tanvir@example.com",
+        "phone": "01811223344",
+        "role": "player",
+        "isBlocked": false,
+        "createdAt": "2026-06-15T08:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+### `GET /:userId`
+Fetch complete profile details for a target user.
+
+**Response** `200` — `{ "statusCode": 200, "data": { "user": { "...user profile..." } }, "message": "Success", "success": true }`
+**Errors**: `404` `"User not found"`.
+
+---
+
+### `PUT /:userId/block`
+Block a user account (`isBlocked: true`). Blocked users are immediately rejected by authentication middleware on all subsequent requests.
+
+**Response** `200` — `{ "statusCode": 200, "data": { "user": { "isBlocked": true } }, "message": "User blocked", "success": true }`
+**Errors**: `404` `"User not found"`.
+
+---
+
+### `PUT /:userId/unblock`
+Unblock a previously suspended user account (`isBlocked: false`).
+
+**Response** `200` — `{ "statusCode": 200, "data": { "user": { "isBlocked": false } }, "message": "User unblocked", "success": true }`
+**Errors**: `404` `"User not found"`.
+
+---
+
+### `POST /`
+Directly create a verified user account with pre-assigned role.
+
+**Body**
+```json
+{
+  "name": "Super Admin User",
+  "email": "admin@eturf.com",
+  "phone": "01700000000",
+  "role": "admin"
+}
+```
+| Field | Type | Rules |
+|---|---|---|
+| `name` | string | required, min 2 chars |
+| `email` | string | optional valid email (either `email` or `phone` is required) |
+| `phone` | string | optional phone number (either `email` or `phone` is required) |
+| `role` | string | enum: `player`, `owner`, `admin`. Defaults to `player` |
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "user": {
+      "_id": "66a6f7e8d9c0b1a234567890",
+      "name": "Super Admin User",
+      "email": "admin@eturf.com",
+      "phone": "01700000000",
+      "role": "admin",
+      "referralCode": "PITCH-XK92-AB",
+      "isVerified": true
+    }
+  },
+  "message": "User created",
+  "success": true
+}
+```
+**Errors**: `400` `"Either email or phone is required"`.
+
+---
+
+## Admin · Reports & Revenue (`/api/v1/admin/reports`)
+Auth: **required**, role `admin` **only**.
+
+### `GET /summary`
+Platform-wide financial analytics, commission breakdown, and city-level revenue distribution.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `period` | string | optional | Timeframe window: `week` (7 days), `month` (30 days), `year` (365 days). Default `month` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "period": "month",
+    "totals": {
+      "totalGrossBookingValue": 2500000,
+      "totalCommission": 250000,
+      "totalOwnerPayout": 2250000,
+      "totalBookings": 1650
+    },
+    "byCity": [
+      {
+        "city": "Dhaka",
+        "grossBookingValue": 1800000,
+        "commission": 180000,
+        "bookings": 1200
+      },
+      {
+        "city": "Chittagong",
+        "grossBookingValue": 700000,
+        "commission": 70000,
+        "bookings": 450
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+### `GET /export`
+Export historical completed transaction records for accounting.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `from` | string | optional | ISO start date string (e.g., `2026-08-01`) |
+| `to` | string | optional | ISO end date string (e.g., `2026-08-31`) |
+| `format` | string | optional | `json` (default) or `csv` |
+
+**Response** `200` (JSON format)
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "transactions": [
+      {
+        "bookingRef": "ET-883921",
+        "venueName": "Dhanmondi Turf Arena",
+        "date": "2026-08-05",
+        "totalAmount": 1500,
+        "platformFee": 150,
+        "taxesFees": 0,
+        "ownerPayout": 1350,
+        "paymentStatus": "paid",
+        "status": "confirmed"
+      }
+    ],
+    "total": 1
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+If `format=csv`, returns `Content-Type: text/csv` with `Content-Disposition: attachment; filename="transactions.csv"`.
+
