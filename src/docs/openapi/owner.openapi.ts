@@ -552,13 +552,45 @@ registry.registerPath({
 });
 
 registry.registerPath({
-  method: 'post',
-  path: '/api/v1/owner/staff',
-  summary: 'Invite / Create New Staff Member',
-  description: 'Provisions a staff user linked to the caller with delegated permission tokens.',
+  method: 'get',
+  path: '/api/v1/owner/staff/permissions',
+  summary: 'List Available Staff Permission Tokens',
+  description: 'Returns the full dictionary of permission keys, human-readable labels, and operational scope descriptions.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/owner/venues/{venueId}/staff',
+  summary: 'List Venue Staff Assignments',
+  description: 'Lists all active, invited, or suspended staff assignments for a specific venue.',
   tags: ['Owner - Staff Management'],
   security: [{ bearerAuth: [] }],
   request: {
+    params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/owner/venues/{venueId}/staff',
+  summary: 'Invite / Assign Staff to Venue',
+  description: 'Creates a venue-scoped StaffAssignment for a staff member with explicit permission tokens.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    }),
     body: {
       content: {
         'application/json': {
@@ -581,13 +613,14 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'get',
-  path: '/api/v1/owner/staff/{staffId}',
-  summary: 'Get Staff Member Profile & Permissions',
-  description: 'Fetches profile, assigned employer, and active permission tokens of a single staff user.',
+  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}',
+  summary: 'Get Venue Staff Assignment Details',
+  description: 'Fetches profile, venue assignment details, and active delegated permissions of a single staff member.',
   tags: ['Owner - Staff Management'],
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
       staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
     }),
   },
@@ -599,13 +632,14 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'put',
-  path: '/api/v1/owner/staff/{staffId}/permissions',
+  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}/permissions',
   summary: 'Update Staff Delegated Permissions',
-  description: 'Replaces active permission tokens for a hired staff member.',
+  description: 'Replaces active permission tokens for a staff member at this venue.',
   tags: ['Owner - Staff Management'],
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
       staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
     }),
     body: {
@@ -625,14 +659,43 @@ registry.registerPath({
 });
 
 registry.registerPath({
-  method: 'delete',
-  path: '/api/v1/owner/staff/{staffId}',
-  summary: 'Revoke Staff Access',
-  description: 'Revokes staff access, clears employerId/permissions, and demotes user account back to player role.',
+  method: 'put',
+  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}/status',
+  summary: 'Update Staff Assignment Status',
+  description: 'Activates or suspends a staff member assignment for a venue.',
   tags: ['Owner - Staff Management'],
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+      staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            status: z.enum(['active', 'suspended']).openapi({ example: 'active' }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}',
+  summary: 'Revoke Staff Venue Assignment',
+  description: 'Revokes staff assignment for this venue. If no other active assignments remain, demotes user account back to player role.',
+  tags: ['Owner - Staff Management'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
       staffId: z.string().openapi({ example: '66a50c3585ec1996d1327960' }),
     }),
   },

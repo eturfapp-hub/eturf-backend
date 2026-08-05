@@ -25,14 +25,19 @@ const addressSchema = z.object({
   area: z.string().optional(),
   city: z.string().optional(),
   landmark: z.string().optional(),
+  country: z.string().optional(), // Added for international expansion
 });
 
 const updateProfileSchema = z.object({
-  name: z.string().min(2).optional(),
+  name: z
+    .string()
+    .min(2, 'Name must be at least 2 characters')
+    .max(100, 'Name must be at most 100 characters')
+    .optional(),
   username: z
     .string()
-    .min(3)
-    .max(24)
+    .min(3, 'Username must be at least 3 characters')
+    .max(30, 'Username must be at most 30 characters')
     .regex(/^[a-z0-9_]+$/, 'Username may only contain lowercase letters, numbers and underscores')
     .optional(),
   email: z.string().email().optional(),
@@ -126,14 +131,23 @@ export const confirmPhoneUpdate = asyncHandler(async (req: Request, res: Respons
   res.json(new ApiResponse(200, { user }, 'Phone number updated'));
 });
 
+/**
+ * POST /player/profile/avatar
+ * Uploads and sets the user's avatar.
+ * Changed: stores as avatar: { publicId, url } instead of profilePhoto string.
+ */
 export const uploadAvatar = asyncHandler(async (req: Request, res: Response) => {
   const url: string | undefined = (req as any).cloudinaryUrl;
+  const publicId: string | undefined = (req as any).cloudinaryPublicId ?? '';
+
   if (!url) throw new ApiError(400, 'No image uploaded');
+
   const user = await User.findByIdAndUpdate(
     req.user!._id,
-    { profilePhoto: url },
+    { avatar: { publicId: publicId ?? '', url } },
     { new: true }
   ).lean();
+
   res.json(new ApiResponse(200, { user }));
 });
 

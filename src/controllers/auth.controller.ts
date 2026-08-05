@@ -1,18 +1,20 @@
-import { Request, Response } from "express";
-import { z } from "zod";
-import jwt from "jsonwebtoken";
-import { Types } from "mongoose";
-import { User, IUser } from "../models/User.model";
-import { Device } from "../models/Device.model";
-import { Otp } from "../models/Otp.model";
-import { Referral } from "../models/Referral.model";
-import { env } from "../config/env";
-import { asyncHandler } from "../utils/asyncHandler";
-import { ApiResponse } from "../utils/ApiResponse";
-import { ApiError } from "../utils/ApiError";
-import { emailService } from "../services/email.service";
+import { Request, Response } from 'express';
+import { z } from 'zod';
+import jwt from 'jsonwebtoken';
+import { Types } from 'mongoose';
+import { User, IUser } from '../models/User.model';
+import { Device } from '../models/Device.model';
+import { Otp } from '../models/Otp.model';
+import { Referral } from '../models/Referral.model';
+import { env } from '../config/env';
+import { asyncHandler } from '../utils/asyncHandler';
+import { ApiResponse } from '../utils/ApiResponse';
+import { ApiError } from '../utils/ApiError';
+import { emailService } from '../services/email.service';
 
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
+
+// ─── Validation Schemas ───────────────────────────────────────────────────────
 
 const sendOtpSchema = z.object({
   email: z.string().email(),
@@ -21,31 +23,44 @@ const sendOtpSchema = z.object({
 const verifyOtpSchema = z.object({
   email: z.string().email(),
   otp: z.string().length(6),
-  fcmToken: z.string().optional(),
-  deviceName: z.string().optional(),
-  deviceType: z.enum(["ios", "android", "web"]).optional(),
+  // Device registration fields
+  deviceId: z.string().optional(),
+  platform: z.enum(['ios', 'android', 'web']).optional(),
+  pushToken: z.string().optional(),
+  appVersion: z.string().optional(),
   referralCode: z.string().optional(),
 });
 
 const sendPhoneOtpSchema = z.object({
-  countryCode: z.string().default("+880"),
+  countryCode: z.string().default('+880'),
   phoneNumber: z.string().min(6),
 });
 
 const verifyPhoneOtpSchema = z.object({
-  countryCode: z.string().default("+880"),
+  countryCode: z.string().default('+880'),
   phoneNumber: z.string().min(6),
   otp: z.string().length(6),
-  fcmToken: z.string().optional(),
-  deviceName: z.string().optional(),
-  deviceType: z.enum(["ios", "android", "web"]).optional(),
+  // Device registration fields
+  deviceId: z.string().optional(),
+  platform: z.enum(['ios', 'android', 'web']).optional(),
+  pushToken: z.string().optional(),
+  appVersion: z.string().optional(),
   referralCode: z.string().optional(),
 });
 
+const updatePushTokenSchema = z.object({
+  deviceId: z.string(),
+  platform: z.enum(['ios', 'android', 'web']),
+  pushToken: z.string(),
+  appVersion: z.string().optional(),
+});
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
 function normalizePhone(countryCode: string, phoneNumber: string): string {
-  const digits = phoneNumber.replace(/\D/g, "");
-  const code = countryCode.startsWith("+") ? countryCode : `+${countryCode}`;
-  return `${code}${digits.replace(/^0+/, "")}`;
+  const digits = phoneNumber.replace(/\D/g, '');
+  const code = countryCode.startsWith('+') ? countryCode : `+${countryCode}`;
+  return `${code}${digits.replace(/^0+/, '')}`;
 }
 
 async function assertNotOnCooldown(query: Record<string, string>): Promise<void> {
@@ -54,7 +69,7 @@ async function assertNotOnCooldown(query: Record<string, string>): Promise<void>
   const elapsedMs = Date.now() - new Date(existing.createdAt).getTime();
   const remaining = OTP_RESEND_COOLDOWN_SECONDS - Math.floor(elapsedMs / 1000);
   if (remaining > 0) {
-    throw new ApiError(429, `Please wait ${remaining}s before requesting another code`, [], "OTP_COOLDOWN");
+    throw new ApiError(429, `Please wait ${remaining}s before requesting another code`, [], 'OTP_COOLDOWN');
   }
 }
 
@@ -66,42 +81,55 @@ async function grantReferralIfNew(referralCode: string | undefined, newUserId: T
     referrerUid: referrer._id,
     refereeUid: newUserId,
     code: referralCode,
-    status: "pending",
+    status: 'pending',
   }).catch(() => {});
   return referrer._id as Types.ObjectId;
 }
 
+/**
+ * Registers or updates the device record for a user.
+ * Uses (userId, deviceId) as the unique key so that refreshed push tokens
+ * for the same physical device update the existing record.
+ */
 async function registerDevice(
   userId: Types.ObjectId,
-  fcmToken?: string,
-  deviceName?: string,
-  deviceType?: "ios" | "android" | "web"
+  deviceId?: string,
+  platform?: 'ios' | 'android' | 'web',
+  pushToken?: string,
+  appVersion?: string,
 ): Promise<void> {
-  if (!fcmToken || !deviceName || !deviceType) return;
+  if (!deviceId || !platform) return;
+
   await Device.findOneAndUpdate(
-    { fcmToken },
-    { userId, deviceName, deviceType, isCurrent: true, lastSeen: new Date() },
-    { upsert: true }
+    { userId, deviceId },
+    {
+      userId,
+      deviceId,
+      platform,
+      ...(pushToken ? { pushToken } : {}),
+      ...(appVersion ? { appVersion } : {}),
+      lastSeen: new Date(),
+    },
+    { upsert: true, new: true }
   );
-  await Device.updateMany({ userId, fcmToken: { $ne: fcmToken } }, { isCurrent: false });
 }
 
 function signAuthToken(user: IUser): string {
   return jwt.sign(
     { userId: user._id, role: user.role, email: user.email },
     env.JWT_SECRET,
-    { expiresIn: "30d" }
+    { expiresIn: '30d' }
   );
 }
 
 async function generateUniqueReferralCode(): Promise<string> {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   const build = (): string => {
-    let code = "PITCH-";
+    let code = 'PITCH-';
     for (let i = 0; i < 4; i++)
       code += chars[Math.floor(Math.random() * chars.length)];
-    code += "-";
+    code += '-';
     for (let i = 0; i < 2; i++)
       code += chars[Math.floor(Math.random() * chars.length)];
     return code;
@@ -110,29 +138,22 @@ async function generateUniqueReferralCode(): Promise<string> {
   const MAX_ATTEMPTS = 5;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const code = build();
-    const existing = await User.findOne({ referralCode: code })
-      .select("_id")
-      .lean();
+    const existing = await User.findOne({ referralCode: code }).select('_id').lean();
     if (!existing) return code;
   }
 
-  // Extremely unlikely with this charset/length, but fail loudly rather than
-  // silently return a colliding code
-  throw new Error(
-    "Failed to generate a unique referral code after multiple attempts",
-  );
+  throw new Error('Failed to generate a unique referral code after multiple attempts');
 }
+
+// ─── Controllers ──────────────────────────────────────────────────────────────
 
 export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
   const { email } = sendOtpSchema.parse(req.body);
-  const lowercaseEmail = email.toLowerCase();
+  const lowercaseEmail = email.toLowerCase().trim();
 
   await assertNotOnCooldown({ email: lowercaseEmail });
 
-  // Generate a 6-digit numeric code
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-  // Expire in 5 minutes
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
   await Otp.findOneAndUpdate(
@@ -141,40 +162,31 @@ export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
     { upsert: true, new: true }
   );
 
-  // Send the verification OTP (falls back to console if SMTP is not configured)
   await emailService.sendVerificationOtp(lowercaseEmail, otp);
 
-  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, "OTP sent successfully to email"));
+  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, 'OTP sent successfully to email'));
 });
 
 export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
   const body = verifyOtpSchema.parse(req.body);
-  const lowercaseEmail = body.email.toLowerCase();
+  const lowercaseEmail = body.email.toLowerCase().trim();
 
-  // Verify OTP against the Otp model
   const otpRecord = await Otp.findOne({ email: lowercaseEmail });
-  if (!otpRecord) throw new ApiError(400, "Invalid or expired OTP");
-  if (otpRecord.otp !== body.otp) throw new ApiError(400, "Invalid or expired OTP");
-  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, "Invalid or expired OTP");
+  if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
+  if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
+  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, 'Invalid or expired OTP');
 
-  // Delete verified OTP record
   await Otp.deleteOne({ _id: otpRecord._id });
 
   let referredBy = undefined;
   if (body.referralCode) {
-    const referrer = await User.findOne({
-      referralCode: body.referralCode,
-    }).lean();
+    const referrer = await User.findOne({ referralCode: body.referralCode }).lean();
     if (referrer) referredBy = referrer._id;
   }
 
-  const existingUser = await User.findOne({ email: lowercaseEmail })
-    .select("_id")
-    .lean();
+  const existingUser = await User.findOne({ email: lowercaseEmail }).select('_id').lean();
   const isNewUser = !existingUser;
-  const newReferralCode = isNewUser
-    ? await generateUniqueReferralCode()
-    : undefined;
+  const newReferralCode = isNewUser ? await generateUniqueReferralCode() : undefined;
 
   const user = await User.findOneAndUpdate(
     { email: lowercaseEmail },
@@ -186,11 +198,13 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
         referredBy,
         role: 'player',
         isVerified: true,
+        status: 'active',
       },
       $set: {
         lastSeen: new Date(),
-        ...(body.fcmToken ? { fcmToken: body.fcmToken } : {}),
+        lastLoginAt: new Date(),
       },
+      $inc: { loginCount: 1 },
     },
     { upsert: true, new: true }
   );
@@ -199,7 +213,7 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
     await grantReferralIfNew(body.referralCode, user._id as Types.ObjectId);
   }
 
-  await registerDevice(user._id as Types.ObjectId, body.fcmToken, body.deviceName, body.deviceType);
+  await registerDevice(user._id as Types.ObjectId, body.deviceId, body.platform, body.pushToken, body.appVersion);
 
   const token = signAuthToken(user);
 
@@ -221,7 +235,7 @@ export const sendPhoneOtp = asyncHandler(async (req: Request, res: Response) => 
   console.log(`[OTP SERVICE] Code for ${phone} is: ${otp}`);
   console.log(`==================================================\n`);
 
-  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, "OTP sent successfully via SMS"));
+  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, 'OTP sent successfully via SMS'));
 });
 
 export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) => {
@@ -229,13 +243,13 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
   const phone = normalizePhone(body.countryCode, body.phoneNumber);
 
   const otpRecord = await Otp.findOne({ phone });
-  if (!otpRecord) throw new ApiError(400, "Invalid or expired OTP");
-  if (otpRecord.otp !== body.otp) throw new ApiError(400, "Invalid or expired OTP");
-  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, "Invalid or expired OTP");
+  if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
+  if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
+  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, 'Invalid or expired OTP');
 
   await Otp.deleteOne({ _id: otpRecord._id });
 
-  const existingUser = await User.findOne({ phone }).select("_id").lean();
+  const existingUser = await User.findOne({ phone }).select('_id').lean();
   const isNewUser = !existingUser;
   const newReferralCode = isNewUser ? await generateUniqueReferralCode() : undefined;
 
@@ -253,14 +267,16 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
         name: `Player-${phone.slice(-4)}`,
         referralCode: newReferralCode,
         referredBy,
-        role: "player",
+        role: 'player',
         isVerified: true,
+        status: 'active',
       },
       $set: {
         phoneVerified: true,
         lastSeen: new Date(),
-        ...(body.fcmToken ? { fcmToken: body.fcmToken } : {}),
+        lastLoginAt: new Date(),
       },
+      $inc: { loginCount: 1 },
     },
     { upsert: true, new: true }
   );
@@ -269,7 +285,7 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
     await grantReferralIfNew(body.referralCode, user._id as Types.ObjectId);
   }
 
-  await registerDevice(user._id as Types.ObjectId, body.fcmToken, body.deviceName, body.deviceType);
+  await registerDevice(user._id as Types.ObjectId, body.deviceId, body.platform, body.pushToken, body.appVersion);
 
   const token = signAuthToken(user);
 
@@ -277,33 +293,44 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const logout = asyncHandler(async (req: Request, res: Response) => {
-  const { fcmToken } = req.body as { fcmToken?: string };
-  if (fcmToken) {
-    await Device.deleteOne({ fcmToken });
-    await User.updateOne({ _id: req.user!._id }, { $unset: { fcmToken: 1 } });
+  const { deviceId, pushToken } = req.body as { deviceId?: string; pushToken?: string };
+
+  // Remove device by deviceId (preferred) or pushToken (fallback)
+  if (deviceId) {
+    await Device.deleteOne({ userId: req.user!._id, deviceId });
+  } else if (pushToken) {
+    await Device.deleteOne({ pushToken });
   }
-  res.json(new ApiResponse(200, null, "Logged out"));
+
+  res.json(new ApiResponse(200, null, 'Logged out'));
 });
 
-export const updateFcmToken = asyncHandler(async (req: Request, res: Response) => {
-  const { fcmToken, deviceName, deviceType } = req.body as {
-    fcmToken: string;
-    deviceName?: string;
-    deviceType?: "ios" | "android" | "web";
-  };
-  await User.updateOne({ _id: req.user!._id }, { fcmToken });
-  if (deviceName && deviceType) {
-    await Device.findOneAndUpdate(
-      { fcmToken },
-      {
-        userId: req.user!._id,
-        deviceName,
-        deviceType,
-        isCurrent: true,
-        lastSeen: new Date(),
-      },
-      { upsert: true },
-    );
-  }
-  res.json(new ApiResponse(200, null, "FCM token updated"));
+/**
+ * POST /auth/push-token
+ * Registers or refreshes the push token for a device.
+ * The client should call this whenever the push token changes.
+ */
+export const updatePushToken = asyncHandler(async (req: Request, res: Response) => {
+  const { deviceId, platform, pushToken, appVersion } = updatePushTokenSchema.parse(req.body);
+
+  await Device.findOneAndUpdate(
+    { userId: req.user!._id, deviceId },
+    {
+      userId: req.user!._id,
+      deviceId,
+      platform,
+      pushToken,
+      ...(appVersion ? { appVersion } : {}),
+      lastSeen: new Date(),
+    },
+    { upsert: true, new: true }
+  );
+
+  res.json(new ApiResponse(200, null, 'Push token updated'));
 });
+
+/**
+ * @deprecated Use updatePushToken instead.
+ * Kept for backward compatibility during client migration.
+ */
+export const updateFcmToken = updatePushToken;

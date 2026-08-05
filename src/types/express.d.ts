@@ -1,5 +1,4 @@
 import { Types } from 'mongoose';
-import { StaffPermission } from '../models/User.model';
 
 declare global {
   namespace Express {
@@ -9,8 +8,9 @@ declare global {
         firebaseUid: string;
         role: 'player' | 'owner' | 'staff' | 'admin';
         phone: string;
-        employerId?: Types.ObjectId; // Staff only: references owner's _id
-        permissions?: StaffPermission[]; // Staff only: granted permission tokens
+        // NOTE: Staff permissions are no longer embedded here.
+        // Permission checks must query StaffAssignment for the specific venueId.
+        // Use requirePermission() middleware in role.ts for this.
       };
     }
   }

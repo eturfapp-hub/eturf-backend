@@ -35,7 +35,8 @@ export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) =
   const { venueId, date } = req.query as { venueId?: string; date?: string };
   if (!venueId || !date) throw new ApiError(400, 'venueId and date required');
 
-  const venue = await Venue.findOne({ _id: venueId, ownerId: getEffectiveOwnerId(req) }).lean();
+  const ownerId = await getEffectiveOwnerId(req, venueId);
+  const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
   const slots = await Slot.find({ venueId, date })
@@ -64,7 +65,8 @@ export const createSlot = asyncHandler(async (req: Request, res: Response) => {
 export const createBulkSlots = asyncHandler(async (req: Request, res: Response) => {
   const body = bulkSchema.parse(req.body);
 
-  const venue = await Venue.findOne({ _id: body.venueId, ownerId: getEffectiveOwnerId(req) }).lean();
+  const ownerId = await getEffectiveOwnerId(req, body.venueId);
+  const venue = await Venue.findOne({ _id: body.venueId, ownerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
 
   const created = await generateSlotsBulk(body);

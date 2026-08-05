@@ -21,7 +21,9 @@ function daysAgo(n: number): Date {
 }
 
 export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id name').lean();
+  // getEffectiveOwnerId is now async — resolves via StaffAssignment for staff users
+  const ownerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId }).select('_id name').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const todayStart = startOfDay(new Date());
@@ -74,7 +76,8 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getRecentBookings = asyncHandler(async (req: Request, res: Response) => {
-  const myVenues = await Venue.find({ ownerId: getEffectiveOwnerId(req) }).select('_id').lean();
+  const ownerId = await getEffectiveOwnerId(req);
+  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
   const venueIds = myVenues.map((v) => v._id);
 
   const bookings = await Booking.find({

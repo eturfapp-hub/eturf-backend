@@ -46,7 +46,7 @@ export const revokeDevice = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const revokeAllDevices = asyncHandler(async (req: Request, res: Response) => {
+  // Removed: User.findByIdAndUpdate fcmToken $unset — fcmToken no longer exists on User
   await Device.deleteMany({ userId: req.user!._id });
-  await User.findByIdAndUpdate(req.user!._id, { $unset: { fcmToken: 1 } });
   res.json(new ApiResponse(200, null, 'All devices signed out'));
 });

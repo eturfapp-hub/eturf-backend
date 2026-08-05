@@ -10,12 +10,12 @@ export async function verifyAuthToken(
   next: NextFunction,
 ): Promise<void> {
   const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) {
-    next(new ApiError(401, "Missing or invalid Authorization header"));
+  if (!authHeader?.startsWith('Bearer ')) {
+    next(new ApiError(401, 'Missing or invalid Authorization header'));
     return;
   }
 
-  const token = authHeader.split(" ")[1];
+  const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as {
       userId: string;
@@ -25,27 +25,35 @@ export async function verifyAuthToken(
 
     const user = await User.findById(decoded.userId).lean();
     if (!user) {
-      next(new ApiError(401, "User not found. Please complete registration."));
+      next(new ApiError(401, 'User not found. Please complete registration.'));
       return;
     }
-    if (user.isBlocked) {
-      next(new ApiError(403, "Account suspended. Contact support."));
+
+    // Replaced isBlocked with status enum check
+    if (user.status !== 'active') {
+      const messages: Record<string, string> = {
+        blocked: 'Your account has been blocked. Contact support.',
+        suspended: 'Your account is temporarily suspended. Contact support.',
+        pending: 'Your account is pending verification.',
+        deleted: 'This account no longer exists.',
+      };
+      next(new ApiError(403, messages[user.status] ?? 'Account inactive.'));
       return;
     }
+
+    // Update lastSeen on every authenticated request
+    await User.updateOne({ _id: user._id }, { lastSeen: new Date() });
+
     req.user = {
       _id: user._id as any,
       firebaseUid: user.firebaseUid || '',
       role: user.role as any,
       phone: user.phone || '',
-      ...(user.role === 'staff' && {
-        employerId: user.employerId,
-        permissions: (user.permissions ?? []) as any,
-      }),
     };
     next();
   } catch (err: any) {
-    console.error("[verifyAuthToken] Token verification failed:", err?.message);
-    next(new ApiError(401, "Invalid or expired token", [], "TOKEN_INVALID"));
+    console.error('[verifyAuthToken] Token verification failed:', err?.message);
+    next(new ApiError(401, 'Invalid or expired token', [], 'TOKEN_INVALID'));
   }
 }
 

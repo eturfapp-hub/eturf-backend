@@ -6,12 +6,19 @@ import { Pitch } from '../models/Pitch.model';
 import { PlatformConfig } from '../models/PlatformConfig.model';
 import { User } from '../models/User.model';
 import { Referral } from '../models/Referral.model';
+import { PointHistory } from '../models/PointHistory.model';
 import { ConflictError, NotFoundError } from '../utils/ApiError';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { sendNotification } from './notification.service';
 import { Types } from 'mongoose';
 
-async function rewardReferralOnFirstBooking(playerId: Types.ObjectId): Promise<void> {
+/**
+ * Awards referral points when a referee completes their first booking.
+ *
+ * Updated: Creates a PointHistory record (source of truth) in addition to
+ * incrementing the cached User.totalPoints field.
+ */
+async function rewardReferralOnFirstBooking(playerId: Types.ObjectId, bookingId: Types.ObjectId): Promise<void> {
   const player = await User.findById(playerId).select('referredBy totalBookings').lean();
   if (!player?.referredBy || player.totalBookings !== 1) return;
 
@@ -26,6 +33,18 @@ async function rewardReferralOnFirstBooking(playerId: Types.ObjectId): Promise<v
   referral.rewardedAt = new Date();
   await referral.save();
 
+  // Write to PointHistory — this is the source of truth
+  await PointHistory.create({
+    userId: player.referredBy,
+    amount: rewardAmount,
+    type: 'referral_reward',
+    description: `Referral reward: your referral completed their first booking`,
+    referralId: referral._id,
+    bookingId,
+    createdBy: playerId, // The player whose action triggered this
+  });
+
+  // Update cached totalPoints on User (not source of truth — only for display/milestones)
   await User.findByIdAndUpdate(player.referredBy, { $inc: { totalPoints: rewardAmount } });
 
   sendNotification(
@@ -141,8 +160,11 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
     reservedBy: null,
   });
 
+  // Update cached booking count on User (totalBookings is a cached stat only)
   await User.findByIdAndUpdate(playerId, { $inc: { totalBookings: 1 } });
-  rewardReferralOnFirstBooking(playerId).catch(() => {});
+
+  // Trigger referral reward check (pass bookingId for PointHistory record)
+  rewardReferralOnFirstBooking(playerId, booking._id as Types.ObjectId).catch(() => {});
 
   emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'booked', booking.date);
 

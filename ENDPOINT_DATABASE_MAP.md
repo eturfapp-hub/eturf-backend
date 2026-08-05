@@ -16,10 +16,12 @@ erDiagram
     User ||--o{ Notification : "receives (userId)"
     User ||--o{ OwnerApplication : "submits (ownerId, reviewedBy)"
     User ||--o{ PayoutMethod : "configures (ownerId)"
+    User ||--o{ PointHistory : "earns / redeems (userId)"
     User ||--o{ PricingChangeRequest : "requests (ownerId, reviewedBy)"
     User ||--o{ Referral : "refers / is referred (referrerUid, refereeUid)"
     User ||--o{ Review : "writes (playerId)"
     User ||--o{ Slot : "reserves (reservedBy)"
+    User ||--o{ StaffAssignment : "assigned as staff (staffId, invitedBy)"
     User ||--o{ Venue : "owns (ownerId)"
     
     Venue ||--o{ Pitch : "contains (venueId)"
@@ -28,6 +30,7 @@ erDiagram
     Venue ||--o{ Review : "gets reviewed (venueId)"
     Venue ||--o{ OwnerApplication : "created from (createdVenueId)"
     Venue ||--o{ PricingChangeRequest : "affects (venueId)"
+    Venue ||--o{ StaffAssignment : "has assigned staff (venueId)"
     
     Pitch ||--o{ Slot : "has slots (pitchId)"
     Pitch ||--o{ Booking : "booked on (pitchId)"
@@ -35,6 +38,7 @@ erDiagram
     Slot ||--|| Booking : "linked to (bookingId)"
     
     Booking ||--|| Review : "has review (bookingId)"
+    Booking ||--o{ PointHistory : "triggers reward (bookingId)"
 ```
 
 ---
@@ -44,28 +48,28 @@ erDiagram
 Here is a detailed specification of each database model (`src/models/*.ts`) including key fields and their references.
 
 ### 2.1 User Model (`User`)
-Represents players, owners, and admins.
-* **`firebaseUid`** (`String`): Unique identifier from Firebase Auth (nullable).
-* **`phone`** (`String`): Unique phone number.
+Represents identity, auth, and account credentials for players, owners, staff, and admins.
+* **`firebaseUid`** (`String`): Unique identifier from Firebase Auth (nullable, indexed).
+* **`phone`** (`String`): Unique phone number in E.164 format.
 * **`phoneVerified`** (`Boolean`): Defaults to `false`.
-* **`name`** (`String`): User's name.
+* **`name`** (`String`): User's full name.
 * **`username`** (`String`): Lowercase, trimmed, unique username.
-* **`profilePhoto`** (`String`): URL of avatar image.
+* **`avatar`**: Object containing `publicId` (Cloudinary ID) and `url` (CDN link).
 * **`email`** (`String`): Unique, lowercase email.
-* **`role`** (`String`): `'player' | 'owner' | 'admin'`. Defaults to `'player'`.
+* **`role`** (`String`): `'player' | 'owner' | 'staff' | 'admin'`. Defaults to `'player'`.
+* **`status`** (`String`): `'active' | 'blocked' | 'suspended' | 'pending' | 'deleted'`. Replaces `isBlocked`.
 * **`city`** (`String`): Location city.
-* **`address`**: Object containing `street`, `area`, `city`, `landmark`.
+* **`address`**: Object containing `street`, `area`, `city`, `landmark`, `country`.
 * **`location`**: Geospatial index (`Point` coordinates `[longitude, latitude]`).
 * **`isVerified`** (`Boolean`): Platform verification status.
-* **`isBlocked`** (`Boolean`): Suspended state flag.
-* **`fcmToken`** (`String`): Firebase Cloud Messaging token.
+* **`deletedAt`** (`Date`): Soft-delete timestamp (nullable).
 * **`referralCode`** (`String`): Unique code generated for referral system.
 * **`referredBy`** (`ObjectId` → `User`): Who referred this user.
-* **`totalPoints`** (`Number`): Referral/engagement points.
+* **`totalPoints`** (`Number`): Cached points total (source of truth is `PointHistory`).
 * **`totalBookings`** (`Number`): Cached count of confirmed bookings.
 * **`lastSeen`** (`Date`): Last API activity timestamp.
-* **`currentMatchId`** (`String`): Real-time match socket identifier.
-* **`hasOwnerAccount`** (`Boolean`): `true` if player has upgraded/owns a venue.
+* **`lastLoginAt`** (`Date`): Last successful login timestamp.
+* **`loginCount`** (`Number`): Login count tracker.
 * **`favorites`** (`ObjectId[]` → `Venue`): Bookmarked venues.
 * **`twoFaEnabled`** (`Boolean`): 2-Factor auth flag.
 * **`biometricEnabled`** (`Boolean`): Mobile biometrics flag.
@@ -163,14 +167,13 @@ Social graph connections between players.
 * **`blockedBy`** (`ObjectId` → `User`): If status is `'blocked'`, which user initiated it.
 
 ### 2.8 Device Model (`Device`)
-Notification and security logs.
-* **`userId`** (`ObjectId` → `User`): Connected user.
-* **`deviceName`** (`String`): e.g., `"iPhone 14 Pro"`.
-* **`deviceType`** (`String`): `'ios' | 'android' | 'web'`.
-* **`location`** (`String`): IP geolocation hint.
-* **`fcmToken`** (`String`): Push token (unique).
-* **`isCurrent`** (`Boolean`): Current session device identifier.
-* **`lastSeen`** (`Date`): Last interaction.
+Registered mobile & web client devices for authentication and push notifications.
+* **`userId`** (`ObjectId` → `User`): Connected user account.
+* **`deviceId`** (`String`): Client-generated unique physical device ID.
+* **`platform`** (`String`): `'android' | 'ios' | 'web'`.
+* **`pushToken`** (`String`): FCM / APNs push notification token (indexed, sparse).
+* **`appVersion`** (`String`): Client application version string.
+* **`lastSeen`** (`Date`): Last device activity timestamp.
 
 ### 2.9 Notification Model (`Notification`)
 System events sent to user dashboards.
@@ -253,14 +256,25 @@ Discounts and promo codes.
 * **`expiresAt`** (`Date`): Code expiry date.
 * **`isActive`** (`Boolean`): State toggle.
 
-### 2.16 Referral Model (`Referral`)
-Invitation logs.
-* **`referrerUid`** (`ObjectId` → `User`): User sharing code.
-* **`refereeUid`** (`ObjectId` → `User`): User registering.
-* **`code`** (`String`): Code used.
-* **`rewardAmount`** (`Number`): BDT credited.
-* **`status`** (`String`): `'pending' | 'rewarded' | 'invalidated'`.
-* **`rewardedAt`** (`Date`): Transaction date.
+### 2.17 StaffAssignment Model (`StaffAssignment`)
+Venue-scoped staff assignments and delegated permission tokens.
+* **`staffId`** (`ObjectId` → `User`): The staff member.
+* **`venueId`** (`ObjectId` → `Venue`): Target venue.
+* **`invitedBy`** (`ObjectId` → `User`): Employer / owner who invited this staff member.
+* **`permissions`** (`StaffPermission[]`): Granted delegated tokens (`manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`).
+* **`status`** (`String`): `'invited' | 'active' | 'suspended' | 'removed'`.
+* **`joinedAt`** (`Date`): Activation timestamp.
+* **`removedAt`** (`Date`): Revocation timestamp.
+
+### 2.18 PointHistory Model (`PointHistory`)
+Immutable ledger of all point credits and redemptions. Source of truth for player points.
+* **`userId`** (`ObjectId` → `User`): Account owner.
+* **`amount`** (`Number`): Point delta (positive for credit, negative for debit).
+* **`type`** (`String`): `'booking_reward' | 'referral_reward' | 'admin_grant' | 'redemption'`.
+* **`description`** (`String`): Human-readable reason.
+* **`bookingId`** (`ObjectId` → `Booking`): Optional associated booking reference.
+* **`referralId`** (`ObjectId` → `Referral`): Optional associated referral reference.
+* **`createdBy`** (`ObjectId` → `User`): Creator of the ledger entry.
 
 ---
 

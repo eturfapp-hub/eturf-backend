@@ -1,97 +1,180 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
-export type StaffPermission =
-  | 'manage_profile'   // Edit venue details, upload cover/gallery photos
-  | 'manage_pitches'   // Create, update, or disable pitches
-  | 'request_pricing'  // Submit price change requests for admin approval
-  | 'view_financials'; // View payout methods, schedule and report summaries
-
-const STAFF_PERMISSIONS: StaffPermission[] = [
-  'manage_profile',
-  'manage_pitches',
-  'request_pricing',
-  'view_financials',
-];
+// ─── Address ────────────────────────────────────────────────────────────────
 
 export interface IUserAddress {
   street?: string;
   area?: string;
   city?: string;
   landmark?: string;
+  country?: string; // Added for future international expansion
 }
 
+// ─── Avatar ─────────────────────────────────────────────────────────────────
+
+export interface IUserAvatar {
+  publicId: string; // Cloudinary/S3 public ID for deletion
+  url: string;      // CDN URL
+}
+
+// ─── User Status ─────────────────────────────────────────────────────────────
+
+export type UserStatus = 'active' | 'blocked' | 'suspended' | 'pending' | 'deleted';
+
+// ─── User Interface ──────────────────────────────────────────────────────────
+
 export interface IUser extends Document {
+  // Identity & Auth
   firebaseUid?: string;
   phone?: string;
   phoneVerified: boolean;
+  email?: string;
+
+  // Profile
   name: string;
   username?: string;
-  profilePhoto?: string;
-  email?: string;
+  avatar?: IUserAvatar;
+
+  // Role
   role: 'player' | 'owner' | 'staff' | 'admin';
-  employerId?: Types.ObjectId;   // For staff: references their employing Owner's User._id
-  permissions?: StaffPermission[]; // Delegated permissions granted by the owner
+
+  // Account Status
+  status: UserStatus;
+  isVerified: boolean;
+  deletedAt?: Date;
+
+  // Location & Address
   city?: string;
   address?: IUserAddress;
   location?: { type: 'Point'; coordinates: [number, number] };
-  isVerified: boolean;
-  isBlocked: boolean;
-  fcmToken?: string;
-  referralCode: string;
-  referredBy?: Types.ObjectId;
+
+  // Statistics (cached — source of truth is Booking / PointHistory collections)
   totalPoints: number;
   totalBookings: number;
+
+  // Login Tracking
   lastSeen: Date;
-  currentMatchId?: string;
-  hasOwnerAccount: boolean;
-  favorites: Types.ObjectId[];
+  lastLoginAt?: Date;
+  loginCount: number;
+
+  // Preferences
   twoFaEnabled: boolean;
   biometricEnabled: boolean;
+
+  // Referral
+  referralCode: string;
+  referredBy?: Types.ObjectId;
+
+  // Favorites
+  favorites: Types.ObjectId[];
+
   createdAt: Date;
   updatedAt: Date;
 }
 
+// ─── Schema ──────────────────────────────────────────────────────────────────
+
 const userSchema = new Schema<IUser>(
   {
+    // Identity & Auth
     firebaseUid: { type: String, unique: true, sparse: true, index: true },
-    phone: { type: String, unique: true, sparse: true, index: true },
+    phone: { type: String, unique: true, sparse: true, index: true, trim: true },
     phoneVerified: { type: Boolean, default: false },
-    name: { type: String, default: '' },
-    username: { type: String, unique: true, sparse: true, index: true, lowercase: true, trim: true },
-    profilePhoto: String,
-    email: { type: String, unique: true, sparse: true, index: true },
-    role: { type: String, enum: ['player', 'owner', 'staff', 'admin'], default: 'player', index: true },
-    employerId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
-    permissions: { type: [String], enum: STAFF_PERMISSIONS, default: [] },
+    email: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+      lowercase: true,
+      trim: true,
+    },
+
+    // Profile
+    name: {
+      type: String,
+      default: '',
+      trim: true,
+      minlength: [2, 'Name must be at least 2 characters'],
+      maxlength: [100, 'Name must be at most 100 characters'],
+    },
+    username: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+      lowercase: true,
+      trim: true,
+      minlength: [3, 'Username must be at least 3 characters'],
+      maxlength: [30, 'Username must be at most 30 characters'],
+      match: [/^[a-z0-9_]+$/, 'Username may only contain lowercase letters, numbers and underscores'],
+    },
+    avatar: {
+      publicId: { type: String, default: '' },
+      url: { type: String, default: '' },
+    },
+
+    // Role
+    role: {
+      type: String,
+      enum: ['player', 'owner', 'staff', 'admin'],
+      default: 'player',
+      index: true,
+    },
+
+    // Account Status — replaces the old boolean isBlocked
+    status: {
+      type: String,
+      enum: ['active', 'blocked', 'suspended', 'pending', 'deleted'],
+      default: 'active',
+      index: true,
+    },
+    isVerified: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+
+    // Location & Address
     city: String,
     address: {
       street: String,
       area: String,
       city: String,
       landmark: String,
+      country: String,
     },
     location: {
       type: { type: String, enum: ['Point'], default: 'Point' },
       coordinates: { type: [Number], default: [0, 0] },
     },
-    isVerified: { type: Boolean, default: false },
-    isBlocked: { type: Boolean, default: false },
-    fcmToken: String,
-    referralCode: { type: String, unique: true, index: true },
-    referredBy: { type: Schema.Types.ObjectId, ref: 'User' },
+
+    // Statistics (cached values — never the source of truth)
     totalPoints: { type: Number, default: 0 },
     totalBookings: { type: Number, default: 0 },
+
+    // Login Tracking
     lastSeen: { type: Date, default: Date.now },
-    currentMatchId: String,
-    hasOwnerAccount: { type: Boolean, default: false },
-    favorites: [{ type: Schema.Types.ObjectId, ref: 'Venue' }],
+    lastLoginAt: { type: Date },
+    loginCount: { type: Number, default: 0 },
+
+    // Preferences
     twoFaEnabled: { type: Boolean, default: false },
     biometricEnabled: { type: Boolean, default: false },
+
+    // Referral
+    referralCode: { type: String, unique: true },
+    referredBy: { type: Schema.Types.ObjectId, ref: 'User' },
+
+    // Favorites
+    favorites: [{ type: Schema.Types.ObjectId, ref: 'Venue' }],
   },
   { timestamps: true }
 );
 
+// ─── Indexes ─────────────────────────────────────────────────────────────────
+
 userSchema.index({ city: 1 });
 userSchema.index({ location: '2dsphere' });
+userSchema.index({ status: 1, role: 1 }); // Compound for admin user-listing queries
+userSchema.index({ deletedAt: 1 });        // Support soft-delete filtering
+
+// ─── Model ───────────────────────────────────────────────────────────────────
 
 export const User = model<IUser>('User', userSchema);

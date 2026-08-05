@@ -16,10 +16,12 @@ export const SendEmailOtpResponseSchema = z.object({
 export const VerifyEmailOtpRequestSchema = z.object({
   email: z.string().email().openapi({ example: 'tanvir@example.com' }),
   otp: z.string().length(6).openapi({ example: '584920' }),
-  fcmToken: z.string().optional().openapi({ example: 'fcm_token_sample123' }),
-  deviceName: z.string().optional().openapi({ example: 'iPhone 15 Pro' }),
-  deviceType: z.enum(['ios', 'android', 'web']).optional().openapi({ example: 'ios' }),
-  referralCode: z.string().optional().openapi({ example: 'ETURF100' }),
+  // Device registration fields — replaces fcmToken/deviceName/deviceType
+  deviceId: z.string().optional().openapi({ example: 'device_uuid_abc123', description: 'Client-generated unique device identifier' }),
+  platform: z.enum(['ios', 'android', 'web']).optional().openapi({ example: 'ios' }),
+  pushToken: z.string().optional().openapi({ example: 'fcm_or_apns_push_token_xyz', description: 'FCM/APNs push token for this device' }),
+  appVersion: z.string().optional().openapi({ example: '1.2.3' }),
+  referralCode: z.string().optional().openapi({ example: 'PITCH-ABCD-XY' }),
 });
 
 export const AuthTokenResponseSchema = z.object({
@@ -39,16 +41,26 @@ export const VerifyPhoneOtpRequestSchema = z.object({
   countryCode: z.string().default('+880').openapi({ example: '+880' }),
   phoneNumber: z.string().min(6).openapi({ example: '01712345678' }),
   otp: z.string().length(6).openapi({ example: '584920' }),
-  fcmToken: z.string().optional(),
-  deviceName: z.string().optional(),
-  deviceType: z.enum(['ios', 'android', 'web']).optional(),
+  deviceId: z.string().optional().openapi({ example: 'device_uuid_abc123' }),
+  platform: z.enum(['ios', 'android', 'web']).optional(),
+  pushToken: z.string().optional(),
+  appVersion: z.string().optional(),
   referralCode: z.string().optional(),
 });
 
-// 5. Update FCM Token
-export const UpdateFcmTokenRequestSchema = z.object({
-  fcmToken: z.string().min(1).openapi({ example: 'new_fcm_push_token_xyz' }),
+// 5. Update Push Token (replaces UpdateFcmTokenRequestSchema)
+export const UpdatePushTokenRequestSchema = z.object({
+  deviceId: z.string().min(1).openapi({ example: 'device_uuid_abc123' }),
+  platform: z.enum(['ios', 'android', 'web']).openapi({ example: 'android' }),
+  pushToken: z.string().min(1).openapi({ example: 'new_fcm_push_token_xyz' }),
+  appVersion: z.string().optional().openapi({ example: '1.2.3' }),
 });
+
+/**
+ * @deprecated Use UpdatePushTokenRequestSchema instead.
+ * Kept for backward compatibility.
+ */
+export const UpdateFcmTokenRequestSchema = UpdatePushTokenRequestSchema;
 
 // Inferred TypeScript Types
 export type ISendEmailOtpRequest = z.infer<typeof SendEmailOtpRequestSchema>;
@@ -56,4 +68,4 @@ export type IVerifyEmailOtpRequest = z.infer<typeof VerifyEmailOtpRequestSchema>
 export type ISendPhoneOtpRequest = z.infer<typeof SendPhoneOtpRequestSchema>;
 export type IVerifyPhoneOtpRequest = z.infer<typeof VerifyPhoneOtpRequestSchema>;
 export type IAuthTokenResponse = z.infer<typeof AuthTokenResponseSchema>;
-export type IUpdateFcmTokenRequest = z.infer<typeof UpdateFcmTokenRequestSchema>;
+export type IUpdatePushTokenRequest = z.infer<typeof UpdatePushTokenRequestSchema>;
