@@ -271,7 +271,9 @@
           },
           "errors": {
             "type": "array",
-            "items": {}
+            "items": {
+              
+            }
           },
           "data": {
             "type": "null"
