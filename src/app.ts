@@ -122,6 +122,9 @@ async function bootstrap() {
   });
 }
 
-bootstrap();
+if (process.env.VERCEL !== '1') {
+  bootstrap();
+}
 
-export { io };
+export { app, io };
+export default app;

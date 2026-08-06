@@ -29,12 +29,19 @@ async function connectWithDnsFallback(): Promise<void> {
 }
 
 export async function connectDB(): Promise<void> {
+  if (mongoose.connection.readyState >= 1) {
+    return;
+  }
   try {
     await connectWithDnsFallback();
     console.log('✅ MongoDB connected');
   } catch (err) {
     console.error('❌ MongoDB connection failed:', err);
-    process.exit(1);
+    if (process.env.VERCEL === '1') {
+      throw err;
+    } else {
+      process.exit(1);
+    }
   }
 
   mongoose.connection.on('disconnected', () => {
