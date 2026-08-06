@@ -4,5 +4,4 @@ dist/
 *.log
 .DS_Store
 *-firebase-adminsdk-*.json
-public/temp/
 stitch_remix_of_remix_of_duplicate_of_booking_confirmation_success
