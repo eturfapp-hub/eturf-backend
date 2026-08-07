@@ -17,6 +17,10 @@ export interface IReview extends Document {
   overallRating: number;
   comment: string;
   highlightPhotos: string[];
+  ownerResponse?: {
+    comment: string;
+    respondedAt: Date;
+  };
   createdAt: Date;
 }
 
@@ -38,6 +42,10 @@ const reviewSchema = new Schema<IReview>(
     overallRating: { type: Number, min: 1, max: 5, index: true },
     comment: { type: String, default: '' },
     highlightPhotos: { type: [String], default: [] },
+    ownerResponse: {
+      comment: { type: String },
+      respondedAt: { type: Date },
+    },
   },
   { timestamps: true }
 );

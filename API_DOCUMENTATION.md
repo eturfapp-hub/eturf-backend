@@ -30,9 +30,12 @@ the API.
 - [Owner · Security](#owner--security-apiv1ownersecurity)
 - [Owner · Onboarding](#owner--onboarding-apiv1owneronboarding)
 - [Owner · Staff Management](#owner--staff-management-apiv1ownerstaff)
+- [Owner · Reviews](#owner--reviews-apiv1ownerreviews)
+- [Owner · Coupons](#owner--coupons-apiv1ownercoupons)
 - [Admin · Dashboard](#admin--dashboard-apiv1admindashboard)
 - [Admin · Owner Applications](#admin--owner-applications-apiv1adminowner-applications)
 - [Admin · Pricing Requests](#admin--pricing-requests-apiv1adminpricing-requests)
+- [Admin · Coupons](#admin--coupons-apiv1admincoupons)
 - [Admin · Venues](#admin--venues-apiv1adminvenues)
 - [Admin · Bookings](#admin--bookings-apiv1adminbookings)
 - [Admin · Users](#admin--users-apiv1adminusers)
@@ -468,12 +471,21 @@ Create a booking (atomically reserves the slot).
 
 **Body**
 ```json
-{ "slotId": "6a...", "paymentMethod": "bkash" }
+{ "slotId": "6a...", "paymentMethod": "bkash", "couponCode": "WELCOME100" }
 ```
 | Field | Type | Rules |
 |---|---|---|
 | `slotId` | string | required |
 | `paymentMethod` | enum | `bkash` \| `nagad` \| `card` \| `cash` |
+| `couponCode` | string | optional — validated and applied server-side; see [Owner · Coupons](#owner--coupons-apiv1ownercoupons) for scoping rules |
+
+If `couponCode` is present, it's resolved against the slot's venue inside the
+same transaction that reserves the slot: `global` codes always match,
+`owner`-scoped codes must belong to the venue's owner, `venue`/`slot`-scoped
+codes must match the exact venue/slot being booked. The discount is deducted
+from `totalAmount` before `platformFee`/`ownerPayout` are computed, and the
+coupon's `usedCount` is atomically incremented (so two concurrent bookings
+can't both slip past `maxUses`).
 
 **Response** `201`
 ```json
@@ -481,14 +493,36 @@ Create a booking (atomically reserves the slot).
   "data": {
     "booking": {
       "_id": "...", "bookingRef": "BK-3F7K2Q", "status": "pending_payment",
-      "paymentStatus": "unpaid", "totalAmount": 1800, "platformFee": 90,
-      "ownerPayout": 1710, "paymentExpiry": "2026-07-10T12:15:00.000Z"
+      "paymentStatus": "unpaid", "totalAmount": 1700, "discountAmount": 100,
+      "couponCode": "WELCOME100", "platformFee": 85,
+      "ownerPayout": 1615, "paymentExpiry": "2026-07-10T12:15:00.000Z"
     }
   }
 }
 ```
 **Errors**: `409 SLOT_NOT_AVAILABLE` if the slot was just taken; `404` if the
-venue/pitch backing the slot no longer exists.
+venue/pitch backing the slot no longer exists; `400` (`COUPON_INVALID` /
+`COUPON_EXPIRED` / `COUPON_EXHAUSTED` / `COUPON_OUT_OF_SCOPE`) if `couponCode`
+doesn't resolve for this slot; `409 COUPON_EXHAUSTED` if another request wins
+the race to the last use.
+
+---
+
+### `POST /validate-coupon`
+Checkout-time preview: checks a coupon code against a specific slot **without**
+creating a booking, using the same scoping rules as `POST /`.
+
+**Body**
+```json
+{ "slotId": "6a...", "code": "WELCOME100" }
+```
+
+**Response** `200`
+```json
+{ "data": { "code": "WELCOME100", "title": "Welcome Discount", "discountAmount": 100, "finalAmount": 1700 } }
+```
+**Errors**: `404` `"Slot not found"` / `"Venue not found"`; `400`
+(`COUPON_INVALID` / `COUPON_EXPIRED` / `COUPON_EXHAUSTED` / `COUPON_OUT_OF_SCOPE`).
 
 ---
 
@@ -596,7 +630,14 @@ Add a venue to favorites (idempotent). **Response** `200` — `data: null`, `mes
 Remove a venue from favorites. **Response** `200` — `data: null`, `message: "Removed from favorites"`.
 
 ### `GET /offers`
-Active, non-expired, not-fully-redeemed promotions.
+Active, non-expired, not-fully-redeemed, **public** promotions.
+
+**Query**: `venueId` (optional). Without it, only `scope: global` coupons are
+returned. With it, also includes that venue's public `owner`-wide,
+`venue`-scoped, and `slot`-scoped coupons. Coupons created with
+`isPublic: false` never appear here — they're "secret" codes a player must be
+told and enter manually via `POST /bookings/validate-coupon`.
+
 **Response** `200` — `{ "data": { "offers": [ { "...": "Promotion document" } ] } }`
 
 ---
@@ -1018,7 +1059,8 @@ No body required.
       { "key": "manage_profile",  "label": "Manage Venue Profile",       "description": "Edit venue details, description, address, and upload photos." },
       { "key": "manage_pitches",  "label": "Manage Pitches",             "description": "Create, update, or deactivate playing fields." },
       { "key": "request_pricing", "label": "Request Pricing Changes",    "description": "Submit hourly rate adjustment requests for admin approval." },
-      { "key": "view_financials", "label": "View Financials",            "description": "View payout methods, settlement schedule, and earnings reports." }
+      { "key": "view_financials", "label": "View Financials",            "description": "View payout methods, settlement schedule, and earnings reports." },
+      { "key": "manage_reviews",  "label": "Manage Reviews",             "description": "View and respond to player reviews." }
     ]
   }
 }
@@ -1156,6 +1198,115 @@ Revoke a staff member's assignment for this venue. If the user has no remaining 
 > **Security note**: `requirePermission(perm, venueIdParam)` looks up active `StaffAssignment`
 > records dynamically in MongoDB for the target `venueId`. An owner can revoke venue access
 > instantly via `DELETE /venues/:venueId/staff/:staffId`.
+
+---
+
+## Owner · Reviews (`/api/v1/owner/reviews`)
+Auth: **required**, role `owner`, `staff`, or `admin`. Both endpoints require the
+`manage_reviews` permission for staff callers; owners and admins pass automatically.
+
+### `GET /:venueId`
+Paginated list of player reviews for a venue the caller owns (or is staffed on).
+
+**Query**: `page` (default `1`), `limit` (default `10`).
+
+**Response** `200` — `{ "data": { "reviews": [ {...} ], "total": 42, "page": 1, "limit": 10 } }`
+**Errors**: `404` `"Venue not found"` (also if it belongs to another owner).
+
+### `POST /:venueId/:reviewId/respond`
+Add or update the owner/staff reply attached to a specific review.
+
+**Body**
+```json
+{ "comment": "Thank you for the feedback! We have fixed the lighting issue." }
+```
+`comment` required, 1–1000 characters.
+
+**Response** `200` — `{ "data": { "review": { "ownerResponse": { "comment": "...", "respondedAt": "2026-08-07T10:00:00.000Z" } } } }`, `message: "Response submitted"`
+**Errors**: `400` validation error; `404` `"Review not found"` or `"Venue not found"` (if the review's venue doesn't belong to the caller).
+
+---
+
+## Owner · Coupons (`/api/v1/owner/coupons`)
+Auth: **required**, role `owner` or `staff`. Coupons here always carry
+`scope: 'owner' | 'venue' | 'slot'` — platform-wide `global` coupons are
+admin-only (see [Admin · Coupons](#admin--coupons-apiv1admincoupons)).
+
+**Scoping**
+| Scope | Meaning | Who can create it |
+|---|---|---|
+| `owner` | Applies to every venue the caller owns | Owner role only (not staff) |
+| `venue` | Applies to any slot at one specific venue | Owner (if they own it) or staff with `manage_promotions` for that venue |
+| `slot` | Applies to exactly one slot | Same as `venue`, plus the slot must belong to that venue |
+
+Staff need the `manage_promotions` permission delegated per-venue (alongside
+the existing `manage_profile`, `manage_pitches`, `request_pricing`,
+`view_financials`, `manage_reviews` tokens — see
+[Owner · Staff Management](#owner--staff-management-apiv1ownerstaff)).
+
+### `GET /`
+List coupons the caller manages.
+
+**Query**: `venueId` (required for staff; optional for owners — omitting it
+returns only their `owner`-scoped coupons).
+
+**Response** `200` — `{ "data": { "coupons": [ { "...": "Promotion document" } ] } }`
+**Errors**: `400` `"venueId is required for staff"`.
+
+### `POST /`
+Create a coupon. Body shape depends on `scope`.
+
+**Body — owner scope**
+```json
+{ "scope": "owner", "code": "MYTURF10", "title": "10% Off All My Grounds", "discount": 10, "type": "percentage", "maxUses": 100, "isPublic": true }
+```
+
+**Body — venue scope**
+```json
+{ "scope": "venue", "venueId": "66a...", "code": "GROUND50", "title": "50 BDT Off This Ground", "discount": 50, "type": "fixed", "maxUses": 200 }
+```
+
+**Body — slot scope**
+```json
+{ "scope": "slot", "venueId": "66a...", "slotId": "66a...", "code": "SLOTDEAL", "title": "Off-Peak Slot Special", "discount": 20, "type": "percentage", "maxUses": 1, "isPublic": false }
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `scope` | enum | `owner` \| `venue` \| `slot` |
+| `venueId` | string | required for `venue`/`slot` |
+| `slotId` | string | required for `slot` (must belong to `venueId`) |
+| `code` | string | 3–30 chars, uppercased and stored unique |
+| `title` | string | required |
+| `subtitle` | string | optional |
+| `discount` | number | positive; percentage points or a fixed BDT amount depending on `type` |
+| `type` | enum | `percentage` \| `fixed` |
+| `maxUses` | number | default `0` = unlimited |
+| `expiresAt` | ISO datetime | optional |
+| `isPublic` | boolean | default `true` — set `false` to keep it out of `GET /profile/offers` (manual-entry-only code) |
+
+**Response** `201` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Coupon created" }`
+**Errors**: `403` if an owner-scope coupon is attempted by a non-owner, or the
+caller doesn't own/isn't delegated `manage_promotions` for the target venue;
+`404` `"Venue not found"` / `"Slot not found for this venue"`.
+
+### `PATCH /:couponId`
+Edit title, discount, `maxUses`, `expiresAt`, `isPublic`, or `isActive`.
+
+**Body** (all optional)
+```json
+{ "isActive": false }
+```
+
+**Response** `200` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Coupon updated" }`
+**Errors**: `403` if the caller doesn't manage this coupon; `404` `"Coupon not found"`.
+
+### `DELETE /:couponId`
+Deletes an unused coupon.
+
+**Response** `200` — `data: null`, `message: "Coupon deleted"`
+**Errors**: `409 COUPON_IN_USE` if `usedCount > 0` — deactivate it via `PATCH`
+instead of deleting so booking history stays intact; `404` `"Coupon not found"`.
 
 ---
 
@@ -1427,6 +1578,42 @@ Reject a venue hourly rate adjustment request.
 
 **Response** `200` — `{ "statusCode": 200, "data": { "request": { "status": "rejected", "..." } }, "message": "Pricing change rejected", "success": true }`
 **Errors**: `400` `"adminNote is required when rejecting a pricing request"`, `404` `"Pricing change request not found"`, `409` `"Request already reviewed"`.
+
+---
+
+## Admin · Coupons (`/api/v1/admin/coupons`)
+Auth: **required**, role `admin` **only**. These are always `scope: 'global'`
+— usable on any booking, from any player, at any venue. Owner/venue/slot-scoped
+coupons are managed by owners/staff instead (see
+[Owner · Coupons](#owner--coupons-apiv1ownercoupons)).
+
+### `GET /`
+List all global coupons.
+
+**Response** `200` — `{ "data": { "coupons": [ { "...": "Promotion document" } ] } }`
+
+### `POST /`
+Create a platform-wide coupon.
+
+**Body**
+```json
+{ "code": "WELCOME100", "title": "Welcome Discount", "subtitle": "Flat 100 BDT off on your first turf booking", "discount": 100, "type": "fixed", "maxUses": 1000, "isPublic": true }
+```
+Same field rules as [Owner · Coupons](#owner--coupons-apiv1ownercoupons) `POST /`, minus `scope`/`venueId`/`slotId` (forced to `scope: 'global'`).
+
+**Response** `201` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Global coupon created" }`
+
+### `PATCH /:couponId`
+Edit a global coupon (same fields as create, plus `isActive`, all optional).
+
+**Response** `200` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Coupon updated" }`
+**Errors**: `404` `"Coupon not found"`.
+
+### `DELETE /:couponId`
+Deletes an unused global coupon.
+
+**Response** `200` — `data: null`, `message: "Coupon deleted"`
+**Errors**: `409 COUPON_IN_USE` if `usedCount > 0` — deactivate instead; `404` `"Coupon not found"`.
 
 ---
 

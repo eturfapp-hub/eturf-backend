@@ -102,10 +102,14 @@ registry.registerPath({
     body: {
       content: {
         'application/x-www-form-urlencoded': {
-          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }),
+          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }).extend({
+            couponCode: z.string().optional().openapi({ example: 'WELCOME100' }),
+          }),
         },
         'application/json': {
-          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }),
+          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }).extend({
+            couponCode: z.string().optional().openapi({ example: 'WELCOME100' }),
+          }),
         },
       },
     },
@@ -187,6 +191,34 @@ registry.registerPath({
   responses: {
     200: { $ref: '#/components/responses/200_OK' },
     401: { $ref: '#/components/responses/401_Unauthorized' },
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/bookings/validate-coupon',
+  summary: 'Validate a Coupon Code Against a Slot',
+  description:
+    'Checks a coupon code against a specific slot before checkout and returns the discount preview. Accepts global, owner-wide, venue-scoped, and slot-scoped coupons.',
+  tags: ['Player - Bookings'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            slotId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e4' }),
+            code: z.string().openapi({ example: 'WELCOME100' }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    404: { $ref: '#/components/responses/404_NotFound' },
   },
 });
 
@@ -485,9 +517,15 @@ registry.registerPath({
   method: 'get',
   path: '/api/v1/profile/offers',
   summary: 'Get Promotional Offers & Discounts',
-  description: 'Returns available promo codes and turf discount coupons.',
+  description:
+    'Returns publicly listed active promo codes. Always includes global offers; pass venueId to also include that venue\'s owner-wide, venue-scoped, and slot-scoped public coupons.',
   tags: ['Player - Profile'],
   security: [{ bearerAuth: [] }],
+  request: {
+    query: z.object({
+      venueId: z.string().optional().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    }),
+  },
   responses: {
     200: { $ref: '#/components/responses/200_OK' },
   },

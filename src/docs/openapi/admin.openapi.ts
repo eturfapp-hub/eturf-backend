@@ -438,3 +438,100 @@ registry.registerPath({
     200: { $ref: '#/components/responses/200_OK' },
   },
 });
+
+// ==========================================
+// ADMIN - GLOBAL COUPONS
+// ==========================================
+
+const adminCouponSchema = z.object({
+  code: z.string().openapi({ example: 'WELCOME100' }),
+  title: z.string().openapi({ example: 'Welcome Discount' }),
+  subtitle: z.string().optional().openapi({ example: 'Flat 100 BDT off on your first turf booking' }),
+  discount: z.number().openapi({ example: 100 }),
+  type: z.enum(['percentage', 'fixed']).openapi({ example: 'fixed' }),
+  maxUses: z.number().int().min(0).optional().openapi({ example: 1000 }),
+  expiresAt: z.string().datetime().optional(),
+  isPublic: z.boolean().optional().openapi({ example: true }),
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/coupons',
+  summary: 'List Global Coupons',
+  description: 'Fetches all platform-wide (scope: global) coupons.',
+  tags: ['Admin - Coupons'],
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/admin/coupons',
+  summary: 'Create Global Coupon',
+  description: 'Creates a platform-wide coupon usable on any booking.',
+  tags: ['Admin - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': { schema: adminCouponSchema },
+      },
+    },
+  },
+  responses: {
+    201: { $ref: '#/components/responses/201_Created' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/api/v1/admin/coupons/{couponId}',
+  summary: 'Update Global Coupon',
+  description: 'Edits a platform-wide coupon.',
+  tags: ['Admin - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      couponId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0f1' }),
+    }),
+    body: {
+      content: {
+        'application/json': { schema: adminCouponSchema.partial().extend({ isActive: z.boolean().optional() }) },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/admin/coupons/{couponId}',
+  summary: 'Delete Global Coupon',
+  description: 'Deletes an unused global coupon. Coupons with usedCount > 0 must be deactivated instead (409).',
+  tags: ['Admin - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      couponId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0f1' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+    409: { $ref: '#/components/responses/409_Conflict' },
+  },
+});

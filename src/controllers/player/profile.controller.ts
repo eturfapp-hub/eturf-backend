@@ -224,11 +224,27 @@ export const removeFavorite = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const getOffers = asyncHandler(async (req: Request, res: Response) => {
+  const { venueId } = req.query as Record<string, string>;
   const now = new Date();
+
+  const scopeFilter: Record<string, any>[] = [{ scope: 'global' }];
+  if (venueId) {
+    const venue = await Venue.findById(venueId).select('ownerId').lean();
+    if (venue) {
+      scopeFilter.push({ scope: 'owner', ownerId: venue.ownerId });
+      scopeFilter.push({ scope: 'venue', venueId: venue._id });
+      scopeFilter.push({ scope: 'slot', venueId: venue._id });
+    }
+  }
+
   const offers = await Promotion.find({
     isActive: true,
-    $or: [{ expiresAt: { $gt: now } }, { expiresAt: null }],
-    $expr: { $lt: ['$usedCount', '$maxUses'] },
+    isPublic: true,
+    $or: scopeFilter,
+    $and: [
+      { $or: [{ expiresAt: { $gt: now } }, { expiresAt: null }] },
+      { $expr: { $or: [{ $lte: ['$maxUses', 0] }, { $lt: ['$usedCount', '$maxUses'] }] } },
+    ],
   }).lean();
   res.json(new ApiResponse(200, { offers }));
 });
