@@ -15,6 +15,7 @@
     }
   },
   "servers": [
+    
     {
       "url": "/",
       "description": "Current Host (Auto-detected)"
