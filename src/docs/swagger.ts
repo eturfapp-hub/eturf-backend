@@ -481,22 +481,22 @@ export function setupSwagger(app: Express): void {
 
   // Serve interactive Swagger UI at /docs
   app.use(
-    '/docs',
-    swaggerUi.serve,
-    swaggerUi.setup(openApiDocument, {
-      customSiteTitle: 'Eturf BD API Documentation',
-      customCss,
-      customJs: '/docs/custom.js',
-      swaggerOptions: {
-        persistAuthorization: true,
-        displayRequestDuration: true,
-        docExpansion: 'none',
-        filter: true,
-        showExtensions: true,
-        showCommonExtensions: true,
-        tagsSorter: 'alpha',
-        operationsSorter: 'alpha',
-      },
-    })
-  );
+  "/docs",
+  swaggerUi.serveFiles(openApiDocument),
+  swaggerUi.setup(openApiDocument, {
+    customSiteTitle: "Eturf BD API Documentation",
+    customCss,
+    customJs: "/docs/custom.js",
+    swaggerOptions: {
+      persistAuthorization: true,
+      displayRequestDuration: true,
+      docExpansion: "none",
+      filter: true,
+      showExtensions: true,
+      showCommonExtensions: true,
+      tagsSorter: "alpha",
+      operationsSorter: "alpha",
+    },
+  })
+);
 }
