@@ -16,6 +16,8 @@ export interface IBooking extends Document {
   platformFee: number;
   taxesFees: number;
   ownerPayout: number;
+  couponCode?: string;
+  discountAmount: number;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'completed';
   paymentStatus: 'unpaid' | 'paid' | 'refunded';
   paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
@@ -25,6 +27,9 @@ export interface IBooking extends Document {
   cancelReason?: string;
   hasReview: boolean;
   isManual: boolean;
+  category?: 'walk-in' | 'maintenance';
+  teamName?: string;
+  phone?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +51,8 @@ const bookingSchema = new Schema<IBooking>(
     platformFee: { type: Number, required: true },
     taxesFees: { type: Number, default: 0 },
     ownerPayout: { type: Number, required: true },
+    couponCode: String,
+    discountAmount: { type: Number, default: 0 },
     status: {
       type: String,
       enum: ['pending_payment', 'confirmed', 'cancelled', 'completed'],
@@ -60,6 +67,9 @@ const bookingSchema = new Schema<IBooking>(
     cancelReason: String,
     hasReview: { type: Boolean, default: false },
     isManual: { type: Boolean, default: false },
+    category: { type: String, enum: ['walk-in', 'maintenance'] },
+    teamName: String,
+    phone: String,
   },
   { timestamps: true }
 );

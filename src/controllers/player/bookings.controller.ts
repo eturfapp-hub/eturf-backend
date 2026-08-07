@@ -1,7 +1,10 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Booking } from '../../models/Booking.model';
+import { Slot } from '../../models/Slot.model';
+import { Venue } from '../../models/Venue.model';
 import { createBooking, confirmPayment, cancelBooking } from '../../services/booking.service';
+import { resolveCoupon } from '../../services/coupon.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
@@ -9,6 +12,12 @@ import { ApiError } from '../../utils/ApiError';
 const createSchema = z.object({
   slotId: z.string(),
   paymentMethod: z.enum(['bkash', 'nagad', 'card', 'cash']),
+  couponCode: z.string().trim().min(1).optional(),
+});
+
+const validateCouponSchema = z.object({
+  slotId: z.string(),
+  code: z.string().trim().min(1),
 });
 
 const paySchema = z.object({
@@ -60,4 +69,29 @@ export const cancelMyBooking = asyncHandler(async (req: Request, res: Response) 
   const { reason } = req.body as { reason?: string };
   const booking = await cancelBooking(req.params.bookingId, req.user!._id, reason);
   res.json(new ApiResponse(200, { booking }));
+});
+
+export const validateCoupon = asyncHandler(async (req: Request, res: Response) => {
+  const { slotId, code } = validateCouponSchema.parse(req.body);
+
+  const slot = await Slot.findById(slotId).lean();
+  if (!slot) throw new ApiError(404, 'Slot not found');
+
+  const venue = await Venue.findById(slot.venueId).select('ownerId').lean();
+  if (!venue) throw new ApiError(404, 'Venue not found');
+
+  const { promotion, discountAmount } = await resolveCoupon({
+    code,
+    venue,
+    slot: { _id: slot._id, price: slot.price },
+  });
+
+  res.json(
+    new ApiResponse(200, {
+      code: promotion.code,
+      title: promotion.title,
+      discountAmount,
+      finalAmount: slot.price - discountAmount,
+    })
+  );
 });

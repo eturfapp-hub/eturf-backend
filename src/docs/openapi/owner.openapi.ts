@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { registry } from './registry';
 import { GroundSchema } from '../../schemas/ground.schema';
 import { OwnerOnboardingSchema } from '../../schemas/owner.schema';
+import { ReviewSchema } from '../../schemas/review.schema';
 
 // ==========================================
 // OWNER - GROUNDS & VENUES
@@ -705,3 +706,208 @@ registry.registerPath({
   },
 });
 
+
+// ==========================================
+// OWNER - REVIEWS
+// ==========================================
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/owner/reviews/{venueId}',
+  summary: 'List Venue Reviews',
+  description: 'Fetches paginated player reviews for a venue owned/managed by the authenticated user.',
+  tags: ['Owner - Reviews'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    }),
+    query: z.object({
+      page: z.string().optional().openapi({ example: '1' }),
+      limit: z.string().optional().openapi({ example: '10' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/owner/reviews/{venueId}/{reviewId}/respond',
+  summary: 'Respond to a Player Review',
+  description: 'Adds or updates the owner/staff reply to a player review on this venue.',
+  tags: ['Owner - Reviews'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+      reviewId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e6' }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            comment: z.string().min(1).max(1000).openapi({ example: 'Thank you for the feedback! We have fixed the lighting issue.' }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+// ==========================================
+// OWNER - COUPONS & PROMOTIONS
+// ==========================================
+
+const ownerCouponCreateSchema = z.discriminatedUnion('scope', [
+  z.object({
+    scope: z.literal('owner'),
+    code: z.string().openapi({ example: 'MYTURF10' }),
+    title: z.string().openapi({ example: '10% Off All My Grounds' }),
+    subtitle: z.string().optional().openapi({ example: 'Valid across every venue I own' }),
+    discount: z.number().openapi({ example: 10 }),
+    type: z.enum(['percentage', 'fixed']).openapi({ example: 'percentage' }),
+    maxUses: z.number().int().min(0).optional().openapi({ example: 100 }),
+    expiresAt: z.string().datetime().optional(),
+    isPublic: z.boolean().optional().openapi({ example: true }),
+  }),
+  z.object({
+    scope: z.literal('venue'),
+    venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    code: z.string().openapi({ example: 'GROUND50' }),
+    title: z.string().openapi({ example: '50 BDT Off This Ground' }),
+    subtitle: z.string().optional(),
+    discount: z.number().openapi({ example: 50 }),
+    type: z.enum(['percentage', 'fixed']).openapi({ example: 'fixed' }),
+    maxUses: z.number().int().min(0).optional(),
+    expiresAt: z.string().datetime().optional(),
+    isPublic: z.boolean().optional(),
+  }),
+  z.object({
+    scope: z.literal('slot'),
+    venueId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    slotId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e4' }),
+    code: z.string().openapi({ example: 'SLOTDEAL' }),
+    title: z.string().openapi({ example: 'Off-Peak Slot Special' }),
+    subtitle: z.string().optional(),
+    discount: z.number().openapi({ example: 20 }),
+    type: z.enum(['percentage', 'fixed']).openapi({ example: 'percentage' }),
+    maxUses: z.number().int().min(0).optional(),
+    expiresAt: z.string().datetime().optional(),
+    isPublic: z.boolean().optional(),
+  }),
+]);
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/owner/coupons',
+  summary: 'List Owner/Venue/Slot Coupons',
+  description:
+    'Lists coupons the caller manages. Owners see all their owner-wide coupons; pass venueId to also include coupons scoped to that venue/its slots. Staff must pass venueId and hold the manage_promotions permission for it.',
+  tags: ['Owner - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    query: z.object({
+      venueId: z.string().optional().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e2' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/owner/coupons',
+  summary: 'Create Owner/Venue/Slot Coupon',
+  description:
+    "Creates a coupon scoped to 'owner' (all of the caller's venues), 'venue', or 'slot'. Venue/slot scopes require ownership of that venue (or delegated manage_promotions permission for staff); owner scope is restricted to the owner role.",
+  tags: ['Owner - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': { schema: ownerCouponCreateSchema },
+      },
+    },
+  },
+  responses: {
+    201: { $ref: '#/components/responses/201_Created' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/api/v1/owner/coupons/{couponId}',
+  summary: 'Update Owner/Venue/Slot Coupon',
+  description: 'Edits title, discount, usage limit, expiry, visibility, or active status of a coupon the caller manages.',
+  tags: ['Owner - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      couponId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0f1' }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            title: z.string().optional(),
+            subtitle: z.string().optional(),
+            discount: z.number().optional(),
+            type: z.enum(['percentage', 'fixed']).optional(),
+            maxUses: z.number().int().min(0).optional(),
+            expiresAt: z.string().datetime().nullable().optional(),
+            isPublic: z.boolean().optional(),
+            isActive: z.boolean().optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/owner/coupons/{couponId}',
+  summary: 'Delete Owner/Venue/Slot Coupon',
+  description: 'Deletes an unused coupon. Coupons with usedCount > 0 must be deactivated instead (409).',
+  tags: ['Owner - Coupons'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      couponId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0f1' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+    409: { $ref: '#/components/responses/409_Conflict' },
+  },
+});

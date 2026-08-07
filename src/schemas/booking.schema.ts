@@ -39,6 +39,9 @@ export const BookingSchema = z.object({
   cancelReason: z.string().optional().openapi({ example: 'Incorrect slot selected' }),
   hasReview: z.boolean().default(false),
   isManual: z.boolean().default(false),
+  category: z.enum(['walk-in', 'maintenance']).optional().openapi({ example: 'walk-in' }),
+  teamName: z.string().optional().openapi({ example: 'Walk-in' }),
+  phone: z.string().optional().openapi({ example: '01712345678' }),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 });

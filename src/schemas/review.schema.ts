@@ -19,6 +19,12 @@ export const ReviewSchema = z.object({
   overallRating: z.number().min(1).max(5).openapi({ example: 5 }),
   comment: z.string().openapi({ example: 'Excellent turf condition, well-maintained lights!' }),
   highlightPhotos: z.array(z.string()).default([]),
+  ownerResponse: z
+    .object({
+      comment: z.string().openapi({ example: 'Thank you for the feedback! We have fixed the lighting issue.' }),
+      respondedAt: z.string().datetime(),
+    })
+    .optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 });

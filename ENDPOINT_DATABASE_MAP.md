@@ -135,6 +135,8 @@ Reservations and transactions.
 * **`platformFee`** (`Number`): Platform commission cut.
 * **`taxesFees`** (`Number`): Municipal/processing fees.
 * **`ownerPayout`** (`Number`): Remaining net payout for the owner.
+* **`couponCode`** (`String`): Applied `Promotion.code`, if any (uppercased snapshot).
+* **`discountAmount`** (`Number`): BDT deducted from `totalAmount` by the coupon. Defaults to `0`.
 * **`status`** (`String`): `'pending_payment' | 'confirmed' | 'cancelled' | 'completed'`.
 * **`paymentStatus`** (`String`): `'unpaid' | 'paid' | 'refunded'`.
 * **`paymentMethod`** (`String`): `'bkash' | 'nagad' | 'card' | 'cash'`.
@@ -158,6 +160,7 @@ Player feedback for completed bookings.
 * **`overallRating`** (`Number`): Calculated average (1 to 5).
 * **`comment`** (`String`): Written critique.
 * **`highlightPhotos`** (`String[]`): Cloudinary uploaded review image URLs.
+* **`ownerResponse`** (`{ comment: String, respondedAt: Date }`): Optional reply from the venue owner/staff.
 
 ### 2.7 Friendship Model (`Friendship`)
 Social graph connections between players.
@@ -251,17 +254,22 @@ Discounts and promo codes.
 * **`title` | `subtitle`** (`String`): Display copy.
 * **`discount`** (`Number`): Value of deduction.
 * **`type`** (`String`): `'percentage' | 'fixed'`.
-* **`maxUses`** (`Number`): Cap count.
+* **`maxUses`** (`Number`): Cap count. `0` = unlimited.
 * **`usedCount`** (`Number`): Total redemptions.
 * **`expiresAt`** (`Date`): Code expiry date.
 * **`isActive`** (`Boolean`): State toggle.
+* **`scope`** (`String`): `'global' | 'owner' | 'venue' | 'slot'`. `global` coupons (admin-managed) apply anywhere; the other three are owner/staff-managed and narrow to `ownerId`, `venueId`, or `slotId` respectively.
+* **`ownerId`** (`ObjectId` → `User`): Denormalized owner, set on every non-`global` scope (even `venue`/`slot`) so an owner's coupons can be listed with a single `ownerId` query.
+* **`venueId`** (`ObjectId` → `Venue`): Set for `venue` and `slot` scopes.
+* **`slotId`** (`ObjectId` → `Slot`): Set for `slot` scope only.
+* **`isPublic`** (`Boolean`): Defaults to `true`. `false` hides it from `GET /profile/offers` — a manual-entry-only code the player must be told out-of-band.
 
 ### 2.17 StaffAssignment Model (`StaffAssignment`)
 Venue-scoped staff assignments and delegated permission tokens.
 * **`staffId`** (`ObjectId` → `User`): The staff member.
 * **`venueId`** (`ObjectId` → `Venue`): Target venue.
 * **`invitedBy`** (`ObjectId` → `User`): Employer / owner who invited this staff member.
-* **`permissions`** (`StaffPermission[]`): Granted delegated tokens (`manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`).
+* **`permissions`** (`StaffPermission[]`): Granted delegated tokens (`manage_profile`, `manage_pitches`, `request_pricing`, `view_financials`, `manage_reviews`, `manage_promotions`).
 * **`status`** (`String`): `'invited' | 'active' | 'suspended' | 'removed'`.
 * **`joinedAt`** (`Date`): Activation timestamp.
 * **`removedAt`** (`Date`): Revocation timestamp.
@@ -307,7 +315,8 @@ Immutable ledger of all point credits and redemptions. Source of truth for playe
 | Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
 |---|---|---|---|---|---|
 | **`GET`** | `/` | Player | Lists current user's bookings. | `Booking` | **Read**: Fetches Bookings where `playerId == user._id`. |
-| **`POST`** | `/` | Player | Locks a slot and creates a pending booking. | `Booking`, `Slot`, `User`, `Referral` | **Create**: Creates Booking record.<br>**Update**: Sets Slot status to `'reserved'`, sets `reservedBy` and `reservedUntil`. |
+| **`POST`** | `/` | Player | Locks a slot and creates a pending booking; optional `couponCode` is resolved and applied atomically. | `Booking`, `Slot`, `User`, `Referral`, `Promotion` | **Create**: Creates Booking record with `discountAmount` deducted from `totalAmount`.<br>**Update**: Sets Slot status to `'reserved'`, sets `reservedBy` and `reservedUntil`; `$inc`s `Promotion.usedCount` inside the same transaction. |
+| **`POST`** | `/validate-coupon` | Player | Previews a coupon's discount against a slot without booking. | `Slot`, `Venue`, `Promotion` | **Read**: Resolves and scope-checks the coupon; no writes. |
 | **`GET`** | `/:bookingId` | Player | Detailed view of a booking. | `Booking` | **Read**: Fetches specific Booking. |
 | **`POST`** | `/:bookingId/pay` | Player | Simulates gateway payment success. Confirms slot booking. | `Booking`, `Slot`, `Referral`, `User` | **Update**: Sets Booking status to `'confirmed'`, payment to `'paid'`. Updates Slot status to `'booked'`. Credits referral balances. |
 | **`PUT`** | `/:bookingId/cancel` | Player | Cancels a booking. Releases slot. | `Booking`, `Slot`, `User` | **Update**: Sets Booking status to `'cancelled'`, payment status to `'refunded'`. Sets Slot status to `'available'`. Decrements user booking counts. |
@@ -333,7 +342,7 @@ Immutable ledger of all point credits and redemptions. Source of truth for playe
 | **`GET`** | `/favorites` | Player | Lists bookmarked venues. | `User`, `Venue` | **Read**: Reads User favorites array, populates Venues. |
 | **`POST`** | `/favorites/:venueId` | Player | Add a venue to bookmarks. | `User` | **Update**: Pushes venueId to favorites array. |
 | **`DELETE`**| `/favorites/:venueId` | Player | Remove a venue from bookmarks. | `User` | **Update**: Pulls venueId from favorites array. |
-| **`GET`** | `/offers` | Player | Returns active promotional discount campaigns. | `Promotion` | **Read**: Fetches active Promotions. |
+| **`GET`** | `/offers` | Player | Returns active, public promotional discount campaigns; pass `venueId` to also include that venue's owner/venue/slot-scoped public coupons. | `Promotion`, `Venue` | **Read**: Fetches active, `isPublic: true` Promotions matching scope. |
 
 #### Friends (`/api/v1/friends`)
 | Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
@@ -425,6 +434,20 @@ Immutable ledger of all point credits and redemptions. Source of truth for playe
 | **`PUT`** | `/business` | Player | Saves business trade details. | `OwnerApplication` | **Update**: Saves tax numbers / business identity. |
 | **`POST`** | `/tax-documents` | Player | Uploads tax files and submits application. | `OwnerApplication` | **Update**: Uploads files, sets status to `'pending'`. |
 
+#### Reviews Management (`/api/v1/owner/reviews`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/:venueId` | Owner / Staff (`manage_reviews`) / Admin | Paginated list of reviews for a venue owned/managed by the caller. | `Review`, `Venue`, `StaffAssignment` | **Read**: Fetches Reviews scoped to venue; verifies ownership via `Venue`/`StaffAssignment`. |
+| **`POST`** | `/:venueId/:reviewId/respond` | Owner / Staff (`manage_reviews`) / Admin | Adds or updates the owner's reply to a player review. | `Review`, `Venue`, `StaffAssignment` | **Update**: Sets `ownerResponse.comment` and `ownerResponse.respondedAt` on Review. |
+
+#### Coupons (`/api/v1/owner/coupons`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Owner / Staff (`manage_promotions`) | Lists coupons the caller manages (`owner`-wide plus `venueId`-scoped if given). | `Promotion`, `Venue`, `StaffAssignment` | **Read**: Fetches Promotions filtered by resolved `ownerId`/`venueId`. |
+| **`POST`** | `/` | Owner / Staff (`manage_promotions`) | Creates an `owner`, `venue`, or `slot`-scoped coupon. | `Promotion`, `Venue`, `Slot`, `StaffAssignment` | **Create**: Inserts Promotion; verifies venue ownership or delegated `manage_promotions` for `venue`/`slot` scope; `owner` scope requires the owner role. |
+| **`PATCH`** | `/:couponId` | Owner / Staff (`manage_promotions`) | Edits or deactivates a coupon the caller manages. | `Promotion`, `StaffAssignment` | **Update**: Mutates coupon fields after an ownership/delegation check. |
+| **`DELETE`** | `/:couponId` | Owner / Staff (`manage_promotions`) | Deletes an unused coupon. | `Promotion`, `StaffAssignment` | **Delete**: Removes Promotion if `usedCount === 0`, else `409`. |
+
 ---
 
 ### 3.4 Admin endpoints
@@ -474,6 +497,14 @@ Immutable ledger of all point credits and redemptions. Source of truth for playe
 | **`GET`** | `/admin/pricing-requests/` | Admin | Lists pending rate adjustment requests. | `PricingChangeRequest`| **Read**: Queries pending change requests. |
 | **`PUT`** | `/admin/pricing-requests/:requestId/approve`| Admin | Approves pricing request. Mutates venue default rates. | `PricingChangeRequest`, `Pitch` | **Update**: Sets request status to `'approved'`, updates default rates on affected Pitch. |
 | **`PUT`** | `/admin/pricing-requests/:requestId/reject`| Admin | Rejects pricing request. | `PricingChangeRequest`| **Update**: Sets request status to `'rejected'`. |
+
+#### Coupons (`/api/v1/admin/coupons`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Lists all platform-wide coupons. | `Promotion` | **Read**: Fetches Promotions where `scope === 'global'`. |
+| **`POST`** | `/` | Admin | Creates a `global` coupon usable on any booking. | `Promotion` | **Create**: Inserts Promotion with `scope: 'global'`. |
+| **`PATCH`** | `/:couponId` | Admin | Edits or deactivates a global coupon. | `Promotion` | **Update**: Mutates coupon fields. |
+| **`DELETE`** | `/:couponId` | Admin | Deletes an unused global coupon. | `Promotion` | **Delete**: Removes Promotion if `usedCount === 0`, else `409`. |
 
 ---
 
