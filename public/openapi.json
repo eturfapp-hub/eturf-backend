@@ -6,7 +6,7 @@
     "description": "\n### Eturf BD — High-Performance Turf Booking & Management Platform\n\nWelcome to the official API documentation for **Eturf BD**.\n\n#### Architecture Highlights\n- **Single Source of Truth**: All endpoints, payload shapes, and parameters are generated directly from runtime Zod schemas.\n- **Strict Role-Based Access Control (RBAC)**: Supports 4 platform roles:\n  - **player** (PLAYER): Default role. Can browse venues, reserve slots, write reviews, and manage social connections.\n  - **owner** (TURF_OWNER): Venue owner. Full access to grounds, pitches, pricing, payouts, analytics, and staff delegation.\n  - **staff** (STAFF): Employee hired by a Turf Owner. Access is scoped to the employer's venues and governed by dynamic delegated permissions (manage_profile, manage_pitches, request_pricing, view_financials).\n  - **admin** (SUPER_ADMIN): Platform superuser. Full access to platform management, owner application approvals, pricing request moderation, user blocking, and financial reports.\n- **Real-time Slot Synchronization**: Backed by Socket.io and Redis/Mongoose lock strategies.\n- **Enterprise Error Standard**: Standardized error envelope with machine-readable error codes.\n\n#### Authentication\nRequests requiring authentication must pass the Bearer JWT token in the `Authorization` header:\n```http\nAuthorization: Bearer <your_access_token>\n```\n      ",
     "contact": {
       "name": "Eturf API Support",
-      "email": "api-support@eturfbd.com",
+      "email": "suport@eturf.com",
       "url": "https://eturf.app"
     },
     "license": {
