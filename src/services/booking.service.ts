@@ -7,9 +7,11 @@ import { PlatformConfig } from '../models/PlatformConfig.model';
 import { User } from '../models/User.model';
 import { Referral } from '../models/Referral.model';
 import { PointHistory } from '../models/PointHistory.model';
+import { Promotion } from '../models/Promotion.model';
 import { ConflictError, NotFoundError } from '../utils/ApiError';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { sendNotification } from './notification.service';
+import { resolveCoupon } from './coupon.service';
 import { Types } from 'mongoose';
 
 /**
@@ -66,6 +68,7 @@ interface CreateBookingInput {
   playerId: Types.ObjectId;
   slotId: string;
   paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
+  couponCode?: string;
 }
 
 export async function createBooking(input: CreateBookingInput) {
@@ -93,8 +96,32 @@ export async function createBooking(input: CreateBookingInput) {
     slot.reservedUntil = reservedUntil;
     await slot.save({ session });
 
-    const platformFee = Math.round(slot.price * commissionRate);
-    const ownerPayout = slot.price - platformFee;
+    let discountAmount = 0;
+    let appliedCode: string | undefined;
+    if (input.couponCode) {
+      const { promotion, discountAmount: amount } = await resolveCoupon({
+        code: input.couponCode,
+        venue,
+        slot: { _id: slot._id as Types.ObjectId, price: slot.price },
+      });
+
+      const incremented = await Promotion.findOneAndUpdate(
+        {
+          _id: promotion._id,
+          $expr: { $or: [{ $lte: ['$maxUses', 0] }, { $lt: ['$usedCount', '$maxUses'] }] },
+        },
+        { $inc: { usedCount: 1 } },
+        { session }
+      );
+      if (!incremented) throw new ConflictError('COUPON_EXHAUSTED', 'Coupon usage limit reached');
+
+      discountAmount = amount;
+      appliedCode = promotion.code;
+    }
+
+    const priceAfterDiscount = slot.price - discountAmount;
+    const platformFee = Math.round(priceAfterDiscount * commissionRate);
+    const ownerPayout = priceAfterDiscount - platformFee;
 
     const [booking] = await Booking.create(
       [
@@ -110,9 +137,11 @@ export async function createBooking(input: CreateBookingInput) {
           date: slot.date,
           startTime: slot.startTime,
           endTime: slot.endTime,
-          totalAmount: slot.price,
+          totalAmount: priceAfterDiscount,
           platformFee,
           ownerPayout,
+          couponCode: appliedCode,
+          discountAmount,
           status: 'pending_payment',
           paymentStatus: 'unpaid',
           paymentMethod: input.paymentMethod,

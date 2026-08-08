@@ -7,7 +7,8 @@ type NotificationType =
   | 'friend_request'
   | 'match_invite'
   | 'owner_approved'
-  | 'review_reminder';
+  | 'review_reminder'
+  | 'broadcast';
 
 export interface INotification extends Document {
   userId: Types.ObjectId;
@@ -25,7 +26,7 @@ const notificationSchema = new Schema<INotification>(
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     type: {
       type: String,
-      enum: ['booking_confirmed', 'booking_cancelled', 'payment_expiry', 'friend_request', 'match_invite', 'owner_approved', 'review_reminder'],
+      enum: ['booking_confirmed', 'booking_cancelled', 'payment_expiry', 'friend_request', 'match_invite', 'owner_approved', 'review_reminder', 'broadcast'],
       required: true,
     },
     title: { type: String, required: true },

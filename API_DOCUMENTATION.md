@@ -30,13 +30,24 @@ the API.
 - [Owner · Security](#owner--security-apiv1ownersecurity)
 - [Owner · Onboarding](#owner--onboarding-apiv1owneronboarding)
 - [Owner · Staff Management](#owner--staff-management-apiv1ownerstaff)
+- [Owner · Reviews](#owner--reviews-apiv1ownerreviews)
+- [Owner · Coupons](#owner--coupons-apiv1ownercoupons)
 - [Admin · Dashboard](#admin--dashboard-apiv1admindashboard)
 - [Admin · Owner Applications](#admin--owner-applications-apiv1adminowner-applications)
 - [Admin · Pricing Requests](#admin--pricing-requests-apiv1adminpricing-requests)
+- [Admin · Coupons](#admin--coupons-apiv1admincoupons)
 - [Admin · Venues](#admin--venues-apiv1adminvenues)
 - [Admin · Bookings](#admin--bookings-apiv1adminbookings)
 - [Admin · Users](#admin--users-apiv1adminusers)
 - [Admin · Reports & Revenue](#admin--reports--revenue-apiv1adminreports)
+- [Admin · Refunds](#admin--refunds-apiv1adminrefunds)
+- [Admin · Owner Payouts](#admin--owner-payouts-apiv1adminpayouts)
+- [Admin · Disbursements](#admin--disbursements-apiv1admindisbursements)
+- [Admin · Banner Ads](#admin--banner-ads-apiv1adminads)
+- [Admin · Broadcast Notifications](#admin--broadcast-notifications-apiv1adminnotifications)
+- [Admin · Support Disputes](#admin--support-disputes-apiv1admindisputes)
+- [Admin · Audit Logs](#admin--audit-logs-apiv1adminaudit-logs)
+- [Admin · Systems Status](#admin--systems-status-apiv1adminsystems-status)
 
 ---
 
@@ -468,12 +479,21 @@ Create a booking (atomically reserves the slot).
 
 **Body**
 ```json
-{ "slotId": "6a...", "paymentMethod": "bkash" }
+{ "slotId": "6a...", "paymentMethod": "bkash", "couponCode": "WELCOME100" }
 ```
 | Field | Type | Rules |
 |---|---|---|
 | `slotId` | string | required |
 | `paymentMethod` | enum | `bkash` \| `nagad` \| `card` \| `cash` |
+| `couponCode` | string | optional — validated and applied server-side; see [Owner · Coupons](#owner--coupons-apiv1ownercoupons) for scoping rules |
+
+If `couponCode` is present, it's resolved against the slot's venue inside the
+same transaction that reserves the slot: `global` codes always match,
+`owner`-scoped codes must belong to the venue's owner, `venue`/`slot`-scoped
+codes must match the exact venue/slot being booked. The discount is deducted
+from `totalAmount` before `platformFee`/`ownerPayout` are computed, and the
+coupon's `usedCount` is atomically incremented (so two concurrent bookings
+can't both slip past `maxUses`).
 
 **Response** `201`
 ```json
@@ -481,14 +501,36 @@ Create a booking (atomically reserves the slot).
   "data": {
     "booking": {
       "_id": "...", "bookingRef": "BK-3F7K2Q", "status": "pending_payment",
-      "paymentStatus": "unpaid", "totalAmount": 1800, "platformFee": 90,
-      "ownerPayout": 1710, "paymentExpiry": "2026-07-10T12:15:00.000Z"
+      "paymentStatus": "unpaid", "totalAmount": 1700, "discountAmount": 100,
+      "couponCode": "WELCOME100", "platformFee": 85,
+      "ownerPayout": 1615, "paymentExpiry": "2026-07-10T12:15:00.000Z"
     }
   }
 }
 ```
 **Errors**: `409 SLOT_NOT_AVAILABLE` if the slot was just taken; `404` if the
-venue/pitch backing the slot no longer exists.
+venue/pitch backing the slot no longer exists; `400` (`COUPON_INVALID` /
+`COUPON_EXPIRED` / `COUPON_EXHAUSTED` / `COUPON_OUT_OF_SCOPE`) if `couponCode`
+doesn't resolve for this slot; `409 COUPON_EXHAUSTED` if another request wins
+the race to the last use.
+
+---
+
+### `POST /validate-coupon`
+Checkout-time preview: checks a coupon code against a specific slot **without**
+creating a booking, using the same scoping rules as `POST /`.
+
+**Body**
+```json
+{ "slotId": "6a...", "code": "WELCOME100" }
+```
+
+**Response** `200`
+```json
+{ "data": { "code": "WELCOME100", "title": "Welcome Discount", "discountAmount": 100, "finalAmount": 1700 } }
+```
+**Errors**: `404` `"Slot not found"` / `"Venue not found"`; `400`
+(`COUPON_INVALID` / `COUPON_EXPIRED` / `COUPON_EXHAUSTED` / `COUPON_OUT_OF_SCOPE`).
 
 ---
 
@@ -596,7 +638,14 @@ Add a venue to favorites (idempotent). **Response** `200` — `data: null`, `mes
 Remove a venue from favorites. **Response** `200` — `data: null`, `message: "Removed from favorites"`.
 
 ### `GET /offers`
-Active, non-expired, not-fully-redeemed promotions.
+Active, non-expired, not-fully-redeemed, **public** promotions.
+
+**Query**: `venueId` (optional). Without it, only `scope: global` coupons are
+returned. With it, also includes that venue's public `owner`-wide,
+`venue`-scoped, and `slot`-scoped coupons. Coupons created with
+`isPublic: false` never appear here — they're "secret" codes a player must be
+told and enter manually via `POST /bookings/validate-coupon`.
+
 **Response** `200` — `{ "data": { "offers": [ { "...": "Promotion document" } ] } }`
 
 ---
@@ -1018,7 +1067,8 @@ No body required.
       { "key": "manage_profile",  "label": "Manage Venue Profile",       "description": "Edit venue details, description, address, and upload photos." },
       { "key": "manage_pitches",  "label": "Manage Pitches",             "description": "Create, update, or deactivate playing fields." },
       { "key": "request_pricing", "label": "Request Pricing Changes",    "description": "Submit hourly rate adjustment requests for admin approval." },
-      { "key": "view_financials", "label": "View Financials",            "description": "View payout methods, settlement schedule, and earnings reports." }
+      { "key": "view_financials", "label": "View Financials",            "description": "View payout methods, settlement schedule, and earnings reports." },
+      { "key": "manage_reviews",  "label": "Manage Reviews",             "description": "View and respond to player reviews." }
     ]
   }
 }
@@ -1156,6 +1206,115 @@ Revoke a staff member's assignment for this venue. If the user has no remaining 
 > **Security note**: `requirePermission(perm, venueIdParam)` looks up active `StaffAssignment`
 > records dynamically in MongoDB for the target `venueId`. An owner can revoke venue access
 > instantly via `DELETE /venues/:venueId/staff/:staffId`.
+
+---
+
+## Owner · Reviews (`/api/v1/owner/reviews`)
+Auth: **required**, role `owner`, `staff`, or `admin`. Both endpoints require the
+`manage_reviews` permission for staff callers; owners and admins pass automatically.
+
+### `GET /:venueId`
+Paginated list of player reviews for a venue the caller owns (or is staffed on).
+
+**Query**: `page` (default `1`), `limit` (default `10`).
+
+**Response** `200` — `{ "data": { "reviews": [ {...} ], "total": 42, "page": 1, "limit": 10 } }`
+**Errors**: `404` `"Venue not found"` (also if it belongs to another owner).
+
+### `POST /:venueId/:reviewId/respond`
+Add or update the owner/staff reply attached to a specific review.
+
+**Body**
+```json
+{ "comment": "Thank you for the feedback! We have fixed the lighting issue." }
+```
+`comment` required, 1–1000 characters.
+
+**Response** `200` — `{ "data": { "review": { "ownerResponse": { "comment": "...", "respondedAt": "2026-08-07T10:00:00.000Z" } } } }`, `message: "Response submitted"`
+**Errors**: `400` validation error; `404` `"Review not found"` or `"Venue not found"` (if the review's venue doesn't belong to the caller).
+
+---
+
+## Owner · Coupons (`/api/v1/owner/coupons`)
+Auth: **required**, role `owner` or `staff`. Coupons here always carry
+`scope: 'owner' | 'venue' | 'slot'` — platform-wide `global` coupons are
+admin-only (see [Admin · Coupons](#admin--coupons-apiv1admincoupons)).
+
+**Scoping**
+| Scope | Meaning | Who can create it |
+|---|---|---|
+| `owner` | Applies to every venue the caller owns | Owner role only (not staff) |
+| `venue` | Applies to any slot at one specific venue | Owner (if they own it) or staff with `manage_promotions` for that venue |
+| `slot` | Applies to exactly one slot | Same as `venue`, plus the slot must belong to that venue |
+
+Staff need the `manage_promotions` permission delegated per-venue (alongside
+the existing `manage_profile`, `manage_pitches`, `request_pricing`,
+`view_financials`, `manage_reviews` tokens — see
+[Owner · Staff Management](#owner--staff-management-apiv1ownerstaff)).
+
+### `GET /`
+List coupons the caller manages.
+
+**Query**: `venueId` (required for staff; optional for owners — omitting it
+returns only their `owner`-scoped coupons).
+
+**Response** `200` — `{ "data": { "coupons": [ { "...": "Promotion document" } ] } }`
+**Errors**: `400` `"venueId is required for staff"`.
+
+### `POST /`
+Create a coupon. Body shape depends on `scope`.
+
+**Body — owner scope**
+```json
+{ "scope": "owner", "code": "MYTURF10", "title": "10% Off All My Grounds", "discount": 10, "type": "percentage", "maxUses": 100, "isPublic": true }
+```
+
+**Body — venue scope**
+```json
+{ "scope": "venue", "venueId": "66a...", "code": "GROUND50", "title": "50 BDT Off This Ground", "discount": 50, "type": "fixed", "maxUses": 200 }
+```
+
+**Body — slot scope**
+```json
+{ "scope": "slot", "venueId": "66a...", "slotId": "66a...", "code": "SLOTDEAL", "title": "Off-Peak Slot Special", "discount": 20, "type": "percentage", "maxUses": 1, "isPublic": false }
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `scope` | enum | `owner` \| `venue` \| `slot` |
+| `venueId` | string | required for `venue`/`slot` |
+| `slotId` | string | required for `slot` (must belong to `venueId`) |
+| `code` | string | 3–30 chars, uppercased and stored unique |
+| `title` | string | required |
+| `subtitle` | string | optional |
+| `discount` | number | positive; percentage points or a fixed BDT amount depending on `type` |
+| `type` | enum | `percentage` \| `fixed` |
+| `maxUses` | number | default `0` = unlimited |
+| `expiresAt` | ISO datetime | optional |
+| `isPublic` | boolean | default `true` — set `false` to keep it out of `GET /profile/offers` (manual-entry-only code) |
+
+**Response** `201` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Coupon created" }`
+**Errors**: `403` if an owner-scope coupon is attempted by a non-owner, or the
+caller doesn't own/isn't delegated `manage_promotions` for the target venue;
+`404` `"Venue not found"` / `"Slot not found for this venue"`.
+
+### `PATCH /:couponId`
+Edit title, discount, `maxUses`, `expiresAt`, `isPublic`, or `isActive`.
+
+**Body** (all optional)
+```json
+{ "isActive": false }
+```
+
+**Response** `200` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Coupon updated" }`
+**Errors**: `403` if the caller doesn't manage this coupon; `404` `"Coupon not found"`.
+
+### `DELETE /:couponId`
+Deletes an unused coupon.
+
+**Response** `200` — `data: null`, `message: "Coupon deleted"`
+**Errors**: `409 COUPON_IN_USE` if `usedCount > 0` — deactivate it via `PATCH`
+instead of deleting so booking history stays intact; `404` `"Coupon not found"`.
 
 ---
 
@@ -1427,6 +1586,42 @@ Reject a venue hourly rate adjustment request.
 
 **Response** `200` — `{ "statusCode": 200, "data": { "request": { "status": "rejected", "..." } }, "message": "Pricing change rejected", "success": true }`
 **Errors**: `400` `"adminNote is required when rejecting a pricing request"`, `404` `"Pricing change request not found"`, `409` `"Request already reviewed"`.
+
+---
+
+## Admin · Coupons (`/api/v1/admin/coupons`)
+Auth: **required**, role `admin` **only**. These are always `scope: 'global'`
+— usable on any booking, from any player, at any venue. Owner/venue/slot-scoped
+coupons are managed by owners/staff instead (see
+[Owner · Coupons](#owner--coupons-apiv1ownercoupons)).
+
+### `GET /`
+List all global coupons.
+
+**Response** `200` — `{ "data": { "coupons": [ { "...": "Promotion document" } ] } }`
+
+### `POST /`
+Create a platform-wide coupon.
+
+**Body**
+```json
+{ "code": "WELCOME100", "title": "Welcome Discount", "subtitle": "Flat 100 BDT off on your first turf booking", "discount": 100, "type": "fixed", "maxUses": 1000, "isPublic": true }
+```
+Same field rules as [Owner · Coupons](#owner--coupons-apiv1ownercoupons) `POST /`, minus `scope`/`venueId`/`slotId` (forced to `scope: 'global'`).
+
+**Response** `201` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Global coupon created" }`
+
+### `PATCH /:couponId`
+Edit a global coupon (same fields as create, plus `isActive`, all optional).
+
+**Response** `200` — `{ "data": { "coupon": { "...": "Promotion document" } }, "message": "Coupon updated" }`
+**Errors**: `404` `"Coupon not found"`.
+
+### `DELETE /:couponId`
+Deletes an unused global coupon.
+
+**Response** `200` — `data: null`, `message: "Coupon deleted"`
+**Errors**: `409 COUPON_IN_USE` if `usedCount > 0` — deactivate instead; `404` `"Coupon not found"`.
 
 ---
 
@@ -1815,4 +2010,625 @@ Export historical completed transaction records for accounting.
 ```
 
 If `format=csv`, returns `Content-Type: text/csv` with `Content-Disposition: attachment; filename="transactions.csv"`.
+
+---
+
+## Admin · Refunds (`/api/v1/admin/refunds`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List player refund claim applications with search and status queue filtering.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by claim status (`pending`, `approved`, `rejected`) |
+| `search` | string | optional | Search by booking reference, refund reference, player name, or phone |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refunds": [
+      {
+        "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+        "refundRef": "RF-994821",
+        "bookingId": "66a1b2c3d4e5f6a7b8c9d0ea",
+        "bookingRef": "ET-883921",
+        "playerId": "651a2b3c4d5e6f7a8b9c0d99",
+        "playerName": "Tanvir Hasan",
+        "playerPhone": "01811223344",
+        "venueName": "Dhanmondi Turf Arena",
+        "amount": 1500,
+        "reasonCategory": "venue_closed",
+        "reasonDetails": "Ground lights failed during match time.",
+        "evidencePhotos": [
+          "https://res.cloudinary.com/eturf/image/upload/v12345/refund_dark_pitch.jpg"
+        ],
+        "status": "pending",
+        "createdAt": "2026-08-06T11:20:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `GET /:refundId`
+Get comprehensive detail view of a refund claim including original booking metadata.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refund": {
+      "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+      "refundRef": "RF-994821",
+      "bookingId": "66a1b2c3d4e5f6a7b8c9d0ea",
+      "status": "pending",
+      "amount": 1500
+    },
+    "booking": {
+      "_id": "66a1b2c3d4e5f6a7b8c9d0ea",
+      "bookingRef": "ET-883921",
+      "venueName": "Dhanmondi Turf Arena"
+    }
+  },
+  "message": "Success",
+  "success": true
+}
+```
+**Errors**: `404` `"Refund claim not found"`.
+
+### `PUT /:refundId/approve`
+Approve player refund claim. Automatically marks payment status as `refunded` and updates booking state.
+
+**Body**
+```json
+{
+  "adminNote": "Verified venue power outage log. Full refund granted."
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refund": {
+      "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+      "status": "approved",
+      "adminNote": "Verified venue power outage log. Full refund granted.",
+      "approvedAt": "2026-08-08T10:00:00.000Z"
+    }
+  },
+  "message": "Refund claim approved successfully",
+  "success": true
+}
+```
+**Errors**: `404` `"Refund claim not found"`, `409` `"Refund claim already processed"`.
+
+### `PUT /:refundId/reject`
+Reject a player refund claim with mandatory administrative justification.
+
+**Body**
+```json
+{
+  "adminNote": "Player arrived 30 minutes after reserved match time."
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refund": {
+      "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+      "status": "rejected",
+      "adminNote": "Player arrived 30 minutes after reserved match time.",
+      "rejectedAt": "2026-08-08T10:00:00.000Z"
+    }
+  },
+  "message": "Refund claim rejected",
+  "success": true
+}
+```
+**Errors**: `400` `"adminNote is required when rejecting a refund"`, `404` `"Refund claim not found"`.
+
+---
+
+## Admin · Owner Payouts (`/api/v1/admin/payouts`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List venue owner settlement calculations, net earnings, and platform commission breakdown.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by settlement status (`unpaid`, `queued`, `disbursed`) |
+| `ownerId` | string | optional | Filter by owner ObjectId |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "payouts": [
+      {
+        "_id": "66a8c9d0e1f2a3b4c5d6e7f8",
+        "payoutRef": "PAY-202607-012",
+        "ownerId": "651a2b3c4d5e6f7a8b9c0d1e",
+        "ownerName": "Karim Rahman",
+        "ownerPhone": "01711223344",
+        "venueName": "Dhanmondi Turf Arena",
+        "period": "2026-07-01 to 2026-07-31",
+        "totalBookings": 45,
+        "grossBookingValue": 67500,
+        "platformCommission": 10125,
+        "netPayoutAmount": 57375,
+        "payoutMethod": {
+          "type": "bkash",
+          "accountNumber": "01711223344"
+        },
+        "status": "queued",
+        "calculatedAt": "2026-08-01T00:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `POST /calculate`
+Trigger automated platform-wide settlement generation for a targeted date window.
+
+**Body**
+```json
+{
+  "startDate": "2026-07-01",
+  "endDate": "2026-07-31"
+}
+```
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "generatedPayouts": 14,
+    "totalNetPayout": 803250
+  },
+  "message": "Payout calculations completed for target window",
+  "success": true
+}
+```
+
+---
+
+## Admin · Disbursements (`/api/v1/admin/disbursements`)
+
+Auth: **required**, role `admin`.
+
+### `POST /execute`
+Batch disburse queued owner payout vouchers via connected MFS (bKash/Nagad) or Bank API integrations.
+
+**Body**
+```json
+{
+  "payoutIds": ["66a8c9d0e1f2a3b4c5d6e7f8"],
+  "disbursementGateway": "bkash_merchant",
+  "note": "July 2026 Monthly Settlement"
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "executedCount": 1,
+    "totalDisbursedAmount": 57375,
+    "transactionVouchers": [
+      {
+        "payoutId": "66a8c9d0e1f2a3b4c5d6e7f8",
+        "trxId": "TRX-BK-99382104",
+        "status": "success",
+        "disbursedAt": "2026-08-08T10:15:00.000Z"
+      }
+    ]
+  },
+  "message": "Batch disbursement completed successfully",
+  "success": true
+}
+```
+
+### `GET /`
+Retrieve disbursement execution log vouchers and accounting transaction records.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "disbursements": [
+      {
+        "_id": "66a9d0e1f2a3b4c5d6e7f8b1",
+        "disbursementRef": "DISB-993810",
+        "executedCount": 1,
+        "totalDisbursedAmount": 57375,
+        "disbursementGateway": "bkash_merchant"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+## Admin · Banner Ads (`/api/v1/admin/ads`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List player mobile app hero banners and sponsored turf advertisement campaigns.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "ads": [
+      {
+        "_id": "66a9d0e1f2a3b4c5d6e7f8a9",
+        "title": "Monsoon Football Carnival 2026",
+        "imageUrl": "https://res.cloudinary.com/eturf/image/upload/v1234/carnival_banner.jpg",
+        "targetType": "venue",
+        "targetId": "66a1b2c3d4e5f6a7b8c9d0eb",
+        "position": "home_hero",
+        "displayOrder": 1,
+        "startDate": "2026-08-01T00:00:00.000Z",
+        "endDate": "2026-08-31T23:59:59.000Z",
+        "isActive": true
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `POST /`
+Create a new in-app advertisement banner campaign.
+
+**Body**
+```json
+{
+  "title": "Weekend Off-Peak Discount",
+  "imageUrl": "https://res.cloudinary.com/eturf/image/upload/v1234/weekend_banner.jpg",
+  "targetType": "external_link",
+  "targetUrl": "https://eturf.com/promo/weekend",
+  "position": "home_hero",
+  "displayOrder": 2,
+  "startDate": "2026-08-10T00:00:00.000Z",
+  "endDate": "2026-08-20T23:59:59.000Z",
+  "isActive": true
+}
+```
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "ad": {
+      "_id": "66a9d0e1f2a3b4c5d6e7f8a9",
+      "title": "Weekend Off-Peak Discount",
+      "position": "home_hero",
+      "isActive": true
+    }
+  },
+  "message": "Banner ad campaign created",
+  "success": true
+}
+```
+
+### `PUT /:adId`
+Update banner campaign metadata, position, dates, or active status.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "ad": {
+      "_id": "66a9d0e1f2a3b4c5d6e7f8a9",
+      "title": "Weekend Off-Peak Discount - Updated"
+    }
+  },
+  "message": "Ad updated",
+  "success": true
+}
+```
+**Errors**: `404` `"Ad campaign not found"`.
+
+### `DELETE /:adId`
+Delete or archive an advertisement campaign.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": null,
+  "message": "Ad campaign deleted",
+  "success": true
+}
+```
+
+---
+
+## Admin · Broadcast Notifications (`/api/v1/admin/notifications`)
+
+Auth: **required**, role `admin`.
+
+### `POST /broadcast`
+Send real-time targeted FCM push notifications to players, owners, or specific regional cities.
+
+**Body**
+```json
+{
+  "title": "Flash Turf Offer!",
+  "body": "Get 20% flat discount on all Dhanmondi turfs tonight.",
+  "targetAudience": "players",
+  "city": "Dhaka"
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "recipientCount": 1420,
+    "deliveredCount": 1395
+  },
+  "message": "Push notification broadcast sent successfully",
+  "success": true
+}
+```
+
+---
+
+## Admin · Support Disputes (`/api/v1/admin/disputes`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List player vs owner dispute tickets.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | `open`, `in_review`, `resolved` |
+| `severity` | string | optional | `low`, `medium`, `high`, `critical` |
+| `search` | string | optional | Search by reference, subject, or names |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "disputes": [
+      {
+        "_id": "66ab0e1f2a3b4c5d6e7f8a9b",
+        "ticketRef": "DSP-10042",
+        "bookingRef": "ET-883921",
+        "complainantRole": "player",
+        "playerName": "Tanvir Hasan",
+        "ownerName": "Karim Rahman",
+        "venueName": "Dhanmondi Turf Arena",
+        "issueCategory": "facility_quality",
+        "subject": "Floodlights went out 20 mins early",
+        "status": "in_review",
+        "createdAt": "2026-08-07T14:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `GET /:disputeId`
+Fetch full dispute thread, messages, and evidence files.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "dispute": {
+      "_id": "66ab0e1f2a3b4c5d6e7f8a9b",
+      "ticketRef": "DSP-10042",
+      "status": "in_review",
+      "messages": [
+        {
+          "messageId": "MSG-99481023",
+          "senderName": "Super Admin User",
+          "senderRole": "admin",
+          "message": "Admin has requested proof of lighting log from venue management.",
+          "sentAt": "2026-08-08T09:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `PUT /:disputeId/resolve`
+Resolve dispute with mandatory decision action.
+
+**Body**
+```json
+{
+  "resolutionAction": "refund_player",
+  "resolutionNote": "Partial refund of 500 BDT issued to player due to early light failure."
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "dispute": {
+      "_id": "66ab0e1f2a3b4c5d6e7f8a9b",
+      "status": "resolved",
+      "resolutionAction": "refund_player",
+      "resolutionNote": "Partial refund of 500 BDT issued to player due to early light failure."
+    }
+  },
+  "message": "Dispute resolved",
+  "success": true
+}
+```
+
+### `POST /:disputeId/messages`
+Send an official admin response into the dispute conversation.
+
+**Body**
+```json
+{
+  "message": "Admin has requested proof of lighting log from venue management."
+}
+```
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "messageId": "MSG-99481023"
+  },
+  "message": "Message posted",
+  "success": true
+}
+```
+
+---
+
+## Admin · Audit Logs (`/api/v1/admin/audit-logs`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+Searchable administrative security audit trail log.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `action` | string | optional | Action keyword filter |
+| `actorId` | string | optional | Filter by admin user ObjectId |
+| `dateFrom` | string | optional | ISO start timestamp |
+| `dateTo` | string | optional | ISO end timestamp |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "logs": [
+      {
+        "_id": "66ac1f2a3b4c5d6e7f8a9b0c",
+        "actor": {
+          "_id": "66a6f7e8d9c0b1a234567890",
+          "name": "Super Admin User",
+          "email": "admin@eturf.com",
+          "role": "admin"
+        },
+        "action": "VENUE_SUSPENDED",
+        "targetResource": "Venue: Dhanmondi Turf Arena",
+        "ipAddress": "103.230.104.12",
+        "metadata": { "reason": "Safety review" },
+        "timestamp": "2026-08-08T09:30:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+## Admin · Systems Status (`/api/v1/admin/systems-status`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+Real-time infrastructure performance, database connectivity, and gateway telemetry status.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "overallStatus": "healthy",
+    "uptimeSeconds": 842000,
+    "components": [
+      { "name": "REST API Server", "status": "operational", "latencyMs": 24 },
+      { "name": "MongoDB Database Cluster", "status": "operational", "latencyMs": 8 },
+      { "name": "Socket.IO Realtime Server", "status": "operational", "activeConnections": 142 },
+      { "name": "bKash Payment Gateway API", "status": "operational", "latencyMs": 180 },
+      { "name": "Nagad Payment Gateway API", "status": "operational", "latencyMs": 210 }
+    ],
+    "recentIncidents": [
+      {
+        "id": "INC-881",
+        "component": "Nagad Payment Gateway API",
+        "title": "Elevated latency detected during peak hour",
+        "status": "resolved",
+        "occurredAt": "2026-08-05T20:15:00.000Z"
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
 
