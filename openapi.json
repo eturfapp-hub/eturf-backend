@@ -20,7 +20,7 @@
       "description": "Current Host (Auto-detected)"
     },
     {
-      "url": "https://api.eturf.app",
+      "url": "http://api.eturf.app",
       "description": "Configured API Server (from env)"
     },
     {
@@ -6574,6 +6574,945 @@
           },
           "409": {
             "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds": {
+      "get": {
+        "summary": "List Refund Claims",
+        "description": "List player refund claim applications with search and status queue filtering.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "search",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{refundId}": {
+      "get": {
+        "summary": "Get Refund Claim Details",
+        "description": "Get detail view of a refund claim including original booking metadata and evidence.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a7b8c9d0e1f2a3b4c5d6e7"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{refundId}/approve": {
+      "put": {
+        "summary": "Approve Refund Claim",
+        "description": "Approve player refund claim. Automatically marks payment status as refunded.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a7b8c9d0e1f2a3b4c5d6e7"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adminNote": {
+                    "type": "string",
+                    "example": "Verified venue power outage log. Full refund granted."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{refundId}/reject": {
+      "put": {
+        "summary": "Reject Refund Claim",
+        "description": "Reject a player refund claim with mandatory administrative justification.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a7b8c9d0e1f2a3b4c5d6e7"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adminNote": {
+                    "type": "string",
+                    "example": "Player arrived 30 minutes after reserved match time."
+                  }
+                },
+                "required": [
+                  "adminNote"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payouts": {
+      "get": {
+        "summary": "List Owner Payouts",
+        "description": "List venue owner settlement calculations, net earnings, and platform commission breakdown.",
+        "tags": [
+          "Admin - Owner Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unpaid",
+                "queued",
+                "disbursed"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "ownerId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payouts/calculate": {
+      "post": {
+        "summary": "Calculate Owner Payouts",
+        "description": "Trigger automated platform-wide settlement generation for a targeted date window.",
+        "tags": [
+          "Admin - Owner Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "startDate": {
+                    "type": "string",
+                    "example": "2026-07-01"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "example": "2026-07-31"
+                  }
+                },
+                "required": [
+                  "startDate",
+                  "endDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disbursements/execute": {
+      "post": {
+        "summary": "Batch Execute Disbursements",
+        "description": "Batch disburse queued owner payout vouchers via connected MFS or Bank API integrations.",
+        "tags": [
+          "Admin - Disbursements"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payoutIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "example": [
+                      "66a8c9d0e1f2a3b4c5d6e7f8"
+                    ]
+                  },
+                  "disbursementGateway": {
+                    "type": "string",
+                    "enum": [
+                      "bkash_merchant",
+                      "nagad_b2c",
+                      "beftn_bank"
+                    ],
+                    "example": "bkash_merchant"
+                  },
+                  "note": {
+                    "type": "string",
+                    "example": "July 2026 Monthly Settlement"
+                  }
+                },
+                "required": [
+                  "payoutIds",
+                  "disbursementGateway"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disbursements": {
+      "get": {
+        "summary": "List Disbursements",
+        "description": "Retrieve disbursement execution log vouchers and accounting transaction records.",
+        "tags": [
+          "Admin - Disbursements"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ads": {
+      "get": {
+        "summary": "List Banner Ads",
+        "description": "List player mobile app hero banners and sponsored turf advertisement campaigns.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Banner Ad",
+        "description": "Create a new in-app advertisement banner campaign.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "example": "Weekend Off-Peak Discount"
+                  },
+                  "imageUrl": {
+                    "type": "string",
+                    "example": "https://res.cloudinary.com/eturf/image/upload/v1234/weekend_banner.jpg"
+                  },
+                  "targetType": {
+                    "type": "string",
+                    "enum": [
+                      "venue",
+                      "external_link",
+                      "pitch"
+                    ],
+                    "example": "external_link"
+                  },
+                  "targetUrl": {
+                    "type": "string",
+                    "example": "https://eturf.com/promo/weekend"
+                  },
+                  "position": {
+                    "type": "string",
+                    "example": "home_hero"
+                  },
+                  "displayOrder": {
+                    "type": "number",
+                    "example": 2
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "example": "2026-08-10T00:00:00.000Z"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "example": "2026-08-20T23:59:59.000Z"
+                  },
+                  "isActive": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "title",
+                  "imageUrl",
+                  "targetType",
+                  "position",
+                  "displayOrder",
+                  "startDate",
+                  "endDate",
+                  "isActive"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ads/{adId}": {
+      "put": {
+        "summary": "Update Banner Ad",
+        "description": "Update banner campaign metadata, position, dates, or active status.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a9d0e1f2a3b4c5d6e7f8a9"
+            },
+            "required": true,
+            "name": "adId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Banner Ad",
+        "description": "Delete or archive an advertisement campaign.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a9d0e1f2a3b4c5d6e7f8a9"
+            },
+            "required": true,
+            "name": "adId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/notifications/broadcast": {
+      "post": {
+        "summary": "Broadcast Push Notification",
+        "description": "Send real-time targeted FCM push notifications to players, owners, or specific regional cities.",
+        "tags": [
+          "Admin - Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "example": "Flash Turf Offer!"
+                  },
+                  "body": {
+                    "type": "string",
+                    "example": "Get 20% flat discount on all Dhanmondi turfs tonight."
+                  },
+                  "targetAudience": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "players",
+                      "owners"
+                    ],
+                    "example": "players"
+                  },
+                  "city": {
+                    "type": "string",
+                    "example": "Dhaka"
+                  }
+                },
+                "required": [
+                  "title",
+                  "body",
+                  "targetAudience"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes": {
+      "get": {
+        "summary": "List Support Disputes",
+        "description": "List player vs owner dispute tickets with filtering parameters.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "in_review",
+                "resolved"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "severity",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "search",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes/{disputeId}": {
+      "get": {
+        "summary": "Get Dispute Thread Details",
+        "description": "Fetch full dispute thread, messages, and evidence files.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "disputeId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes/{disputeId}/resolve": {
+      "put": {
+        "summary": "Resolve Dispute Ticket",
+        "description": "Resolve dispute with mandatory decision action and justification note.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "disputeId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resolutionAction": {
+                    "type": "string",
+                    "enum": [
+                      "refund_player",
+                      "release_payout_to_owner",
+                      "split_settlement"
+                    ],
+                    "example": "refund_player"
+                  },
+                  "resolutionNote": {
+                    "type": "string",
+                    "example": "Partial refund of 500 BDT issued to player due to early light failure."
+                  }
+                },
+                "required": [
+                  "resolutionAction",
+                  "resolutionNote"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes/{disputeId}/messages": {
+      "post": {
+        "summary": "Post Dispute Message",
+        "description": "Send an official admin response into the dispute conversation.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "disputeId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "example": "Admin has requested proof of lighting log from venue management."
+                  }
+                },
+                "required": [
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "summary": "Search Audit Logs",
+        "description": "Searchable administrative security audit trail log.",
+        "tags": [
+          "Admin - Security Audit Logs"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "action",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "actorId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "dateFrom",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "dateTo",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/systems-status": {
+      "get": {
+        "summary": "Get Systems Health Status",
+        "description": "Real-time infrastructure performance, database connectivity, and gateway telemetry status.",
+        "tags": [
+          "Admin - Systems Health"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
           }
         }
       }

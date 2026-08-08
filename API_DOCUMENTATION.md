@@ -40,6 +40,14 @@ the API.
 - [Admin · Bookings](#admin--bookings-apiv1adminbookings)
 - [Admin · Users](#admin--users-apiv1adminusers)
 - [Admin · Reports & Revenue](#admin--reports--revenue-apiv1adminreports)
+- [Admin · Refunds](#admin--refunds-apiv1adminrefunds)
+- [Admin · Owner Payouts](#admin--owner-payouts-apiv1adminpayouts)
+- [Admin · Disbursements](#admin--disbursements-apiv1admindisbursements)
+- [Admin · Banner Ads](#admin--banner-ads-apiv1adminads)
+- [Admin · Broadcast Notifications](#admin--broadcast-notifications-apiv1adminnotifications)
+- [Admin · Support Disputes](#admin--support-disputes-apiv1admindisputes)
+- [Admin · Audit Logs](#admin--audit-logs-apiv1adminaudit-logs)
+- [Admin · Systems Status](#admin--systems-status-apiv1adminsystems-status)
 
 ---
 
@@ -2002,4 +2010,625 @@ Export historical completed transaction records for accounting.
 ```
 
 If `format=csv`, returns `Content-Type: text/csv` with `Content-Disposition: attachment; filename="transactions.csv"`.
+
+---
+
+## Admin · Refunds (`/api/v1/admin/refunds`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List player refund claim applications with search and status queue filtering.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by claim status (`pending`, `approved`, `rejected`) |
+| `search` | string | optional | Search by booking reference, refund reference, player name, or phone |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refunds": [
+      {
+        "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+        "refundRef": "RF-994821",
+        "bookingId": "66a1b2c3d4e5f6a7b8c9d0ea",
+        "bookingRef": "ET-883921",
+        "playerId": "651a2b3c4d5e6f7a8b9c0d99",
+        "playerName": "Tanvir Hasan",
+        "playerPhone": "01811223344",
+        "venueName": "Dhanmondi Turf Arena",
+        "amount": 1500,
+        "reasonCategory": "venue_closed",
+        "reasonDetails": "Ground lights failed during match time.",
+        "evidencePhotos": [
+          "https://res.cloudinary.com/eturf/image/upload/v12345/refund_dark_pitch.jpg"
+        ],
+        "status": "pending",
+        "createdAt": "2026-08-06T11:20:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `GET /:refundId`
+Get comprehensive detail view of a refund claim including original booking metadata.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refund": {
+      "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+      "refundRef": "RF-994821",
+      "bookingId": "66a1b2c3d4e5f6a7b8c9d0ea",
+      "status": "pending",
+      "amount": 1500
+    },
+    "booking": {
+      "_id": "66a1b2c3d4e5f6a7b8c9d0ea",
+      "bookingRef": "ET-883921",
+      "venueName": "Dhanmondi Turf Arena"
+    }
+  },
+  "message": "Success",
+  "success": true
+}
+```
+**Errors**: `404` `"Refund claim not found"`.
+
+### `PUT /:refundId/approve`
+Approve player refund claim. Automatically marks payment status as `refunded` and updates booking state.
+
+**Body**
+```json
+{
+  "adminNote": "Verified venue power outage log. Full refund granted."
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refund": {
+      "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+      "status": "approved",
+      "adminNote": "Verified venue power outage log. Full refund granted.",
+      "approvedAt": "2026-08-08T10:00:00.000Z"
+    }
+  },
+  "message": "Refund claim approved successfully",
+  "success": true
+}
+```
+**Errors**: `404` `"Refund claim not found"`, `409` `"Refund claim already processed"`.
+
+### `PUT /:refundId/reject`
+Reject a player refund claim with mandatory administrative justification.
+
+**Body**
+```json
+{
+  "adminNote": "Player arrived 30 minutes after reserved match time."
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "refund": {
+      "_id": "66a7b8c9d0e1f2a3b4c5d6e7",
+      "status": "rejected",
+      "adminNote": "Player arrived 30 minutes after reserved match time.",
+      "rejectedAt": "2026-08-08T10:00:00.000Z"
+    }
+  },
+  "message": "Refund claim rejected",
+  "success": true
+}
+```
+**Errors**: `400` `"adminNote is required when rejecting a refund"`, `404` `"Refund claim not found"`.
+
+---
+
+## Admin · Owner Payouts (`/api/v1/admin/payouts`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List venue owner settlement calculations, net earnings, and platform commission breakdown.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | Filter by settlement status (`unpaid`, `queued`, `disbursed`) |
+| `ownerId` | string | optional | Filter by owner ObjectId |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "payouts": [
+      {
+        "_id": "66a8c9d0e1f2a3b4c5d6e7f8",
+        "payoutRef": "PAY-202607-012",
+        "ownerId": "651a2b3c4d5e6f7a8b9c0d1e",
+        "ownerName": "Karim Rahman",
+        "ownerPhone": "01711223344",
+        "venueName": "Dhanmondi Turf Arena",
+        "period": "2026-07-01 to 2026-07-31",
+        "totalBookings": 45,
+        "grossBookingValue": 67500,
+        "platformCommission": 10125,
+        "netPayoutAmount": 57375,
+        "payoutMethod": {
+          "type": "bkash",
+          "accountNumber": "01711223344"
+        },
+        "status": "queued",
+        "calculatedAt": "2026-08-01T00:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `POST /calculate`
+Trigger automated platform-wide settlement generation for a targeted date window.
+
+**Body**
+```json
+{
+  "startDate": "2026-07-01",
+  "endDate": "2026-07-31"
+}
+```
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "generatedPayouts": 14,
+    "totalNetPayout": 803250
+  },
+  "message": "Payout calculations completed for target window",
+  "success": true
+}
+```
+
+---
+
+## Admin · Disbursements (`/api/v1/admin/disbursements`)
+
+Auth: **required**, role `admin`.
+
+### `POST /execute`
+Batch disburse queued owner payout vouchers via connected MFS (bKash/Nagad) or Bank API integrations.
+
+**Body**
+```json
+{
+  "payoutIds": ["66a8c9d0e1f2a3b4c5d6e7f8"],
+  "disbursementGateway": "bkash_merchant",
+  "note": "July 2026 Monthly Settlement"
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "executedCount": 1,
+    "totalDisbursedAmount": 57375,
+    "transactionVouchers": [
+      {
+        "payoutId": "66a8c9d0e1f2a3b4c5d6e7f8",
+        "trxId": "TRX-BK-99382104",
+        "status": "success",
+        "disbursedAt": "2026-08-08T10:15:00.000Z"
+      }
+    ]
+  },
+  "message": "Batch disbursement completed successfully",
+  "success": true
+}
+```
+
+### `GET /`
+Retrieve disbursement execution log vouchers and accounting transaction records.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "disbursements": [
+      {
+        "_id": "66a9d0e1f2a3b4c5d6e7f8b1",
+        "disbursementRef": "DISB-993810",
+        "executedCount": 1,
+        "totalDisbursedAmount": 57375,
+        "disbursementGateway": "bkash_merchant"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+## Admin · Banner Ads (`/api/v1/admin/ads`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List player mobile app hero banners and sponsored turf advertisement campaigns.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "ads": [
+      {
+        "_id": "66a9d0e1f2a3b4c5d6e7f8a9",
+        "title": "Monsoon Football Carnival 2026",
+        "imageUrl": "https://res.cloudinary.com/eturf/image/upload/v1234/carnival_banner.jpg",
+        "targetType": "venue",
+        "targetId": "66a1b2c3d4e5f6a7b8c9d0eb",
+        "position": "home_hero",
+        "displayOrder": 1,
+        "startDate": "2026-08-01T00:00:00.000Z",
+        "endDate": "2026-08-31T23:59:59.000Z",
+        "isActive": true
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `POST /`
+Create a new in-app advertisement banner campaign.
+
+**Body**
+```json
+{
+  "title": "Weekend Off-Peak Discount",
+  "imageUrl": "https://res.cloudinary.com/eturf/image/upload/v1234/weekend_banner.jpg",
+  "targetType": "external_link",
+  "targetUrl": "https://eturf.com/promo/weekend",
+  "position": "home_hero",
+  "displayOrder": 2,
+  "startDate": "2026-08-10T00:00:00.000Z",
+  "endDate": "2026-08-20T23:59:59.000Z",
+  "isActive": true
+}
+```
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "ad": {
+      "_id": "66a9d0e1f2a3b4c5d6e7f8a9",
+      "title": "Weekend Off-Peak Discount",
+      "position": "home_hero",
+      "isActive": true
+    }
+  },
+  "message": "Banner ad campaign created",
+  "success": true
+}
+```
+
+### `PUT /:adId`
+Update banner campaign metadata, position, dates, or active status.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "ad": {
+      "_id": "66a9d0e1f2a3b4c5d6e7f8a9",
+      "title": "Weekend Off-Peak Discount - Updated"
+    }
+  },
+  "message": "Ad updated",
+  "success": true
+}
+```
+**Errors**: `404` `"Ad campaign not found"`.
+
+### `DELETE /:adId`
+Delete or archive an advertisement campaign.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": null,
+  "message": "Ad campaign deleted",
+  "success": true
+}
+```
+
+---
+
+## Admin · Broadcast Notifications (`/api/v1/admin/notifications`)
+
+Auth: **required**, role `admin`.
+
+### `POST /broadcast`
+Send real-time targeted FCM push notifications to players, owners, or specific regional cities.
+
+**Body**
+```json
+{
+  "title": "Flash Turf Offer!",
+  "body": "Get 20% flat discount on all Dhanmondi turfs tonight.",
+  "targetAudience": "players",
+  "city": "Dhaka"
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "recipientCount": 1420,
+    "deliveredCount": 1395
+  },
+  "message": "Push notification broadcast sent successfully",
+  "success": true
+}
+```
+
+---
+
+## Admin · Support Disputes (`/api/v1/admin/disputes`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+List player vs owner dispute tickets.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `status` | string | optional | `open`, `in_review`, `resolved` |
+| `severity` | string | optional | `low`, `medium`, `high`, `critical` |
+| `search` | string | optional | Search by reference, subject, or names |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "disputes": [
+      {
+        "_id": "66ab0e1f2a3b4c5d6e7f8a9b",
+        "ticketRef": "DSP-10042",
+        "bookingRef": "ET-883921",
+        "complainantRole": "player",
+        "playerName": "Tanvir Hasan",
+        "ownerName": "Karim Rahman",
+        "venueName": "Dhanmondi Turf Arena",
+        "issueCategory": "facility_quality",
+        "subject": "Floodlights went out 20 mins early",
+        "status": "in_review",
+        "createdAt": "2026-08-07T14:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `GET /:disputeId`
+Fetch full dispute thread, messages, and evidence files.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "dispute": {
+      "_id": "66ab0e1f2a3b4c5d6e7f8a9b",
+      "ticketRef": "DSP-10042",
+      "status": "in_review",
+      "messages": [
+        {
+          "messageId": "MSG-99481023",
+          "senderName": "Super Admin User",
+          "senderRole": "admin",
+          "message": "Admin has requested proof of lighting log from venue management.",
+          "sentAt": "2026-08-08T09:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+### `PUT /:disputeId/resolve`
+Resolve dispute with mandatory decision action.
+
+**Body**
+```json
+{
+  "resolutionAction": "refund_player",
+  "resolutionNote": "Partial refund of 500 BDT issued to player due to early light failure."
+}
+```
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "dispute": {
+      "_id": "66ab0e1f2a3b4c5d6e7f8a9b",
+      "status": "resolved",
+      "resolutionAction": "refund_player",
+      "resolutionNote": "Partial refund of 500 BDT issued to player due to early light failure."
+    }
+  },
+  "message": "Dispute resolved",
+  "success": true
+}
+```
+
+### `POST /:disputeId/messages`
+Send an official admin response into the dispute conversation.
+
+**Body**
+```json
+{
+  "message": "Admin has requested proof of lighting log from venue management."
+}
+```
+
+**Response** `201`
+```json
+{
+  "statusCode": 201,
+  "data": {
+    "messageId": "MSG-99481023"
+  },
+  "message": "Message posted",
+  "success": true
+}
+```
+
+---
+
+## Admin · Audit Logs (`/api/v1/admin/audit-logs`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+Searchable administrative security audit trail log.
+
+**Query Parameters**
+| Parameter | Type | Rules | Description |
+|---|---|---|---|
+| `action` | string | optional | Action keyword filter |
+| `actorId` | string | optional | Filter by admin user ObjectId |
+| `dateFrom` | string | optional | ISO start timestamp |
+| `dateTo` | string | optional | ISO end timestamp |
+| `page` | number | optional | Default `1` |
+| `limit` | number | optional | Default `20` |
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "logs": [
+      {
+        "_id": "66ac1f2a3b4c5d6e7f8a9b0c",
+        "actor": {
+          "_id": "66a6f7e8d9c0b1a234567890",
+          "name": "Super Admin User",
+          "email": "admin@eturf.com",
+          "role": "admin"
+        },
+        "action": "VENUE_SUSPENDED",
+        "targetResource": "Venue: Dhanmondi Turf Arena",
+        "ipAddress": "103.230.104.12",
+        "metadata": { "reason": "Safety review" },
+        "timestamp": "2026-08-08T09:30:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
+---
+
+## Admin · Systems Status (`/api/v1/admin/systems-status`)
+
+Auth: **required**, role `admin`.
+
+### `GET /`
+Real-time infrastructure performance, database connectivity, and gateway telemetry status.
+
+**Response** `200`
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "overallStatus": "healthy",
+    "uptimeSeconds": 842000,
+    "components": [
+      { "name": "REST API Server", "status": "operational", "latencyMs": 24 },
+      { "name": "MongoDB Database Cluster", "status": "operational", "latencyMs": 8 },
+      { "name": "Socket.IO Realtime Server", "status": "operational", "activeConnections": 142 },
+      { "name": "bKash Payment Gateway API", "status": "operational", "latencyMs": 180 },
+      { "name": "Nagad Payment Gateway API", "status": "operational", "latencyMs": 210 }
+    ],
+    "recentIncidents": [
+      {
+        "id": "INC-881",
+        "component": "Nagad Payment Gateway API",
+        "title": "Elevated latency detected during peak hour",
+        "status": "resolved",
+        "occurredAt": "2026-08-05T20:15:00.000Z"
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}
+```
+
 
