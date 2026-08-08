@@ -70,10 +70,14 @@ Authorization: Bearer <your_access_token>
         url: '/',
         description: 'Current Host (Auto-detected)',
       },
-      {
-        url: env.API_BACKEND_URL,
-        description: 'Configured API Server (from env)',
-      },
+      ...(env.API_BACKEND_URL
+        ? [
+            {
+              url: env.API_BACKEND_URL.replace(/^http:\/\/(?!localhost|127\.0\.0\.1)/i, 'https://'),
+              description: 'Configured API Server (HTTPS)',
+            },
+          ]
+        : []),
       {
         url: `http://localhost:${env.PORT || 4000}`,
         description: 'Local Development Server',
