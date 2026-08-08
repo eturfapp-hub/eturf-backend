@@ -458,6 +458,17 @@ export function setupSwagger(app: Express): void {
     res.send(openApiDocument);
   });
 
+  // Redirect static asset requests to CDNJS to prevent Vercel serverless missing node_modules/swagger-ui-dist MIME 404 errors
+  app.get(['/docs/swagger-ui.css', '/api-docs/swagger-ui.css'], (_req: Request, res: Response) => {
+    res.redirect('https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.0.0/swagger-ui.min.css');
+  });
+  app.get(['/docs/swagger-ui-bundle.js', '/api-docs/swagger-ui-bundle.js'], (_req: Request, res: Response) => {
+    res.redirect('https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.0.0/swagger-ui-bundle.min.js');
+  });
+  app.get(['/docs/swagger-ui-standalone-preset.js', '/api-docs/swagger-ui-standalone-preset.js'], (_req: Request, res: Response) => {
+    res.redirect('https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.0.0/swagger-ui-standalone-preset.min.js');
+  });
+
   // Serve custom auto-authorize JavaScript
   app.get(['/docs/custom.js', '/api-docs/custom.js'], (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/javascript');
