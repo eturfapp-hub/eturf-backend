@@ -393,7 +393,7 @@ async function seed() {
   });
 
   // 4. Venues & Pitches (6 Venues, 11 Pitches)
-  console.log('🏟️ Seeding 6 venues and 11 pitches across Dhaka & Chattogram...');
+  console.log('🏟️ Seeding 8 venues and 15 pitches across Dhaka, Chattogram & Sylhet...');
   const venue1 = await Venue.create({
     ownerId: owner1._id,
     name: 'Bashundhara Elite Turf',
@@ -552,7 +552,7 @@ async function seed() {
   player4.favorites = [venue4._id, venue1._id];
   await player4.save();
 
-  // 11 Pitches across 6 Venues
+  // 15 Pitches across 8 Venues
   const pitch1A = await Pitch.create({ venueId: venue1._id, name: 'Bashundhara Pitch A (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1500, defaultNightRate: 2000, isActive: true });
   const pitch1B = await Pitch.create({ venueId: venue1._id, name: 'Bashundhara Pitch B (7-a-side)', type: '7-a-side', surface: 'grass', defaultDayRate: 1800, defaultNightRate: 2400, isActive: true });
   const pitch2A = await Pitch.create({ venueId: venue2._id, name: 'Dhanmondi Ground (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1600, defaultNightRate: 2200, isActive: true });
@@ -564,6 +564,61 @@ async function seed() {
   const pitch5B = await Pitch.create({ venueId: venue5._id, name: 'Mirpur Pitch B (5-a-side Synthetic)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1500, defaultNightRate: 2000, isActive: true });
   const pitch6A = await Pitch.create({ venueId: venue6._id, name: 'Agrabad Port Pitch 1 (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1400, defaultNightRate: 1900, isActive: true });
   const pitch6B = await Pitch.create({ venueId: venue6._id, name: 'Agrabad Port Pitch 2 (7-a-side)', type: '7-a-side', surface: 'artificial', defaultDayRate: 1700, defaultNightRate: 2300, isActive: true });
+
+  // Sylhet venues — current launch-city scope for the player app (see LAUNCH_CITY in the frontend).
+  const venueSylhet1 = await Venue.create({
+    ownerId: owner1._id,
+    name: 'Sylhet Riverside Turf',
+    description:
+      'Well-maintained artificial turf by the Surma riverside in Zindabazar. Floodlit pitches, parking, and changing rooms for evening matches.',
+    address: 'Kajalshah Road, Zindabazar, Sylhet',
+    addressDetails: { street: 'Kajalshah Road', area: 'Zindabazar', city: 'Sylhet', landmark: 'Near Surma Bridge' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8709, 24.8967] },
+    coverImage: 'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
+    images: [
+      'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
+      'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&q=80&w=800',
+    ],
+    amenities: ['parking', 'washroom', 'floodlights', 'changing_room'],
+    dayRate: 1200,
+    nightRate: 1600,
+    status: 'active',
+    isApproved: true,
+    pitchCount: 2,
+    avgRating: 0,
+    totalReviews: 0,
+    occupancyRate: 0,
+    totalRevenue: 0,
+  });
+
+  const venueSylhet2 = await Venue.create({
+    ownerId: owner1._id,
+    name: 'Shahjalal Sports Arena',
+    description:
+      'Modern multi-pitch sports arena near Shahjalal Upashahar with a synthetic 5-a-side pitch and an indoor futsal court.',
+    address: 'Airport Road, Shahjalal Upashahar, Sylhet',
+    addressDetails: { street: 'Airport Road', area: 'Shahjalal Upashahar', city: 'Sylhet', landmark: 'Near Upashahar Point' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8352, 24.9077] },
+    coverImage: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800',
+    images: ['https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800'],
+    amenities: ['parking', 'washroom', 'canteen', 'floodlights'],
+    dayRate: 1300,
+    nightRate: 1700,
+    status: 'active',
+    isApproved: true,
+    pitchCount: 2,
+    avgRating: 0,
+    totalReviews: 0,
+    occupancyRate: 0,
+    totalRevenue: 0,
+  });
+
+  const pitchSylhet1A = await Pitch.create({ venueId: venueSylhet1._id, name: 'Riverside Pitch A (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1200, defaultNightRate: 1600, isActive: true });
+  const pitchSylhet1B = await Pitch.create({ venueId: venueSylhet1._id, name: 'Riverside Pitch B (7-a-side)', type: '7-a-side', surface: 'grass', defaultDayRate: 1500, defaultNightRate: 1900, isActive: true });
+  const pitchSylhet2A = await Pitch.create({ venueId: venueSylhet2._id, name: 'Shahjalal Pitch A (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1300, defaultNightRate: 1700, isActive: true });
+  const pitchSylhet2B = await Pitch.create({ venueId: venueSylhet2._id, name: 'Shahjalal Futsal Court (Indoor)', type: '5-a-side', surface: 'futsal', defaultDayRate: 1400, defaultNightRate: 1800, isActive: true });
 
   // 5. Payout Methods
   console.log('💳 Seeding owner payout methods...');
@@ -637,7 +692,7 @@ async function seed() {
   ]);
 
   // 6. Generating 29-Day Horizon Slots (-14 days past to +14 days future, ~3,190 Slots)
-  console.log('📅 Generating 29-day slot horizon across 11 pitches (-14 days to +14 days)...');
+  console.log('📅 Generating 29-day slot horizon across 15 pitches (-14 days to +14 days)...');
   const pitchList = [
     { pitch: pitch1A, venue: venue1 },
     { pitch: pitch1B, venue: venue1 },
@@ -650,6 +705,10 @@ async function seed() {
     { pitch: pitch5B, venue: venue5 },
     { pitch: pitch6A, venue: venue6 },
     { pitch: pitch6B, venue: venue6 },
+    { pitch: pitchSylhet1A, venue: venueSylhet1 },
+    { pitch: pitchSylhet1B, venue: venueSylhet1 },
+    { pitch: pitchSylhet2A, venue: venueSylhet2 },
+    { pitch: pitchSylhet2B, venue: venueSylhet2 },
   ];
 
   const slotHours = [
@@ -693,7 +752,7 @@ async function seed() {
 
   const createdSlots = await Slot.insertMany(slotsToInsert);
 
-  console.log(`✅ Generated ${createdSlots.length} slots across 11 pitches.`);
+  console.log(`✅ Generated ${createdSlots.length} slots across 15 pitches.`);
 
   // 7. Seed Bookings & Reviews (45+ Bookings spread across past, today, future)
   console.log('🧾 Seeding 45+ bookings and 20+ detailed reviews with distributed timestamps...');
