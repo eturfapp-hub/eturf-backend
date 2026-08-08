@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Booking } from '../../models/Booking.model';
+import { Venue } from '../../models/Venue.model';
 import { createBooking, confirmPayment, cancelBooking } from '../../services/booking.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
@@ -32,7 +33,12 @@ export const listMyBookings = asyncHandler(async (req: Request, res: Response) =
     Booking.countDocuments(filter),
   ]);
 
-  res.json(new ApiResponse(200, { bookings, total, page: parseInt(page), limit: parseInt(limit) }));
+  const venues = await Promise.all(
+    bookings.map((b) => Venue.findById(b.venueId).select('coverImage').lean())
+  );
+  const enriched = bookings.map((b, i) => ({ ...b, venueCoverImage: venues[i]?.coverImage }));
+
+  res.json(new ApiResponse(200, { bookings: enriched, total, page: parseInt(page), limit: parseInt(limit) }));
 });
 
 export const getBooking = asyncHandler(async (req: Request, res: Response) => {
