@@ -7,11 +7,11 @@
     "contact": {
       "name": "Eturf API Support",
       "email": "api-support@eturfbd.com",
-      "url": "https://eturfbd.com"
+      "url": "https://eturf.app"
     },
     "license": {
       "name": "Proprietary / All Rights Reserved",
-      "url": "https://eturfbd.com/terms"
+      "url": "https://eturf.app/terms"
     }
   },
   "servers": [
