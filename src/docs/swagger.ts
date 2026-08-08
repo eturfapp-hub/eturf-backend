@@ -427,6 +427,16 @@ const customCss = `
     border: 1px solid var(--border-soft) !important;
   }
 
+  /* 12. Operation Summary Path Description Layout Fix */
+  .swagger-ui .opblock .opblock-summary-path-description-wrapper {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    padding: 0 10px;
+    width: 100%;
+  }
+
   /* Hide any theme toggle button if injected */
   .dark-mode-toggle,
   .theme-toggle,
@@ -437,17 +447,19 @@ const customCss = `
   }
 `;
 
+export const CSS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.0.0/swagger-ui.min.css';
+
 export function setupSwagger(app: Express): void {
   const openApiDocument = generateOpenApiDocument();
 
-  // Serve raw JSON spec endpoint at /docs/json, /openapi.json, and /docs/openapi.json
-  app.get(['/docs/json', '/openapi.json', '/docs/openapi.json'], (_req: Request, res: Response) => {
+  // Serve raw JSON spec endpoint at /docs/json, /openapi.json, /docs/openapi.json, and /api-docs/json
+  app.get(['/docs/json', '/openapi.json', '/docs/openapi.json', '/api-docs/json'], (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
     res.send(openApiDocument);
   });
 
   // Serve custom auto-authorize JavaScript
-  app.get('/docs/custom.js', (_req: Request, res: Response) => {
+  app.get(['/docs/custom.js', '/api-docs/custom.js'], (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/javascript');
     res.send(`
       (function() {
@@ -479,24 +491,25 @@ export function setupSwagger(app: Express): void {
     `);
   });
 
-  // Serve interactive Swagger UI at /docs
+  // Serve interactive Swagger UI at /docs and /api-docs
   app.use(
-  "/docs",
-  swaggerUi.serveFiles(openApiDocument),
-  swaggerUi.setup(openApiDocument, {
-    customSiteTitle: "Eturf BD API Documentation",
-    customCss,
-    customJs: "/docs/custom.js",
-    swaggerOptions: {
-      persistAuthorization: true,
-      displayRequestDuration: true,
-      docExpansion: "none",
-      filter: true,
-      showExtensions: true,
-      showCommonExtensions: true,
-      tagsSorter: "alpha",
-      operationsSorter: "alpha",
-    },
-  })
-);
+    ['/docs', '/api-docs'],
+    swaggerUi.serveFiles(openApiDocument),
+    swaggerUi.setup(openApiDocument, {
+      customSiteTitle: 'Eturf BD API Documentation',
+      customCss,
+      customCssUrl: CSS_URL,
+      customJs: '/docs/custom.js',
+      swaggerOptions: {
+        persistAuthorization: true,
+        displayRequestDuration: true,
+        docExpansion: 'none',
+        filter: true,
+        showExtensions: true,
+        showCommonExtensions: true,
+        tagsSorter: 'alpha',
+        operationsSorter: 'alpha',
+      },
+    })
+  );
 }
