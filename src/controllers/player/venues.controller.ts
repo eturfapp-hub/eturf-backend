@@ -92,17 +92,32 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
     getOptionalFavoriteVenueIds(req),
   ]);
 
+  const today = new Date().toISOString().split('T')[0];
+  const nextSlots = await Promise.all(
+    venues.map((v) =>
+      Slot.findOne({ venueId: v._id, status: 'available', date: { $gte: today } })
+        .sort({ date: 1, startTime: 1 })
+        .lean()
+    )
+  );
+
   const userLat = lat ? parseFloat(lat) : undefined;
   const userLng = lng ? parseFloat(lng) : undefined;
 
-  const enriched = venues.map((v) => ({
-    ...v,
-    isFavorited: favoriteIds.has((v._id as any).toString()),
-    distanceKm:
-      userLat !== undefined && userLng !== undefined
-        ? parseFloat(haversineKm(userLat, userLng, v.location.coordinates[1], v.location.coordinates[0]).toFixed(2))
-        : undefined,
-  }));
+  const enriched = venues.map((v, i) => {
+    const nextAvailableSlot = nextSlots[i];
+    return {
+      ...v,
+      isFavorited: favoriteIds.has((v._id as any).toString()),
+      distanceKm:
+        userLat !== undefined && userLng !== undefined
+          ? parseFloat(haversineKm(userLat, userLng, v.location.coordinates[1], v.location.coordinates[0]).toFixed(2))
+          : undefined,
+      nextAvailableSlot: nextAvailableSlot
+        ? { date: nextAvailableSlot.date, startTime: nextAvailableSlot.startTime, endTime: nextAvailableSlot.endTime }
+        : null,
+    };
+  });
 
   res.json(new ApiResponse(200, { venues: enriched, total, page: parseInt(page), limit: parseInt(limit) }));
 });
