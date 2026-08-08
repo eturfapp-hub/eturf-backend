@@ -45,6 +45,7 @@ import adminNotificationRoutes from './routes/admin/notifications.routes';
 import adminDisputeRoutes from './routes/admin/disputes.routes';
 import adminAuditLogRoutes from './routes/admin/auditLogs.routes';
 import adminSystemsStatusRoutes from './routes/admin/systemsStatus.routes';
+import shareRoutes from './routes/share.routes';
 
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
@@ -93,6 +94,33 @@ const limiter = rateLimit({ windowMs: 60 * 1000, max: 100, standardHeaders: true
 app.use('/api', limiter);
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', env: env.NODE_ENV }));
+
+// Universal Links (iOS) / App Links (Android) verification — see share.routes.ts for the
+// /v/:venueId landing page these enable direct app hand-off from.
+// TODO: replace TEAMID once we have an Apple Developer Team ID, and the fingerprint once we
+// have the release signing cert's SHA-256. Until then, these verify as invalid and the OS
+// falls back to opening the landing page in-browser (which still JS-redirects into the app).
+app.get('/.well-known/apple-app-site-association', (_req, res) => {
+  res.type('application/json').json({
+    applinks: {
+      apps: [],
+      details: [{ appID: 'TEAMID.com.eturf.app', paths: ['/v/*'] }],
+    },
+  });
+});
+app.get('/.well-known/assetlinks.json', (_req, res) => {
+  res.type('application/json').json([
+    {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: 'com.eturf.app',
+        sha256_cert_fingerprints: ['REPLACE_WITH_RELEASE_SHA256_FINGERPRINT'],
+      },
+    },
+  ]);
+});
+app.use('/', shareRoutes);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/venues', venueRoutes);
