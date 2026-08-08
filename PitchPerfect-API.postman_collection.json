@@ -3511,6 +3511,530 @@
       ]
     },
     {
+      "name": "Admin — Refunds",
+      "item": [
+        {
+          "name": "List Refund Claims",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/refunds?status=pending&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "refunds"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending",
+                  "description": "pending | approved | rejected"
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "List player refund claim applications with search and status queue filtering."
+          }
+        },
+        {
+          "name": "Get Refund Claim Details",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/refunds/66a7b8c9d0e1f2a3b4c5d6e7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "refunds",
+                "66a7b8c9d0e1f2a3b4c5d6e7"
+              ]
+            },
+            "description": "Get detail view of a refund claim including original booking metadata."
+          }
+        },
+        {
+          "name": "Approve Refund Claim",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/refunds/66a7b8c9d0e1f2a3b4c5d6e7/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "refunds",
+                "66a7b8c9d0e1f2a3b4c5d6e7",
+                "approve"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adminNote\": \"Verified venue power outage log. Full refund granted.\"\n}"
+            },
+            "description": "Approve player refund claim and automatically mark payment status as refunded."
+          }
+        },
+        {
+          "name": "Reject Refund Claim",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/refunds/66a7b8c9d0e1f2a3b4c5d6e7/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "refunds",
+                "66a7b8c9d0e1f2a3b4c5d6e7",
+                "reject"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adminNote\": \"Player arrived 30 minutes after reserved match time.\"\n}"
+            },
+            "description": "Reject a player refund claim with mandatory administrative justification."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Owner Payouts",
+      "item": [
+        {
+          "name": "List Owner Payouts",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/payouts?status=queued&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "payouts"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "queued",
+                  "description": "unpaid | queued | disbursed"
+                },
+                {
+                  "key": "ownerId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "List venue owner settlement calculations, net earnings, and platform commission breakdown."
+          }
+        },
+        {
+          "name": "Calculate Owner Payouts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/payouts/calculate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "payouts",
+                "calculate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startDate\": \"2026-07-01\",\n  \"endDate\": \"2026-07-31\"\n}"
+            },
+            "description": "Trigger automated platform-wide settlement generation for a targeted date window."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Disbursements",
+      "item": [
+        {
+          "name": "Batch Execute Disbursements",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/disbursements/execute",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "disbursements",
+                "execute"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payoutIds\": [\"66a8c9d0e1f2a3b4c5d6e7f8\"],\n  \"disbursementGateway\": \"bkash_merchant\",\n  \"note\": \"July 2026 Monthly Settlement\"\n}"
+            },
+            "description": "Batch disburse queued owner payout vouchers via connected MFS or Bank API integrations."
+          }
+        },
+        {
+          "name": "List Disbursements",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/disbursements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "disbursements"
+              ]
+            },
+            "description": "Retrieve disbursement execution log vouchers and accounting transaction records."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Ads & Banners",
+      "item": [
+        {
+          "name": "List Banner Ads",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/ads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "ads"
+              ]
+            },
+            "description": "List player mobile app hero banners and sponsored turf advertisement campaigns."
+          }
+        },
+        {
+          "name": "Create Banner Ad",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/ads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "ads"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Weekend Off-Peak Discount\",\n  \"imageUrl\": \"https://res.cloudinary.com/eturf/image/upload/v1234/weekend_banner.jpg\",\n  \"targetType\": \"external_link\",\n  \"targetUrl\": \"https://eturf.com/promo/weekend\",\n  \"position\": \"home_hero\",\n  \"displayOrder\": 2,\n  \"startDate\": \"2026-08-10T00:00:00.000Z\",\n  \"endDate\": \"2026-08-20T23:59:59.000Z\",\n  \"isActive\": true\n}"
+            },
+            "description": "Create a new in-app advertisement banner campaign."
+          }
+        },
+        {
+          "name": "Update Banner Ad",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/ads/66a9d0e1f2a3b4c5d6e7f8a9",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "ads",
+                "66a9d0e1f2a3b4c5d6e7f8a9"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false\n}"
+            },
+            "description": "Update banner campaign metadata, position, dates, or active status."
+          }
+        },
+        {
+          "name": "Delete Banner Ad",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/admin/ads/66a9d0e1f2a3b4c5d6e7f8a9",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "ads",
+                "66a9d0e1f2a3b4c5d6e7f8a9"
+              ]
+            },
+            "description": "Delete or archive an advertisement campaign."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Broadcast Notifications",
+      "item": [
+        {
+          "name": "Broadcast Push Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/notifications/broadcast",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "notifications",
+                "broadcast"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Flash Turf Offer!\",\n  \"body\": \"Get 20% flat discount on all Dhanmondi turfs tonight.\",\n  \"targetAudience\": \"players\",\n  \"city\": \"Dhaka\"\n}"
+            },
+            "description": "Send real-time targeted FCM push notifications to players, owners, or specific regional cities."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Support Disputes",
+      "item": [
+        {
+          "name": "List Support Disputes",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/disputes?status=in_review&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "disputes"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "in_review"
+                },
+                {
+                  "key": "severity",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List player vs owner dispute tickets."
+          }
+        },
+        {
+          "name": "Get Dispute Details",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/disputes/66ab0e1f2a3b4c5d6e7f8a9b",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "disputes",
+                "66ab0e1f2a3b4c5d6e7f8a9b"
+              ]
+            },
+            "description": "Fetch full dispute thread, messages, and evidence files."
+          }
+        },
+        {
+          "name": "Resolve Dispute Ticket",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/disputes/66ab0e1f2a3b4c5d6e7f8a9b/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "disputes",
+                "66ab0e1f2a3b4c5d6e7f8a9b",
+                "resolve"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolutionAction\": \"refund_player\",\n  \"resolutionNote\": \"Partial refund of 500 BDT issued to player due to early light failure.\"\n}"
+            },
+            "description": "Resolve dispute with mandatory decision action."
+          }
+        },
+        {
+          "name": "Post Dispute Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/disputes/66ab0e1f2a3b4c5d6e7f8a9b/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "disputes",
+                "66ab0e1f2a3b4c5d6e7f8a9b",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Admin has requested proof of lighting log from venue management.\"\n}"
+            },
+            "description": "Send an official admin response into the dispute conversation."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Security Audit Logs",
+      "item": [
+        {
+          "name": "Search Audit Logs",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/audit-logs?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "audit-logs"
+              ]
+            },
+            "description": "Searchable administrative security audit trail log."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Systems Health",
+      "item": [
+        {
+          "name": "Get Systems Health Status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/systems-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "systems-status"
+              ]
+            },
+            "description": "Real-time infrastructure performance, database connectivity, and gateway telemetry status."
+          }
+        }
+      ]
+    },
+    {
       "name": "Owner — Staff Management",
       "description": "Owner-only endpoints for managing staff accounts. Staff are users with role='staff' linked to the owner via employerId. Owners can grant/revoke any combination of the 4 delegated permission tokens.\n\nRequires authToken from an owner (or admin) account.",
       "item": [

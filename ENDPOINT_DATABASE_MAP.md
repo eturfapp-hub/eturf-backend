@@ -284,6 +284,86 @@ Immutable ledger of all point credits and redemptions. Source of truth for playe
 * **`referralId`** (`ObjectId` → `Referral`): Optional associated referral reference.
 * **`createdBy`** (`ObjectId` → `User`): Creator of the ledger entry.
 
+### 2.19 Refund Model (`Refund`)
+Player refund claim applications and administrative settlement decisions.
+* **`refundRef`** (`String`): Unique refund claim identifier (e.g. `RF-994821`).
+* **`bookingId`** (`ObjectId` → `Booking`): Original booking.
+* **`bookingRef`** (`String`): Booking reference snapshot.
+* **`playerId`** (`ObjectId` → `User`): Player applying for refund.
+* **`playerName` | `playerPhone` | `venueName`** (`String`): Metadata snapshots.
+* **`amount`** (`Number`): Requested refund BDT.
+* **`reasonCategory` | `reasonDetails`** (`String`): Reason code and optional detailed description.
+* **`evidencePhotos`** (`String[]`): Cloudinary upload image URLs.
+* **`status`** (`String`): `'pending' | 'approved' | 'rejected'`.
+* **`adminNote`** (`String`): Administrative justification notes.
+* **`approvedAt` | `rejectedAt`** (`Date`): Decision timestamps.
+
+### 2.20 Payout Model (`Payout`)
+Calculated owner settlement ledgers and commission breakdown.
+* **`payoutRef`** (`String`): Unique payout reference (e.g. `PAY-202607-012`).
+* **`ownerId`** (`ObjectId` → `User`): Target venue owner.
+* **`ownerName` | `ownerPhone` | `venueName`** (`String`): Metadata snapshots.
+* **`period`** (`String`): Settlement date range window.
+* **`totalBookings`** (`Number`): Total completed bookings inside period.
+* **`grossBookingValue`** (`Number`): Gross revenue generated.
+* **`platformCommission`** (`Number`): Platform cut withheld.
+* **`netPayoutAmount`** (`Number`): Net payable amount to venue owner.
+* **`payoutMethod`**: `{ type: String, accountNumber: String }`.
+* **`status`** (`String`): `'unpaid' | 'queued' | 'disbursed'`.
+* **`calculatedAt` | `disbursedAt`** (`Date`): Calculation and payment execution dates.
+
+### 2.21 Disbursement Model (`Disbursement`)
+Batch payout execution vouchers dispatched to payment gateways / banks.
+* **`disbursementRef`** (`String`): Unique batch disbursement voucher reference.
+* **`payoutIds`** (`ObjectId[]` → `Payout`): Included payout ObjectIds.
+* **`disbursementGateway`** (`String`): `'bkash_merchant' | 'nagad_b2c' | 'beftn_bank'`.
+* **`executedCount`** (`Number`): Count of processed payouts.
+* **`totalDisbursedAmount`** (`Number`): Cumulative BDT disbursed.
+* **`transactionVouchers`**: Array of `{ payoutId, trxId, status, disbursedAt }`.
+* **`executedBy`** (`ObjectId` → `User`): Admin user initiating the disbursement.
+
+### 2.22 Ad Model (`Ad`)
+Player mobile app promotional hero banners and sponsored turf campaigns.
+* **`title`** (`String`): Campaign title.
+* **`imageUrl`** (`String`): Cloudinary CDN banner image URL.
+* **`targetType`** (`String`): `'venue' | 'external_link' | 'pitch'`.
+* **`targetId`** (`ObjectId` → `Venue` / `Pitch`): Associated resource ID.
+* **`targetUrl`** (`String`): External destination link URL.
+* **`position`** (`String`): Display slot (defaults to `'home_hero'`).
+* **`displayOrder`** (`Number`): Sorting sequence order.
+* **`startDate` | `endDate`** (`Date`): Campaign active date window.
+* **`isActive`** (`Boolean`): Publication status toggle.
+
+### 2.23 Dispute Model (`Dispute`)
+Support ticket system for player vs venue owner conflict resolution.
+* **`ticketRef`** (`String`): Unique ticket reference identifier (e.g. `DSP-10042`).
+* **`bookingId`** (`ObjectId` → `Booking`): Associated booking reference (optional).
+* **`complainantRole`** (`String`): `'player' | 'owner'`.
+* **`playerId` | `ownerId`** (`ObjectId` → `User`): Disputing parties.
+* **`venueName` | `subject` | `issueCategory`** (`String`): Issue metadata.
+* **`severity`** (`String`): `'low' | 'medium' | 'high' | 'critical'`.
+* **`status`** (`String`): `'open' | 'in_review' | 'resolved'`.
+* **`resolutionAction`** (`String`): `'refund_player' | 'release_payout_to_owner' | 'split_settlement'`.
+* **`resolutionNote`** (`String`): Resolution reasoning summary.
+* **`messages`**: Thread array of `{ messageId, senderId, senderName, senderRole, message, sentAt }`.
+
+### 2.24 AuditLog Model (`AuditLog`)
+Administrative security trail for high-privilege actions.
+* **`actor`**: `{ _id, name, email, role }` snapshot.
+* **`action`** (`String`): Action identifier token (e.g. `VENUE_SUSPENDED`).
+* **`targetResource`** (`String`): Target entity descriptor.
+* **`ipAddress`** (`String`): Request IP address.
+* **`metadata`** (`Object`): Arbitrary contextual payload details.
+* **`timestamp`** (`Date`): Event logging date.
+
+### 2.25 Incident Model (`Incident`)
+System health telemetry and infrastructure incidents tracker.
+* **`incidentId`** (`String`): Incident reference code (e.g. `INC-881`).
+* **`component`** (`String`): Target component name.
+* **`title`** (`String`): Incident summary.
+* **`status`** (`String`): `'investigating' | 'identified' | 'monitoring' | 'resolved'`.
+* **`occurredAt` | `resolvedAt`** (`Date`): Outage duration timestamps.
+
 ---
 
 ## 3. Endpoints to Database Mapping Matrix
@@ -505,6 +585,57 @@ Immutable ledger of all point credits and redemptions. Source of truth for playe
 | **`POST`** | `/` | Admin | Creates a `global` coupon usable on any booking. | `Promotion` | **Create**: Inserts Promotion with `scope: 'global'`. |
 | **`PATCH`** | `/:couponId` | Admin | Edits or deactivates a global coupon. | `Promotion` | **Update**: Mutates coupon fields. |
 | **`DELETE`** | `/:couponId` | Admin | Deletes an unused global coupon. | `Promotion` | **Delete**: Removes Promotion if `usedCount === 0`, else `409`. |
+
+#### Refunds (`/api/v1/admin/refunds`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Lists player refund claim applications with search and status queue filtering. | `Refund` | **Read**: Queries Refund records. |
+| **`GET`** | `/:refundId` | Admin | Get comprehensive detail view of a refund claim including original booking metadata. | `Refund`, `Booking` | **Read**: Reads Refund and associated Booking. |
+| **`PUT`** | `/:refundId/approve` | Admin | Approve player refund claim and update booking payment status. | `Refund`, `Booking` | **Update**: Sets Refund status to `'approved'`, Booking payment to `'refunded'`. |
+| **`PUT`** | `/:refundId/reject` | Admin | Reject player refund claim with justification. | `Refund` | **Update**: Sets Refund status to `'rejected'`. |
+
+#### Owner Payouts Queue (`/api/v1/admin/payouts`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Lists venue owner settlement calculations and commission breakdown. | `Payout` | **Read**: Queries Payout records. |
+| **`POST`** | `/calculate` | Admin | Triggers automated platform-wide settlement generation for a date window. | `Payout`, `Booking`, `PayoutMethod`, `PlatformConfig` | **Create**: Generates new Payout documents. |
+
+#### Payment Execution & Disbursements (`/api/v1/admin/disbursements`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`POST`** | `/execute` | Admin | Batch disburse queued owner payout vouchers via MFS/Bank. | `Disbursement`, `Payout` | **Create**: Inserts Disbursement log.<br>**Update**: Marks Payout status as `'disbursed'`. |
+| **`GET`** | `/` | Admin | Retrieve disbursement execution log vouchers. | `Disbursement` | **Read**: Queries Disbursement records. |
+
+#### Ads & Banners (`/api/v1/admin/ads`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | List player mobile app hero banners and sponsored turf advertisement campaigns. | `Ad` | **Read**: Fetches Ad documents. |
+| **`POST`** | `/` | Admin | Create a new in-app advertisement banner campaign. | `Ad` | **Create**: Instantiates new Ad document. |
+| **`PUT`** | `/:adId` | Admin | Update banner campaign metadata, position, dates, or active status. | `Ad` | **Update**: Mutates Ad fields. |
+| **`DELETE`** | `/:adId` | Admin | Delete or archive an advertisement campaign. | `Ad` | **Delete**: Removes Ad document. |
+
+#### Push Broadcast Notifications (`/api/v1/admin/notifications`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`POST`** | `/broadcast` | Admin | Send real-time targeted FCM push notifications to players, owners, or specific cities. | `Notification`, `Device`, `User` | **Create**: Bulk creates Notification records.<br>**Read**: Fetches Device FCM tokens. |
+
+#### Support Tickets & Disputes (`/api/v1/admin/disputes`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | List player vs owner dispute tickets. | `Dispute` | **Read**: Queries Dispute records. |
+| **`GET`** | `/:disputeId` | Admin | Fetch full dispute thread, messages, and evidence files. | `Dispute` | **Read**: Fetches specific Dispute ticket. |
+| **`PUT`** | `/:disputeId/resolve` | Admin | Resolve dispute with mandatory decision action. | `Dispute`, `Booking` | **Update**: Sets status to `'resolved'`, optionally marks Booking payment as `'refunded'`. |
+| **`POST`** | `/:disputeId/messages` | Admin | Send an official admin response into the dispute conversation. | `Dispute` | **Update**: Pushes message into `messages` array. |
+
+#### Security Audit Logs (`/api/v1/admin/audit-logs`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Searchable administrative security audit trail log. | `AuditLog` | **Read**: Queries AuditLog records. |
+
+#### Systems Health Telemetry (`/api/v1/admin/systems-status`)
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/` | Admin | Real-time infrastructure performance, database connectivity, and telemetry status. | `Incident` | **Read**: Queries recent Incident logs and checks Mongoose connection state. |
 
 ---
 
