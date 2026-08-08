@@ -7,13 +7,17 @@ export type StaffPermission =
   | 'manage_profile'   // Edit venue details, upload cover/gallery photos
   | 'manage_pitches'   // Create, update, or disable pitches
   | 'request_pricing'  // Submit price change requests for admin approval
-  | 'view_financials'; // View payout methods, schedule and report summaries
+  | 'view_financials'  // View payout methods, schedule and report summaries
+  | 'manage_reviews'   // View and respond to player reviews
+  | 'manage_promotions'; // Create/edit venue- and slot-scoped coupons
 
 export const STAFF_PERMISSIONS: StaffPermission[] = [
   'manage_profile',
   'manage_pitches',
   'request_pricing',
   'view_financials',
+  'manage_reviews',
+  'manage_promotions',
 ];
 
 // ─── Staff Assignment Status ──────────────────────────────────────────────────

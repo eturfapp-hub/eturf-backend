@@ -89,6 +89,9 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     paymentStatus: body.paymentStatus,
     paymentMethod: 'cash',
     isManual: true,
+    category: body.category,
+    teamName: body.teamName,
+    phone: body.phone,
   });
 
   res.status(201).json(new ApiResponse(201, { booking }));

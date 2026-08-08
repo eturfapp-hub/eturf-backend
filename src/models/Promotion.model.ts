@@ -1,4 +1,6 @@
-import { Schema, model, Document } from 'mongoose';
+import { Schema, model, Document, Types } from 'mongoose';
+
+export type PromotionScope = 'global' | 'owner' | 'venue' | 'slot';
 
 export interface IPromotion extends Document {
   code: string;
@@ -10,6 +12,13 @@ export interface IPromotion extends Document {
   usedCount: number;
   expiresAt?: Date;
   isActive: boolean;
+  scope: PromotionScope;
+  // Denormalized owner, set for every non-global scope so an owner's coupons
+  // (across all their venues) can be listed with a single ownerId query.
+  ownerId?: Types.ObjectId;
+  venueId?: Types.ObjectId;
+  slotId?: Types.ObjectId;
+  isPublic: boolean;
 }
 
 const promotionSchema = new Schema<IPromotion>(
@@ -23,8 +32,15 @@ const promotionSchema = new Schema<IPromotion>(
     usedCount: { type: Number, default: 0 },
     expiresAt: Date,
     isActive: { type: Boolean, default: true },
+    scope: { type: String, enum: ['global', 'owner', 'venue', 'slot'], required: true, default: 'global' },
+    ownerId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    venueId: { type: Schema.Types.ObjectId, ref: 'Venue', index: true },
+    slotId: { type: Schema.Types.ObjectId, ref: 'Slot' },
+    isPublic: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
+
+promotionSchema.index({ ownerId: 1, scope: 1 });
 
 export const Promotion = model<IPromotion>('Promotion', promotionSchema);

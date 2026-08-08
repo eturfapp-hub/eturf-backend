@@ -113,6 +113,8 @@ async function seed() {
       maxUses: 1000,
       usedCount: 142,
       isActive: true,
+      scope: 'global',
+      isPublic: true,
     },
     {
       code: 'ETURF50',
@@ -123,6 +125,8 @@ async function seed() {
       maxUses: 500,
       usedCount: 230,
       isActive: true,
+      scope: 'global',
+      isPublic: true,
     },
     {
       code: 'TURFWARS',
@@ -133,6 +137,8 @@ async function seed() {
       maxUses: 200,
       usedCount: 45,
       isActive: true,
+      scope: 'global',
+      isPublic: true,
     },
   ]);
 
@@ -274,7 +280,7 @@ async function seed() {
     referralCode: 'PITCH-PLAYR-01',
     totalPoints: 240,
     totalBookings: 14,
-    profilePhoto: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400',
+    avatar: { publicId: 'eturf/seed/player1', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400' },
     address: { street: 'House 12, Road 5', area: 'Banani', city: 'Dhaka', landmark: 'Near Kemal Ataturk Ave' },
     location: { type: 'Point', coordinates: [90.4043, 23.7937] },
   });
@@ -291,7 +297,7 @@ async function seed() {
     referredBy: player1._id,
     totalPoints: 90,
     totalBookings: 6,
-    profilePhoto: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&q=80&w=400',
+    avatar: { publicId: 'eturf/seed/player2', url: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&q=80&w=400' },
     address: { street: 'Road 27, House 88', area: 'Dhanmondi', city: 'Dhaka', landmark: 'Near Rapa Plaza' },
     location: { type: 'Point', coordinates: [90.3734, 23.7461] },
   });
@@ -321,7 +327,7 @@ async function seed() {
     referralCode: 'PITCH-PLAYR-04',
     totalPoints: 180,
     totalBookings: 9,
-    profilePhoto: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=400',
+    avatar: { publicId: 'eturf/seed/player4', url: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=400' },
     city: 'Dhaka',
     address: { street: 'Road 11', area: 'Gulshan 1', city: 'Dhaka', landmark: 'Near DCC Market' },
     location: { type: 'Point', coordinates: [90.4162, 23.7806] },
@@ -594,6 +600,19 @@ async function seed() {
       mfsPhone: '01700000004',
     },
     {
+      ownerId: owner2._id,
+      type: 'bank',
+      isActive: true,
+      isDefault: false,
+      verificationStatus: 'pending',
+      settlementCycle: 'Weekly',
+      bankName: 'City Bank PLC',
+      accountHolderName: 'Tanvir Hossain',
+      accountNumber: '210098765432',
+      routingNumber: '225270142',
+      branchName: 'Uttara Branch',
+    },
+    {
       ownerId: owner3._id,
       type: 'bank',
       isActive: true,
@@ -737,8 +756,11 @@ async function seed() {
         ownerPayout: Math.round(slot.price * 0.85),
         status: 'completed',
         paymentStatus: 'paid',
-        paymentMethod: completedIndex % 2 === 0 ? 'bkash' : 'nagad',
-        paymentRef: `${completedIndex % 2 === 0 ? 'BKASH' : 'NAGAD'}-TRX-${880000 + completedIndex}`,
+        paymentMethod: completedIndex % 5 === 0 ? 'cash' : completedIndex % 2 === 0 ? 'bkash' : 'nagad',
+        paymentRef:
+          completedIndex % 5 === 0
+            ? undefined
+            : `${completedIndex % 2 === 0 ? 'BKASH' : 'NAGAD'}-TRX-${880000 + completedIndex}`,
         hasReview: completedIndex % 2 === 0,
         isManual: completedIndex % 5 === 0,
         createdAt: bookingDate,
@@ -750,12 +772,13 @@ async function seed() {
       await slot.save();
 
       if (completedIndex % 2 === 0) {
-        const overallRating = 4 + (completedIndex % 2);
+        const overallRating = completedIndex % 8 === 0 ? 2 : 4 + (completedIndex % 3 === 0 ? 1 : 0);
         const reviewDate = new Date(`${slot.date}T22:00:00Z`);
+        const hasOwnerReply = completedIndex % 4 === 0;
         await Review.create({
           playerId: player._id,
           playerName: player.name,
-          playerPhoto: player1.avatar?.url ?? '',
+          playerPhoto: player.avatar?.url ?? '',
           bookingId: booking._id,
           venueId: venue._id,
           matchType: completedIndex % 2 === 0 ? '5v5 Friendly Match' : '7v7 Tournament Match',
@@ -763,12 +786,21 @@ async function seed() {
           isVerifiedBooking: true,
           authenticityRating: overallRating,
           visibilityRating: overallRating,
-          hygieneRating: 4,
+          hygieneRating: overallRating >= 4 ? 4 : 3,
           facilityRating: overallRating,
-          serviceRating: 5,
+          serviceRating: overallRating >= 4 ? 5 : 3,
           overallRating,
           comment: sampleComments[completedIndex % sampleComments.length],
           highlightPhotos: completedIndex % 3 === 0 ? ['https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800'] : [],
+          ownerResponse: hasOwnerReply
+            ? {
+                comment:
+                  overallRating <= 2
+                    ? 'Thank you for the honest feedback — we have addressed the lighting/maintenance issue and would love to have you back.'
+                    : 'Thanks so much for the kind words! Looking forward to hosting your next match.',
+                respondedAt: new Date(reviewDate.getTime() + 2 * 86400000),
+              }
+            : undefined,
           createdAt: reviewDate,
           updatedAt: reviewDate,
         });
@@ -1072,13 +1104,13 @@ async function seed() {
 
   const staffAssignmentsData: any[] = [];
 
-  // staffManager1 → owner1 venues (manage_profile, manage_pitches, view_financials)
+  // staffManager1 → owner1 venues (manage_profile, manage_pitches, view_financials, manage_reviews)
   for (const venue of owner1Venues) {
     staffAssignmentsData.push({
       staffId: staffManager1._id,
       venueId: venue._id,
       invitedBy: owner1._id,
-      permissions: ['manage_profile', 'manage_pitches', 'view_financials'],
+      permissions: ['manage_profile', 'manage_pitches', 'view_financials', 'manage_reviews'],
       status: 'active',
       joinedAt: new Date(),
     });
@@ -1102,23 +1134,24 @@ async function seed() {
       staffId: staffManager2._id,
       venueId: venue._id,
       invitedBy: owner2._id,
-      permissions: ['manage_profile', 'manage_pitches', 'view_financials', 'request_pricing'],
+      permissions: ['manage_profile', 'manage_pitches', 'view_financials', 'request_pricing', 'manage_reviews'],
       status: 'active',
       joinedAt: new Date(),
     });
   }
 
-  // staffCashier3 → owner3 venues (manage_pitches only)
-  for (const venue of owner3Venues) {
+  // staffCashier3 → owner3 venues (manage_pitches only). Second venue seeded as
+  // suspended so the Team tab's activate/suspend toggle has a real example to show.
+  owner3Venues.forEach((venue, i) => {
     staffAssignmentsData.push({
       staffId: staffCashier3._id,
       venueId: venue._id,
       invitedBy: owner3._id,
       permissions: ['manage_pitches'],
-      status: 'active',
+      status: i === 0 ? 'active' : 'suspended',
       joinedAt: new Date(),
     });
-  }
+  });
 
   if (staffAssignmentsData.length > 0) {
     await StaffAssignment.insertMany(staffAssignmentsData);
@@ -1127,14 +1160,21 @@ async function seed() {
 
   // ── Device seeding ────────────────────────────────────────────────────────────
   console.log('📱 Seeding Device records...');
-  await Device.insertMany([
+  const deviceRecords = [
     {
       userId: owner1._id,
-      deviceId: 'seed-device-owner1',
+      deviceId: 'seed-device-owner1-mobile',
       platform: 'android',
-      pushToken: 'seed-push-token-owner1',
+      pushToken: 'seed-push-token-owner1-mobile',
       appVersion: '1.2.0',
       lastSeen: new Date(),
+    },
+    {
+      userId: owner1._id,
+      deviceId: 'seed-device-owner1-web',
+      platform: 'web',
+      appVersion: '1.2.0',
+      lastSeen: new Date(Date.now() - 3 * 3600000),
     },
     {
       userId: owner2._id,
@@ -1144,8 +1184,24 @@ async function seed() {
       appVersion: '1.2.0',
       lastSeen: new Date(),
     },
-  ]);
-  console.log('  ✅ 2 Device records created');
+    {
+      userId: owner3._id,
+      deviceId: 'seed-device-owner3-web',
+      platform: 'web',
+      appVersion: '1.2.0',
+      lastSeen: new Date(Date.now() - 86400000),
+    },
+    {
+      userId: staffManager1._id,
+      deviceId: 'seed-device-staff-manager1',
+      platform: 'android',
+      pushToken: 'seed-push-token-staff-manager1',
+      appVersion: '1.2.0',
+      lastSeen: new Date(Date.now() - 2 * 86400000),
+    },
+  ];
+  await Device.insertMany(deviceRecords);
+  console.log(`  ✅ ${deviceRecords.length} Device records created`);
 
   // ── PointHistory seeding ──────────────────────────────────────────────────────
   console.log('🎯 Seeding PointHistory records...');

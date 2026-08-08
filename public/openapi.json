@@ -7,11 +7,11 @@
     "contact": {
       "name": "Eturf API Support",
       "email": "api-support@eturfbd.com",
-      "url": "https://eturfbd.com"
+      "url": "https://eturf.app"
     },
     "license": {
       "name": "Proprietary / All Rights Reserved",
-      "url": "https://eturfbd.com/terms"
+      "url": "https://eturf.app/terms"
     }
   },
   "servers": [
@@ -271,9 +271,7 @@
           },
           "errors": {
             "type": "array",
-            "items": {
-              
-            }
+            "items": {}
           },
           "data": {
             "type": "null"
@@ -299,6 +297,7 @@
           },
           "phone": {
             "type": "string",
+            "description": "Phone number in E.164 format",
             "example": "+8801712345678"
           },
           "phoneVerified": {
@@ -307,15 +306,34 @@
           },
           "name": {
             "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
             "example": "Tanvir Ahmed"
           },
           "username": {
             "type": "string",
-            "example": "tanvir"
+            "minLength": 3,
+            "maxLength": 30,
+            "example": "tanvir_ahmed"
           },
-          "profilePhoto": {
-            "type": "string",
-            "example": "https://res.cloudinary.com/eturf/image/upload/avatar.jpg"
+          "avatar": {
+            "type": "object",
+            "properties": {
+              "publicId": {
+                "type": "string",
+                "example": "eturf/users/avatar_abc123"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "example": "https://res.cloudinary.com/eturf/image/upload/v1/avatar_abc123.jpg"
+              }
+            },
+            "required": [
+              "publicId",
+              "url"
+            ],
+            "description": "Avatar image with Cloudinary/S3 reference"
           },
           "email": {
             "type": "string",
@@ -332,6 +350,27 @@
             ],
             "description": "User role in the system",
             "example": "player"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "blocked",
+              "suspended",
+              "pending",
+              "deleted"
+            ],
+            "description": "Account status — replaces the old isBlocked boolean",
+            "example": "active"
+          },
+          "isVerified": {
+            "type": "boolean",
+            "default": false
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Soft-delete timestamp"
           },
           "city": {
             "type": "string",
@@ -355,6 +394,10 @@
               "landmark": {
                 "type": "string",
                 "example": "Near Banani Lake"
+              },
+              "country": {
+                "type": "string",
+                "example": "Bangladesh"
               }
             }
           },
@@ -389,21 +432,9 @@
               "coordinates"
             ]
           },
-          "isVerified": {
-            "type": "boolean",
-            "default": false
-          },
-          "isBlocked": {
-            "type": "boolean",
-            "default": false
-          },
-          "fcmToken": {
-            "type": "string",
-            "example": "fcm_token_xyz123"
-          },
           "referralCode": {
             "type": "string",
-            "example": "ETURF100"
+            "example": "PITCH-ABCD-XY"
           },
           "referredBy": {
             "type": "string",
@@ -412,23 +443,27 @@
           },
           "totalPoints": {
             "type": "number",
-            "default": 0
+            "default": 0,
+            "description": "Cached points total — source of truth is PointHistory"
           },
           "totalBookings": {
             "type": "number",
-            "default": 0
+            "default": 0,
+            "description": "Cached booking count — source of truth is Booking collection"
           },
           "lastSeen": {
             "type": "string",
             "format": "date-time"
           },
-          "currentMatchId": {
+          "lastLoginAt": {
             "type": "string",
-            "example": "66a1b2c3d4e5f6a7b8c9d0e9"
+            "format": "date-time",
+            "description": "Timestamp of last successful login"
           },
-          "hasOwnerAccount": {
-            "type": "boolean",
-            "default": false
+          "loginCount": {
+            "type": "number",
+            "default": 0,
+            "description": "Number of times the user has logged in"
           },
           "favorites": {
             "type": "array",
@@ -458,6 +493,7 @@
           "_id",
           "name",
           "role",
+          "status",
           "referralCode"
         ]
       },
@@ -932,6 +968,22 @@
             "type": "boolean",
             "default": false
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "walk-in",
+              "maintenance"
+            ],
+            "example": "walk-in"
+          },
+          "teamName": {
+            "type": "string",
+            "example": "Walk-in"
+          },
+          "phone": {
+            "type": "string",
+            "example": "01712345678"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -1047,6 +1099,23 @@
               "type": "string"
             },
             "default": []
+          },
+          "ownerResponse": {
+            "type": "object",
+            "properties": {
+              "comment": {
+                "type": "string",
+                "example": "Thank you for the feedback! We have fixed the lighting issue."
+              },
+              "respondedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "comment",
+              "respondedAt"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -1706,6 +1775,15 @@
                     "format": "email",
                     "description": "User registered or target email address",
                     "example": "tanvir@example.com"
+                  },
+                  "targetApp": {
+                    "type": "string",
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   }
                 },
                 "required": [
@@ -1722,6 +1800,15 @@
                     "format": "email",
                     "description": "User registered or target email address",
                     "example": "tanvir@example.com"
+                  },
+                  "targetApp": {
+                    "type": "string",
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   }
                 },
                 "required": [
@@ -1771,15 +1858,21 @@
                     "maxLength": 6,
                     "example": "584920"
                   },
-                  "fcmToken": {
+                  "targetApp": {
                     "type": "string",
-                    "example": "fcm_token_sample123"
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   },
-                  "deviceName": {
+                  "deviceId": {
                     "type": "string",
-                    "example": "iPhone 15 Pro"
+                    "description": "Client-generated unique device identifier",
+                    "example": "device_uuid_abc123"
                   },
-                  "deviceType": {
+                  "platform": {
                     "type": "string",
                     "enum": [
                       "ios",
@@ -1788,9 +1881,18 @@
                     ],
                     "example": "ios"
                   },
+                  "pushToken": {
+                    "type": "string",
+                    "description": "FCM/APNs push token for this device",
+                    "example": "fcm_or_apns_push_token_xyz"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "example": "1.2.3"
+                  },
                   "referralCode": {
                     "type": "string",
-                    "example": "ETURF100"
+                    "example": "PITCH-ABCD-XY"
                   }
                 },
                 "required": [
@@ -1814,15 +1916,21 @@
                     "maxLength": 6,
                     "example": "584920"
                   },
-                  "fcmToken": {
+                  "targetApp": {
                     "type": "string",
-                    "example": "fcm_token_sample123"
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   },
-                  "deviceName": {
+                  "deviceId": {
                     "type": "string",
-                    "example": "iPhone 15 Pro"
+                    "description": "Client-generated unique device identifier",
+                    "example": "device_uuid_abc123"
                   },
-                  "deviceType": {
+                  "platform": {
                     "type": "string",
                     "enum": [
                       "ios",
@@ -1831,9 +1939,18 @@
                     ],
                     "example": "ios"
                   },
+                  "pushToken": {
+                    "type": "string",
+                    "description": "FCM/APNs push token for this device",
+                    "example": "fcm_or_apns_push_token_xyz"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "example": "1.2.3"
+                  },
                   "referralCode": {
                     "type": "string",
-                    "example": "ETURF100"
+                    "example": "PITCH-ABCD-XY"
                   }
                 },
                 "required": [
@@ -1879,6 +1996,15 @@
                     "type": "string",
                     "minLength": 6,
                     "example": "01712345678"
+                  },
+                  "targetApp": {
+                    "type": "string",
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   }
                 },
                 "required": [
@@ -1899,6 +2025,15 @@
                     "type": "string",
                     "minLength": 6,
                     "example": "01712345678"
+                  },
+                  "targetApp": {
+                    "type": "string",
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   }
                 },
                 "required": [
@@ -1950,19 +2085,32 @@
                     "maxLength": 6,
                     "example": "584920"
                   },
-                  "fcmToken": {
-                    "type": "string"
+                  "targetApp": {
+                    "type": "string",
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   },
-                  "deviceName": {
-                    "type": "string"
+                  "deviceId": {
+                    "type": "string",
+                    "example": "device_uuid_abc123"
                   },
-                  "deviceType": {
+                  "platform": {
                     "type": "string",
                     "enum": [
                       "ios",
                       "android",
                       "web"
                     ]
+                  },
+                  "pushToken": {
+                    "type": "string"
+                  },
+                  "appVersion": {
+                    "type": "string"
                   },
                   "referralCode": {
                     "type": "string"
@@ -1994,19 +2142,32 @@
                     "maxLength": 6,
                     "example": "584920"
                   },
-                  "fcmToken": {
-                    "type": "string"
+                  "targetApp": {
+                    "type": "string",
+                    "enum": [
+                      "player",
+                      "owner"
+                    ],
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "example": "owner"
                   },
-                  "deviceName": {
-                    "type": "string"
+                  "deviceId": {
+                    "type": "string",
+                    "example": "device_uuid_abc123"
                   },
-                  "deviceType": {
+                  "platform": {
                     "type": "string",
                     "enum": [
                       "ios",
                       "android",
                       "web"
                     ]
+                  },
+                  "pushToken": {
+                    "type": "string"
+                  },
+                  "appVersion": {
+                    "type": "string"
                   },
                   "referralCode": {
                     "type": "string"
@@ -2052,10 +2213,10 @@
         }
       }
     },
-    "/api/v1/auth/fcm-token": {
-      "post": {
-        "summary": "Update Device Firebase FCM Push Token",
-        "description": "Updates active device FCM token for push notification delivery.",
+    "/api/v1/auth/push-token": {
+      "put": {
+        "summary": "Register or Update Device Push Token",
+        "description": "Registers or updates active device platform push token (FCM/APNs) for multi-device push notification delivery.",
         "tags": [
           "Authentication"
         ],
@@ -2070,14 +2231,34 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "fcmToken": {
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "device_uuid_abc123"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ],
+                    "example": "android"
+                  },
+                  "pushToken": {
                     "type": "string",
                     "minLength": 1,
                     "example": "new_fcm_push_token_xyz"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "example": "1.2.3"
                   }
                 },
                 "required": [
-                  "fcmToken"
+                  "deviceId",
+                  "platform",
+                  "pushToken"
                 ]
               }
             },
@@ -2085,14 +2266,130 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "fcmToken": {
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "device_uuid_abc123"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ],
+                    "example": "android"
+                  },
+                  "pushToken": {
                     "type": "string",
                     "minLength": 1,
                     "example": "new_fcm_push_token_xyz"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "example": "1.2.3"
                   }
                 },
                 "required": [
-                  "fcmToken"
+                  "deviceId",
+                  "platform",
+                  "pushToken"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/fcm-token": {
+      "put": {
+        "summary": "Update Device Firebase FCM Push Token (Deprecated)",
+        "description": "Legacy endpoint. Use PUT /api/v1/auth/push-token instead.",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "device_uuid_abc123"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ],
+                    "example": "android"
+                  },
+                  "pushToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "new_fcm_push_token_xyz"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "example": "1.2.3"
+                  }
+                },
+                "required": [
+                  "deviceId",
+                  "platform",
+                  "pushToken"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "device_uuid_abc123"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ],
+                    "example": "android"
+                  },
+                  "pushToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "new_fcm_push_token_xyz"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "example": "1.2.3"
+                  }
+                },
+                "required": [
+                  "deviceId",
+                  "platform",
+                  "pushToken"
                 ]
               }
             }
@@ -2412,6 +2709,10 @@
                   "date": {
                     "type": "string",
                     "example": "2026-08-01"
+                  },
+                  "couponCode": {
+                    "type": "string",
+                    "example": "WELCOME100"
                   }
                 },
                 "required": [
@@ -2444,6 +2745,10 @@
                   "date": {
                     "type": "string",
                     "example": "2026-08-01"
+                  },
+                  "couponCode": {
+                    "type": "string",
+                    "example": "WELCOME100"
                   }
                 },
                 "required": [
@@ -2625,6 +2930,57 @@
           },
           "401": {
             "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/validate-coupon": {
+      "post": {
+        "summary": "Validate a Coupon Code Against a Slot",
+        "description": "Checks a coupon code against a specific slot before checkout and returns the discount preview. Accepts global, owner-wide, venue-scoped, and slot-scoped coupons.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slotId": {
+                    "type": "string",
+                    "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+                  },
+                  "code": {
+                    "type": "string",
+                    "example": "WELCOME100"
+                  }
+                },
+                "required": [
+                  "slotId",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
           }
         }
       }
@@ -3138,13 +3494,24 @@
     "/api/v1/profile/offers": {
       "get": {
         "summary": "Get Promotional Offers & Discounts",
-        "description": "Returns available promo codes and turf discount coupons.",
+        "description": "Returns publicly listed active promo codes. Always includes global offers; pass venueId to also include that venue's owner-wide, venue-scoped, and slot-scoped public coupons.",
         "tags": [
           "Player - Profile"
         ],
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": false,
+            "name": "venueId",
+            "in": "query"
           }
         ],
         "responses": {
@@ -4386,8 +4753,8 @@
     },
     "/api/v1/owner/staff/permissions": {
       "get": {
-        "summary": "List System Permission Tokens for Staff Delegation",
-        "description": "Returns available delegated permission tokens (manage_profile, manage_pitches, request_pricing, view_financials).",
+        "summary": "List Available Staff Permission Tokens",
+        "description": "Returns the full dictionary of permission keys, human-readable labels, and operational scope descriptions.",
         "tags": [
           "Owner - Staff Management"
         ],
@@ -4399,12 +4766,6 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"
-          },
-          "401": {
-            "$ref": "#/components/responses/401_Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/403_Forbidden"
           }
         }
       }
@@ -4432,16 +4793,57 @@
             "$ref": "#/components/responses/403_Forbidden"
           }
         }
-      },
-      "post": {
-        "summary": "Invite / Create New Staff Member",
-        "description": "Provisions a staff user linked to the caller with delegated permission tokens.",
+      }
+    },
+    "/api/v1/owner/venues/{venueId}/staff": {
+      "get": {
+        "summary": "List Venue Staff Assignments",
+        "description": "Lists all active, invited, or suspended staff assignments for a specific venue.",
         "tags": [
           "Owner - Staff Management"
         ],
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Invite / Assign Staff to Venue",
+        "description": "Creates a venue-scoped StaffAssignment for a staff member with explicit permission tokens.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
           }
         ],
         "requestBody": {
@@ -4502,10 +4904,10 @@
         }
       }
     },
-    "/api/v1/owner/staff/{staffId}": {
+    "/api/v1/owner/venues/{venueId}/staff/{staffId}": {
       "get": {
-        "summary": "Get Staff Member Profile & Permissions",
-        "description": "Fetches profile, assigned employer, and active permission tokens of a single staff user.",
+        "summary": "Get Venue Staff Assignment Details",
+        "description": "Fetches profile, venue assignment details, and active delegated permissions of a single staff member.",
         "tags": [
           "Owner - Staff Management"
         ],
@@ -4515,6 +4917,15 @@
           }
         ],
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
           {
             "schema": {
               "type": "string",
@@ -4535,8 +4946,8 @@
         }
       },
       "delete": {
-        "summary": "Revoke Staff Access",
-        "description": "Revokes staff access, clears employerId/permissions, and demotes user account back to player role.",
+        "summary": "Revoke Staff Venue Assignment",
+        "description": "Revokes staff assignment for this venue. If no other active assignments remain, demotes user account back to player role.",
         "tags": [
           "Owner - Staff Management"
         ],
@@ -4546,6 +4957,15 @@
           }
         ],
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
           {
             "schema": {
               "type": "string",
@@ -4566,10 +4986,10 @@
         }
       }
     },
-    "/api/v1/owner/staff/{staffId}/permissions": {
+    "/api/v1/owner/venues/{venueId}/staff/{staffId}/permissions": {
       "put": {
         "summary": "Update Staff Delegated Permissions",
-        "description": "Replaces active permission tokens for a hired staff member.",
+        "description": "Replaces active permission tokens for a staff member at this venue.",
         "tags": [
           "Owner - Staff Management"
         ],
@@ -4579,6 +4999,15 @@
           }
         ],
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
           {
             "schema": {
               "type": "string",
@@ -4625,6 +5054,576 @@
           },
           "404": {
             "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/venues/{venueId}/staff/{staffId}/status": {
+      "put": {
+        "summary": "Update Staff Assignment Status",
+        "description": "Activates or suspends a staff member assignment for a venue.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a50c3585ec1996d1327960"
+            },
+            "required": true,
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "suspended"
+                    ],
+                    "example": "active"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/reviews/{venueId}": {
+      "get": {
+        "summary": "List Venue Reviews",
+        "description": "Fetches paginated player reviews for a venue owned/managed by the authenticated user.",
+        "tags": [
+          "Owner - Reviews"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "1"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "10"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/reviews/{venueId}/{reviewId}/respond": {
+      "post": {
+        "summary": "Respond to a Player Review",
+        "description": "Adds or updates the owner/staff reply to a player review on this venue.",
+        "tags": [
+          "Owner - Reviews"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": true,
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e6"
+            },
+            "required": true,
+            "name": "reviewId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "example": "Thank you for the feedback! We have fixed the lighting issue."
+                  }
+                },
+                "required": [
+                  "comment"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/coupons": {
+      "get": {
+        "summary": "List Owner/Venue/Slot Coupons",
+        "description": "Lists coupons the caller manages. Owners see all their owner-wide coupons; pass venueId to also include coupons scoped to that venue/its slots. Staff must pass venueId and hold the manage_promotions permission for it.",
+        "tags": [
+          "Owner - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+            },
+            "required": false,
+            "name": "venueId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Owner/Venue/Slot Coupon",
+        "description": "Creates a coupon scoped to 'owner' (all of the caller's venues), 'venue', or 'slot'. Venue/slot scopes require ownership of that venue (or delegated manage_promotions permission for staff); owner scope is restricted to the owner role.",
+        "tags": [
+          "Owner - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "owner"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "example": "MYTURF10"
+                      },
+                      "title": {
+                        "type": "string",
+                        "example": "10% Off All My Grounds"
+                      },
+                      "subtitle": {
+                        "type": "string",
+                        "example": "Valid across every venue I own"
+                      },
+                      "discount": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "percentage",
+                          "fixed"
+                        ],
+                        "example": "percentage"
+                      },
+                      "maxUses": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 100
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "isPublic": {
+                        "type": "boolean",
+                        "example": true
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "code",
+                      "title",
+                      "discount",
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "venue"
+                        ]
+                      },
+                      "venueId": {
+                        "type": "string",
+                        "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                      },
+                      "code": {
+                        "type": "string",
+                        "example": "GROUND50"
+                      },
+                      "title": {
+                        "type": "string",
+                        "example": "50 BDT Off This Ground"
+                      },
+                      "subtitle": {
+                        "type": "string"
+                      },
+                      "discount": {
+                        "type": "number",
+                        "example": 50
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "percentage",
+                          "fixed"
+                        ],
+                        "example": "fixed"
+                      },
+                      "maxUses": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "isPublic": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "venueId",
+                      "code",
+                      "title",
+                      "discount",
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "slot"
+                        ]
+                      },
+                      "venueId": {
+                        "type": "string",
+                        "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                      },
+                      "slotId": {
+                        "type": "string",
+                        "example": "66a1b2c3d4e5f6a7b8c9d0e4"
+                      },
+                      "code": {
+                        "type": "string",
+                        "example": "SLOTDEAL"
+                      },
+                      "title": {
+                        "type": "string",
+                        "example": "Off-Peak Slot Special"
+                      },
+                      "subtitle": {
+                        "type": "string"
+                      },
+                      "discount": {
+                        "type": "number",
+                        "example": 20
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "percentage",
+                          "fixed"
+                        ],
+                        "example": "percentage"
+                      },
+                      "maxUses": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "isPublic": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "venueId",
+                      "slotId",
+                      "code",
+                      "title",
+                      "discount",
+                      "type"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/coupons/{couponId}": {
+      "patch": {
+        "summary": "Update Owner/Venue/Slot Coupon",
+        "description": "Edits title, discount, usage limit, expiry, visibility, or active status of a coupon the caller manages.",
+        "tags": [
+          "Owner - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0f1"
+            },
+            "required": true,
+            "name": "couponId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "subtitle": {
+                    "type": "string"
+                  },
+                  "discount": {
+                    "type": "number"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "percentage",
+                      "fixed"
+                    ]
+                  },
+                  "maxUses": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "expiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "isPublic": {
+                    "type": "boolean"
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Owner/Venue/Slot Coupon",
+        "description": "Deletes an unused coupon. Coupons with usedCount > 0 must be deactivated instead (409).",
+        "tags": [
+          "Owner - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0f1"
+            },
+            "required": true,
+            "name": "couponId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
           }
         }
       }
@@ -5335,6 +6334,1180 @@
             "required": true,
             "name": "requestId",
             "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/coupons": {
+      "get": {
+        "summary": "List Global Coupons",
+        "description": "Fetches all platform-wide (scope: global) coupons.",
+        "tags": [
+          "Admin - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Global Coupon",
+        "description": "Creates a platform-wide coupon usable on any booking.",
+        "tags": [
+          "Admin - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "example": "WELCOME100"
+                  },
+                  "title": {
+                    "type": "string",
+                    "example": "Welcome Discount"
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "example": "Flat 100 BDT off on your first turf booking"
+                  },
+                  "discount": {
+                    "type": "number",
+                    "example": 100
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "percentage",
+                      "fixed"
+                    ],
+                    "example": "fixed"
+                  },
+                  "maxUses": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 1000
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "isPublic": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "code",
+                  "title",
+                  "discount",
+                  "type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/coupons/{couponId}": {
+      "patch": {
+        "summary": "Update Global Coupon",
+        "description": "Edits a platform-wide coupon.",
+        "tags": [
+          "Admin - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0f1"
+            },
+            "required": true,
+            "name": "couponId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "example": "WELCOME100"
+                  },
+                  "title": {
+                    "type": "string",
+                    "example": "Welcome Discount"
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "example": "Flat 100 BDT off on your first turf booking"
+                  },
+                  "discount": {
+                    "type": "number",
+                    "example": 100
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "percentage",
+                      "fixed"
+                    ],
+                    "example": "fixed"
+                  },
+                  "maxUses": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 1000
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "isPublic": {
+                    "type": "boolean",
+                    "example": true
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Global Coupon",
+        "description": "Deletes an unused global coupon. Coupons with usedCount > 0 must be deactivated instead (409).",
+        "tags": [
+          "Admin - Coupons"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0f1"
+            },
+            "required": true,
+            "name": "couponId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds": {
+      "get": {
+        "summary": "List Refund Claims",
+        "description": "List player refund claim applications with search and status queue filtering.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "search",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{refundId}": {
+      "get": {
+        "summary": "Get Refund Claim Details",
+        "description": "Get detail view of a refund claim including original booking metadata and evidence.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a7b8c9d0e1f2a3b4c5d6e7"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{refundId}/approve": {
+      "put": {
+        "summary": "Approve Refund Claim",
+        "description": "Approve player refund claim. Automatically marks payment status as refunded.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a7b8c9d0e1f2a3b4c5d6e7"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adminNote": {
+                    "type": "string",
+                    "example": "Verified venue power outage log. Full refund granted."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{refundId}/reject": {
+      "put": {
+        "summary": "Reject Refund Claim",
+        "description": "Reject a player refund claim with mandatory administrative justification.",
+        "tags": [
+          "Admin - Refunds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a7b8c9d0e1f2a3b4c5d6e7"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adminNote": {
+                    "type": "string",
+                    "example": "Player arrived 30 minutes after reserved match time."
+                  }
+                },
+                "required": [
+                  "adminNote"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payouts": {
+      "get": {
+        "summary": "List Owner Payouts",
+        "description": "List venue owner settlement calculations, net earnings, and platform commission breakdown.",
+        "tags": [
+          "Admin - Owner Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unpaid",
+                "queued",
+                "disbursed"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "ownerId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payouts/calculate": {
+      "post": {
+        "summary": "Calculate Owner Payouts",
+        "description": "Trigger automated platform-wide settlement generation for a targeted date window.",
+        "tags": [
+          "Admin - Owner Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "startDate": {
+                    "type": "string",
+                    "example": "2026-07-01"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "example": "2026-07-31"
+                  }
+                },
+                "required": [
+                  "startDate",
+                  "endDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disbursements/execute": {
+      "post": {
+        "summary": "Batch Execute Disbursements",
+        "description": "Batch disburse queued owner payout vouchers via connected MFS or Bank API integrations.",
+        "tags": [
+          "Admin - Disbursements"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payoutIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "example": [
+                      "66a8c9d0e1f2a3b4c5d6e7f8"
+                    ]
+                  },
+                  "disbursementGateway": {
+                    "type": "string",
+                    "enum": [
+                      "bkash_merchant",
+                      "nagad_b2c",
+                      "beftn_bank"
+                    ],
+                    "example": "bkash_merchant"
+                  },
+                  "note": {
+                    "type": "string",
+                    "example": "July 2026 Monthly Settlement"
+                  }
+                },
+                "required": [
+                  "payoutIds",
+                  "disbursementGateway"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disbursements": {
+      "get": {
+        "summary": "List Disbursements",
+        "description": "Retrieve disbursement execution log vouchers and accounting transaction records.",
+        "tags": [
+          "Admin - Disbursements"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ads": {
+      "get": {
+        "summary": "List Banner Ads",
+        "description": "List player mobile app hero banners and sponsored turf advertisement campaigns.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Banner Ad",
+        "description": "Create a new in-app advertisement banner campaign.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "example": "Weekend Off-Peak Discount"
+                  },
+                  "imageUrl": {
+                    "type": "string",
+                    "example": "https://res.cloudinary.com/eturf/image/upload/v1234/weekend_banner.jpg"
+                  },
+                  "targetType": {
+                    "type": "string",
+                    "enum": [
+                      "venue",
+                      "external_link",
+                      "pitch"
+                    ],
+                    "example": "external_link"
+                  },
+                  "targetUrl": {
+                    "type": "string",
+                    "example": "https://eturf.com/promo/weekend"
+                  },
+                  "position": {
+                    "type": "string",
+                    "example": "home_hero"
+                  },
+                  "displayOrder": {
+                    "type": "number",
+                    "example": 2
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "example": "2026-08-10T00:00:00.000Z"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "example": "2026-08-20T23:59:59.000Z"
+                  },
+                  "isActive": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "title",
+                  "imageUrl",
+                  "targetType",
+                  "position",
+                  "displayOrder",
+                  "startDate",
+                  "endDate",
+                  "isActive"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ads/{adId}": {
+      "put": {
+        "summary": "Update Banner Ad",
+        "description": "Update banner campaign metadata, position, dates, or active status.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a9d0e1f2a3b4c5d6e7f8a9"
+            },
+            "required": true,
+            "name": "adId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Banner Ad",
+        "description": "Delete or archive an advertisement campaign.",
+        "tags": [
+          "Admin - Ads"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a9d0e1f2a3b4c5d6e7f8a9"
+            },
+            "required": true,
+            "name": "adId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/notifications/broadcast": {
+      "post": {
+        "summary": "Broadcast Push Notification",
+        "description": "Send real-time targeted FCM push notifications to players, owners, or specific regional cities.",
+        "tags": [
+          "Admin - Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "example": "Flash Turf Offer!"
+                  },
+                  "body": {
+                    "type": "string",
+                    "example": "Get 20% flat discount on all Dhanmondi turfs tonight."
+                  },
+                  "targetAudience": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "players",
+                      "owners"
+                    ],
+                    "example": "players"
+                  },
+                  "city": {
+                    "type": "string",
+                    "example": "Dhaka"
+                  }
+                },
+                "required": [
+                  "title",
+                  "body",
+                  "targetAudience"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes": {
+      "get": {
+        "summary": "List Support Disputes",
+        "description": "List player vs owner dispute tickets with filtering parameters.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "in_review",
+                "resolved"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "severity",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "search",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes/{disputeId}": {
+      "get": {
+        "summary": "Get Dispute Thread Details",
+        "description": "Fetch full dispute thread, messages, and evidence files.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "disputeId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes/{disputeId}/resolve": {
+      "put": {
+        "summary": "Resolve Dispute Ticket",
+        "description": "Resolve dispute with mandatory decision action and justification note.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "disputeId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resolutionAction": {
+                    "type": "string",
+                    "enum": [
+                      "refund_player",
+                      "release_payout_to_owner",
+                      "split_settlement"
+                    ],
+                    "example": "refund_player"
+                  },
+                  "resolutionNote": {
+                    "type": "string",
+                    "example": "Partial refund of 500 BDT issued to player due to early light failure."
+                  }
+                },
+                "required": [
+                  "resolutionAction",
+                  "resolutionNote"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disputes/{disputeId}/messages": {
+      "post": {
+        "summary": "Post Dispute Message",
+        "description": "Send an official admin response into the dispute conversation.",
+        "tags": [
+          "Admin - Disputes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "disputeId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "example": "Admin has requested proof of lighting log from venue management."
+                  }
+                },
+                "required": [
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "summary": "Search Audit Logs",
+        "description": "Searchable administrative security audit trail log.",
+        "tags": [
+          "Admin - Security Audit Logs"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "action",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "actorId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "dateFrom",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "dateTo",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/systems-status": {
+      "get": {
+        "summary": "Get Systems Health Status",
+        "description": "Real-time infrastructure performance, database connectivity, and gateway telemetry status.",
+        "tags": [
+          "Admin - Systems Health"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {

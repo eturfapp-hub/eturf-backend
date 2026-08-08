@@ -14,7 +14,7 @@ import { emailService } from '../services/email.service';
 
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
-const ALLOWED_OWNER_ROLES = ['owner', 'staff', 'admin'];
+const ALLOWED_OWNER_ROLES = ['owner', 'staff'];
 
 // ─── Validation Schemas ───────────────────────────────────────────────────────
 
