@@ -1,12 +1,15 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import multer, { FileFilterCallback } from 'multer';
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { ApiError } from '../utils/ApiError';
 import { uploadOnCloudinary, uploadMultipleOnCloudinary } from '../utils/cloudinary';
 
-const TEMP_DIR = path.join(process.cwd(), 'public', 'temp');
-fs.mkdirSync(TEMP_DIR, { recursive: true });
+const TEMP_DIR = path.join(os.tmpdir(), 'eturf-temp');
+if (!fs.existsSync(TEMP_DIR)) {
+  fs.mkdirSync(TEMP_DIR, { recursive: true });
+}
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
