@@ -184,7 +184,7 @@ Auth/role failures (`401`/`403`) use the same envelope, e.g.:
 ## File Uploads
 
 Image-upload endpoints accept `multipart/form-data`. Files are written
-temporarily to `./public/temp` (auto-created on boot), validated, streamed to
+temporarily to the system temp directory (`os.tmpdir()`), validated, streamed to
 Cloudinary, then deleted locally.
 
 | Endpoint | Field name(s) | Max files | Cloudinary folder |
