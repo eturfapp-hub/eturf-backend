@@ -5,3 +5,4 @@ dist/
 *-firebase-adminsdk-*.json
 stitch_remix_of_remix_of_duplicate_of_booking_confirmation_success
 config.bat
+.env
