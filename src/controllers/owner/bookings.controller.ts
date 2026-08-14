@@ -68,8 +68,6 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   if (!venue) throw new NotFoundError('Venue not found');
   if (!pitch) throw new NotFoundError('Pitch not found');
 
-  await Slot.findByIdAndUpdate(body.slotId, { status: 'booked' });
-
   const booking = await Booking.create({
     bookingRef: generateRef(),
     playerId: req.user!._id,
@@ -93,6 +91,8 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     teamName: body.teamName,
     phone: body.phone,
   });
+
+  await Slot.findByIdAndUpdate(body.slotId, { status: 'booked', bookingId: booking._id });
 
   res.status(201).json(new ApiResponse(201, { booking }));
 });
