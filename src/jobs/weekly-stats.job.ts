@@ -12,7 +12,8 @@ export function registerWeeklyStatsJob(): void {
       const stats = await Booking.aggregate([
         {
           $match: {
-            status: { $in: ['confirmed', 'completed'] },
+            status: 'completed',
+            category: { $ne: 'maintenance' },
             createdAt: { $gte: sevenDaysAgo },
           },
         },
@@ -27,7 +28,7 @@ export function registerWeeklyStatsJob(): void {
 
       for (const stat of stats) {
         const totalRevenue = await Booking.aggregate([
-          { $match: { venueId: stat._id, status: { $in: ['confirmed', 'completed'] } } },
+          { $match: { venueId: stat._id, status: 'completed', category: { $ne: 'maintenance' } } },
           { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
         ]);
 

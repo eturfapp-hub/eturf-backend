@@ -6,6 +6,7 @@ import {
   createManualBooking,
   getBookingReceipt,
   notifyPlayer,
+  updateBookingStatus,
 } from '../../controllers/owner/bookings.controller';
 
 const router = Router();
@@ -15,5 +16,6 @@ router.get('/', listOwnerBookings);
 router.post('/manual', createManualBooking);
 router.get('/:bookingId/receipt', getBookingReceipt);
 router.post('/:bookingId/notify', notifyPlayer);
+router.put('/:bookingId/status', updateBookingStatus);
 
 export default router;

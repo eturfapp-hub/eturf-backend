@@ -43,7 +43,8 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
           $match: {
             venueId: { $in: venueIds },
             date: todayDate,
-            status: { $in: ['confirmed', 'completed'] },
+            status: 'completed',
+            category: { $ne: 'maintenance' },
           },
         },
         { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
@@ -53,7 +54,8 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
           $match: {
             venueId: { $in: venueIds },
             date: { $gte: weekStartDate },
-            status: { $in: ['confirmed', 'completed'] },
+            status: 'completed',
+            category: { $ne: 'maintenance' },
           },
         },
         { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
