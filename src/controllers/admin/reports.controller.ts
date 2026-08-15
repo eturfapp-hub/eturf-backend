@@ -15,7 +15,7 @@ export const getRevenueAnalytics = asyncHandler(async (req: Request, res: Respon
   const days = period === 'week' ? 7 : period === 'year' ? 365 : 30;
   const since = daysAgo(days);
 
-  const matchStage = { status: { $in: ['confirmed', 'completed'] }, createdAt: { $gte: since } };
+  const matchStage = { status: 'completed', category: { $ne: 'maintenance' }, createdAt: { $gte: since } };
 
   const [totals, byCity] = await Promise.all([
     Booking.aggregate([

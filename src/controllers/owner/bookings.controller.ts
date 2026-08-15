@@ -68,6 +68,9 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   if (!venue) throw new NotFoundError('Venue not found');
   if (!pitch) throw new NotFoundError('Pitch not found');
 
+  const isMaintenance = body.category === 'maintenance';
+  const finalRate = isMaintenance ? 0 : body.rate;
+
   const booking = await Booking.create({
     bookingRef: generateRef(),
     playerId: req.user!._id,
@@ -80,11 +83,11 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     date: body.date,
     startTime: body.startTime,
     endTime: body.endTime,
-    totalAmount: body.rate,
+    totalAmount: finalRate,
     platformFee: 0,
-    ownerPayout: body.rate,
+    ownerPayout: finalRate,
     status: 'confirmed',
-    paymentStatus: body.paymentStatus,
+    paymentStatus: isMaintenance ? 'unpaid' : body.paymentStatus,
     paymentMethod: 'cash',
     isManual: true,
     category: body.category,
@@ -118,4 +121,29 @@ export const notifyPlayer = asyncHandler(async (req: Request, res: Response) => 
   );
 
   res.json(new ApiResponse(200, null, 'Notification sent to player'));
+});
+
+export const updateBookingStatus = asyncHandler(async (req: Request, res: Response) => {
+  const { bookingId } = req.params;
+  const { status, paymentStatus } = req.body as { status?: string; paymentStatus?: string };
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new NotFoundError('Booking not found');
+
+  if (status) booking.status = status as any;
+  if (paymentStatus) booking.paymentStatus = paymentStatus as any;
+  await booking.save();
+
+  if (status === 'completed' || status === 'confirmed') {
+    await Slot.findByIdAndUpdate(booking.slotId, { status: 'booked' });
+  } else if (status === 'cancelled') {
+    await Slot.findByIdAndUpdate(booking.slotId, {
+      status: 'available',
+      bookingId: null,
+      reservedBy: null,
+      reservedUntil: null,
+    });
+  }
+
+  res.json(new ApiResponse(200, { booking }, 'Booking status updated successfully'));
 });
