@@ -3,6 +3,9 @@ import { Schema, model, Document, Types } from 'mongoose';
 export interface IVenueAddress {
   street?: string;
   area?: string;
+  thana?: string;
+  district?: string;
+  division?: string;
   city?: string;
   landmark?: string;
 }
@@ -14,6 +17,11 @@ export interface IVenue extends Document {
   address: string;
   addressDetails?: IVenueAddress;
   location: { type: 'Point'; coordinates: [number, number] };
+  // Bangladesh structured address fields
+  division?: string;
+  district?: string;
+  thana?: string;
+  street?: string;
   city: string;
   coverImage: string;
   images: string[];
@@ -45,6 +53,9 @@ const venueSchema = new Schema<IVenue>(
     addressDetails: {
       street: String,
       area: String,
+      thana: String,
+      district: String,
+      division: String,
       city: String,
       landmark: String,
     },
@@ -52,6 +63,11 @@ const venueSchema = new Schema<IVenue>(
       type: { type: String, enum: ['Point'], default: 'Point' },
       coordinates: { type: [Number], default: [0, 0] },
     },
+    // Flat Bangladesh address fields for easy querying/filtering
+    division: { type: String, default: '', index: true },
+    district: { type: String, default: '', index: true },
+    thana: { type: String, default: '' },
+    street: { type: String, default: '' },
     city: { type: String, required: true, index: true },
     coverImage: { type: String, default: '' },
     images: [String],

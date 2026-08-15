@@ -21,11 +21,17 @@ const createVenueSchema = z.object({
   address: z.string().min(5),
   addressDetails: addressDetailsSchema.optional(),
   city: z.string().min(2),
+  // Bangladesh structured location
+  division: z.string().optional(),
+  district: z.string().optional(),
+  thana: z.string().optional(),
+  street: z.string().optional(),
   dayRate: z.number().positive(),
   nightRate: z.number().positive(),
   amenities: z.array(z.string()).default([]),
-  lat: z.number(),
-  lng: z.number(),
+  status: z.enum(['pending', 'active', 'inactive', 'rejected']).optional(),
+  lat: z.number().optional().default(23.8223),
+  lng: z.number().optional().default(90.4271),
 });
 
 const updateVenueSchema = createVenueSchema.partial();
@@ -66,6 +72,11 @@ export const createVenue = asyncHandler(async (req: Request, res: Response) => {
       type: 'Point',
       coordinates: [lng, lat],
     },
+    // Structured BD address
+    division: body.division || '',
+    district: body.district || '',
+    thana: body.thana || '',
+    street: body.street || '',
     status: 'pending',
     isApproved: false,
   });
@@ -105,19 +116,36 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   if (!urls.length) throw new ApiError(400, 'No photos uploaded');
 
   const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
+
+  // Find existing to check if coverImage is already set
+  const existing = await Venue.findOne({ _id: req.params.venueId, ownerId }).lean();
+  if (!existing) throw new NotFoundError('Venue not found');
+
+  const updateOp: Record<string, any> = {
+    $push: { images: { $each: urls } },
+  };
+
+  // Set coverImage to first uploaded photo if not yet set
+  if (!existing.coverImage) {
+    updateOp.$set = { coverImage: urls[0] };
+  }
+
+  const venue = await Venue.findByIdAndUpdate(req.params.venueId, updateOp, { new: true });
+  if (!venue) throw new NotFoundError('Venue not found');
+
+  res.json(new ApiResponse(200, { venue }));
+});
+
+export const setVenueCoverImage = asyncHandler(async (req: Request, res: Response) => {
+  const { coverImage } = z.object({ coverImage: z.string().url('Must be a valid image URL') }).parse(req.body);
+  const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const venue = await Venue.findOneAndUpdate(
     { _id: req.params.venueId, ownerId },
-    { $push: { images: { $each: urls } }, $setOnInsert: { coverImage: urls[0] } },
+    { coverImage },
     { new: true }
   );
   if (!venue) throw new NotFoundError('Venue not found');
-
-  if (!venue.coverImage) {
-    venue.coverImage = urls[0];
-    await venue.save();
-  }
-
-  res.json(new ApiResponse(200, { venue }));
+  res.json(new ApiResponse(200, { venue }, 'Cover image updated'));
 });
 
 async function assertOwnsVenue(venueId: string, req: Request) {
@@ -171,8 +199,11 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
   const body = pricingRequestSchema.parse(req.body);
   const venue = await assertOwnsVenue(req.params.venueId, req);
 
-  const existing = await PricingChangeRequest.findOne({ venueId: venue._id, status: 'pending' }).lean();
-  if (existing) throw new ConflictError('ALREADY_PENDING', 'A pricing change request is already pending review');
+  // Directly update venue pricing (Full owner control)
+  await Venue.findByIdAndUpdate(venue._id, {
+    dayRate: body.requestedDayRate,
+    nightRate: body.requestedNightRate,
+  });
 
   const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const request = await PricingChangeRequest.create({
@@ -182,10 +213,12 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
     currentNightRate: venue.nightRate,
     requestedDayRate: body.requestedDayRate,
     requestedNightRate: body.requestedNightRate,
-    reason: body.reason,
+    reason: body.reason || 'Owner Price Adjustment',
+    status: 'approved',
+    reviewedAt: new Date(),
   });
 
-  res.status(201).json(new ApiResponse(201, { request }, 'Pricing change request submitted for admin review'));
+  res.status(201).json(new ApiResponse(201, { request }, 'Pricing updated successfully'));
 });
 
 export const listMyPricingRequests = asyncHandler(async (req: Request, res: Response) => {
