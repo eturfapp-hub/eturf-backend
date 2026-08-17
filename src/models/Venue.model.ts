@@ -2,7 +2,6 @@ import { Schema, model, Document, Types } from 'mongoose';
 
 export interface IVenueAddress {
   street?: string;
-  area?: string;
   thana?: string;
   district?: string;
   division?: string;
@@ -52,7 +51,6 @@ const venueSchema = new Schema<IVenue>(
     address: { type: String, required: true },
     addressDetails: {
       street: String,
-      area: String,
       thana: String,
       district: String,
       division: String,

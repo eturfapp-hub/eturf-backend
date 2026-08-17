@@ -4,7 +4,6 @@ import { Schema, model, Document, Types } from 'mongoose';
 
 export interface IUserAddress {
   street?: string;
-  area?: string;
   city?: string;
   landmark?: string;
   country?: string; // Added for future international expansion
@@ -135,7 +134,6 @@ const userSchema = new Schema<IUser>(
     city: String,
     address: {
       street: String,
-      area: String,
       city: String,
       landmark: String,
       country: String,

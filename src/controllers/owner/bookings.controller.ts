@@ -7,7 +7,7 @@ import { Pitch } from '../../models/Pitch.model';
 import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { NotFoundError } from '../../utils/ApiError';
+import { ApiError, NotFoundError } from '../../utils/ApiError';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
 
 
@@ -19,7 +19,7 @@ const manualBookingSchema = z.object({
   teamName: z.string().default('Walk-in'),
   phone: z.string().optional(),
   paymentStatus: z.enum(['paid', 'unpaid']).default('unpaid'),
-  rate: z.number().positive(),
+  rate: z.number().min(0),
   date: z.string(),
   startTime: z.string(),
   endTime: z.string(),
@@ -129,6 +129,12 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
 
   const booking = await Booking.findById(bookingId);
   if (!booking) throw new NotFoundError('Booking not found');
+
+  if (booking.category === 'maintenance') {
+    if (status === 'completed' || paymentStatus === 'paid') {
+      throw new ApiError(400, 'Maintenance block cannot be paid or marked as completed');
+    }
+  }
 
   if (status) booking.status = status as any;
   if (paymentStatus) booking.paymentStatus = paymentStatus as any;

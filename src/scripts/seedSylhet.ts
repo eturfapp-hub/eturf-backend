@@ -22,7 +22,7 @@ async function seedSylhet() {
     description:
       'Well-maintained artificial turf by the Surma riverside in Zindabazar. Floodlit pitches, parking, and changing rooms for evening matches.',
     address: 'Kajalshah Road, Zindabazar, Sylhet',
-    addressDetails: { street: 'Kajalshah Road', area: 'Zindabazar', city: 'Sylhet', landmark: 'Near Surma Bridge' },
+    addressDetails: { street: 'Kajalshah Road', city: 'Sylhet', landmark: 'Near Surma Bridge' },
     city: 'Sylhet',
     location: { type: 'Point', coordinates: [91.8709, 24.8967] },
     coverImage: 'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
@@ -48,7 +48,7 @@ async function seedSylhet() {
     description:
       'Modern multi-pitch sports arena near Shahjalal Upashahar with a synthetic 5-a-side pitch and an indoor futsal court.',
     address: 'Airport Road, Shahjalal Upashahar, Sylhet',
-    addressDetails: { street: 'Airport Road', area: 'Shahjalal Upashahar', city: 'Sylhet', landmark: 'Near Upashahar Point' },
+    addressDetails: { street: 'Airport Road', city: 'Sylhet', landmark: 'Near Upashahar Point' },
     city: 'Sylhet',
     location: { type: 'Point', coordinates: [91.8352, 24.9077] },
     coverImage: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800',

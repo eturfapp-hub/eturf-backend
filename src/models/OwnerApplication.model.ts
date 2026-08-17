@@ -14,7 +14,6 @@ export interface IOwnerApplication extends Document {
   address: string;
   addressDetails?: {
     street?: string;
-    area?: string;
     city?: string;
     landmark?: string;
   };
@@ -47,7 +46,6 @@ const ownerApplicationSchema = new Schema<IOwnerApplication>(
     address: { type: String, required: true },
     addressDetails: {
       street: String,
-      area: String,
       city: String,
       landmark: String,
     },

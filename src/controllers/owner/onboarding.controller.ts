@@ -13,7 +13,6 @@ const identitySchema = z.object({
 
 const addressDetailsSchema = z.object({
   street: z.string().optional(),
-  area: z.string().optional(),
   city: z.string().optional(),
   landmark: z.string().optional(),
 });
