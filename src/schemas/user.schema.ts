@@ -3,7 +3,6 @@ import { registry } from '../docs/openapi/registry';
 
 export const UserAddressSchema = z.object({
   street: z.string().optional().openapi({ example: 'House 12, Road 5' }),
-  area: z.string().optional().openapi({ example: 'Banani' }),
   city: z.string().optional().openapi({ example: 'Dhaka' }),
   landmark: z.string().optional().openapi({ example: 'Near Banani Lake' }),
   country: z.string().optional().openapi({ example: 'Bangladesh' }),
