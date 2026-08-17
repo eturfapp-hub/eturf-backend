@@ -33,7 +33,7 @@ function generateRef(): string {
 }
 
 export const listOwnerBookings = asyncHandler(async (req: Request, res: Response) => {
-  const { search, status, page = '1', limit = '20' } = req.query as Record<string, string>;
+  const { search, status, page = '1', limit = '20', date, startDate, endDate } = req.query as Record<string, string>;
 
   const effectiveOwnerId = await getEffectiveOwnerId(req);
   const myVenues = await Venue.find({ ownerId: effectiveOwnerId }).select('_id').lean();
@@ -41,10 +41,21 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
 
   const filter: Record<string, any> = { venueId: { $in: venueIds } };
   if (status) filter.status = status;
+  if (date) {
+    filter.date = date;
+  } else if (startDate && endDate) {
+    filter.date = { $gte: startDate, $lte: endDate };
+  } else if (startDate) {
+    filter.date = { $gte: startDate };
+  } else if (endDate) {
+    filter.date = { $lte: endDate };
+  }
+
   if (search) {
     filter.$or = [
       { bookingRef: new RegExp(search, 'i') },
       { venueName: new RegExp(search, 'i') },
+      { teamName: new RegExp(search, 'i') },
     ];
   }
 
