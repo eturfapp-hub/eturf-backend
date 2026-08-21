@@ -29,6 +29,7 @@ const createVenueSchema = z.object({
   nightRate: z.number().positive(),
   amenities: z.array(z.string()).default([]),
   status: z.enum(['pending', 'active', 'inactive', 'rejected']).optional(),
+  autoGenerateSlots: z.boolean().optional().default(true),
   lat: z.number().optional().default(23.8223),
   lng: z.number().optional().default(90.4271),
 });

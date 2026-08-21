@@ -39,6 +39,7 @@ export interface IVenue extends Document {
   pitchCount: number;
   occupancyRate: number;
   totalRevenue: number;
+  autoGenerateSlots?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -84,6 +85,7 @@ const venueSchema = new Schema<IVenue>(
     pitchCount: { type: Number, default: 0 },
     occupancyRate: { type: Number, default: 0 },
     totalRevenue: { type: Number, default: 0 },
+    autoGenerateSlots: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
