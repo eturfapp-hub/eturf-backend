@@ -50,6 +50,7 @@ import adminSystemsStatusRoutes from './routes/admin/systemsStatus.routes';
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
 import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
+import { registerAutoSlotGeneratorJob } from './jobs/auto-slot-generator.job';
 
 import { setupSwagger } from './docs/swagger';
 
@@ -140,6 +141,7 @@ async function bootstrap() {
   registerPaymentExpiryJob();
   registerSlotCleanupJob();
   registerWeeklyStatsJob();
+  registerAutoSlotGeneratorJob();
 
   httpServer.listen(Number(env.PORT), () => {
     console.log(`🚀 Eturf API running on port ${env.PORT} [${env.NODE_ENV}]`);
