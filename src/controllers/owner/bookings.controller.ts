@@ -7,7 +7,7 @@ import { Pitch } from '../../models/Pitch.model';
 import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { NotFoundError } from '../../utils/ApiError';
+import { ApiError, NotFoundError } from '../../utils/ApiError';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
 
 
@@ -19,7 +19,7 @@ const manualBookingSchema = z.object({
   teamName: z.string().default('Walk-in'),
   phone: z.string().optional(),
   paymentStatus: z.enum(['paid', 'unpaid']).default('unpaid'),
-  rate: z.number().positive(),
+  rate: z.number().min(0),
   date: z.string(),
   startTime: z.string(),
   endTime: z.string(),
@@ -33,7 +33,7 @@ function generateRef(): string {
 }
 
 export const listOwnerBookings = asyncHandler(async (req: Request, res: Response) => {
-  const { search, status, page = '1', limit = '20' } = req.query as Record<string, string>;
+  const { search, status, page = '1', limit = '20', date, startDate, endDate } = req.query as Record<string, string>;
 
   const effectiveOwnerId = await getEffectiveOwnerId(req);
   const myVenues = await Venue.find({ ownerId: effectiveOwnerId }).select('_id').lean();
@@ -41,10 +41,21 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
 
   const filter: Record<string, any> = { venueId: { $in: venueIds } };
   if (status) filter.status = status;
+  if (date) {
+    filter.date = date;
+  } else if (startDate && endDate) {
+    filter.date = { $gte: startDate, $lte: endDate };
+  } else if (startDate) {
+    filter.date = { $gte: startDate };
+  } else if (endDate) {
+    filter.date = { $lte: endDate };
+  }
+
   if (search) {
     filter.$or = [
       { bookingRef: new RegExp(search, 'i') },
       { venueName: new RegExp(search, 'i') },
+      { teamName: new RegExp(search, 'i') },
     ];
   }
 
@@ -68,7 +79,8 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   if (!venue) throw new NotFoundError('Venue not found');
   if (!pitch) throw new NotFoundError('Pitch not found');
 
-  await Slot.findByIdAndUpdate(body.slotId, { status: 'booked' });
+  const isMaintenance = body.category === 'maintenance';
+  const finalRate = isMaintenance ? 0 : body.rate;
 
   const booking = await Booking.create({
     bookingRef: generateRef(),
@@ -82,17 +94,19 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     date: body.date,
     startTime: body.startTime,
     endTime: body.endTime,
-    totalAmount: body.rate,
+    totalAmount: finalRate,
     platformFee: 0,
-    ownerPayout: body.rate,
+    ownerPayout: finalRate,
     status: 'confirmed',
-    paymentStatus: body.paymentStatus,
+    paymentStatus: isMaintenance ? 'unpaid' : body.paymentStatus,
     paymentMethod: 'cash',
     isManual: true,
     category: body.category,
     teamName: body.teamName,
     phone: body.phone,
   });
+
+  await Slot.findByIdAndUpdate(body.slotId, { status: 'booked', bookingId: booking._id });
 
   res.status(201).json(new ApiResponse(201, { booking }));
 });
@@ -118,4 +132,35 @@ export const notifyPlayer = asyncHandler(async (req: Request, res: Response) => 
   );
 
   res.json(new ApiResponse(200, null, 'Notification sent to player'));
+});
+
+export const updateBookingStatus = asyncHandler(async (req: Request, res: Response) => {
+  const { bookingId } = req.params;
+  const { status, paymentStatus } = req.body as { status?: string; paymentStatus?: string };
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new NotFoundError('Booking not found');
+
+  if (booking.category === 'maintenance') {
+    if (status === 'completed' || paymentStatus === 'paid') {
+      throw new ApiError(400, 'Maintenance block cannot be paid or marked as completed');
+    }
+  }
+
+  if (status) booking.status = status as any;
+  if (paymentStatus) booking.paymentStatus = paymentStatus as any;
+  await booking.save();
+
+  if (status === 'completed' || status === 'confirmed') {
+    await Slot.findByIdAndUpdate(booking.slotId, { status: 'booked' });
+  } else if (status === 'cancelled') {
+    await Slot.findByIdAndUpdate(booking.slotId, {
+      status: 'available',
+      bookingId: null,
+      reservedBy: null,
+      reservedUntil: null,
+    });
+  }
+
+  res.json(new ApiResponse(200, { booking }, 'Booking status updated successfully'));
 });

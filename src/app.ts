@@ -28,6 +28,7 @@ import ownerOnboardingRoutes from './routes/owner/onboarding.routes';
 import ownerStaffRoutes from './routes/owner/staff.routes';
 import ownerReviewRoutes from './routes/owner/reviews.routes';
 import ownerCouponRoutes from './routes/owner/coupons.routes';
+import ownerNotificationRoutes from './routes/owner/notifications.routes';
 
 import adminDashboardRoutes from './routes/admin/dashboard.routes';
 import adminOwnerApplicationRoutes from './routes/admin/ownerApplications.routes';
@@ -50,6 +51,7 @@ import shareRoutes from './routes/share.routes';
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
 import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
 import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
+import { registerAutoSlotGeneratorJob } from './jobs/auto-slot-generator.job';
 
 import { setupSwagger } from './docs/swagger';
 
@@ -139,6 +141,7 @@ app.use('/api/v1/owner/onboarding', ownerOnboardingRoutes);
 app.use('/api/v1/owner/staff', ownerStaffRoutes);
 app.use('/api/v1/owner/reviews', ownerReviewRoutes);
 app.use('/api/v1/owner/coupons', ownerCouponRoutes);
+app.use('/api/v1/owner/notifications', ownerNotificationRoutes);
 
 app.use('/api/v1/admin/dashboard', adminDashboardRoutes);
 app.use('/api/v1/admin/owner-applications', adminOwnerApplicationRoutes);
@@ -166,6 +169,7 @@ async function bootstrap() {
   registerPaymentExpiryJob();
   registerSlotCleanupJob();
   registerWeeklyStatsJob();
+  registerAutoSlotGeneratorJob();
 
   httpServer.listen(Number(env.PORT), () => {
     console.log(`🚀 Eturf API running on port ${env.PORT} [${env.NODE_ENV}]`);
