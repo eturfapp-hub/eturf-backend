@@ -37,8 +37,8 @@ const slotSchema = new Schema<ISlot>(
   { timestamps: true }
 );
 
-slotSchema.index({ pitchId: 1, date: 1 });
-slotSchema.index({ venueId: 1, date: 1 });
+slotSchema.index({ pitchId: 1, date: 1, startTime: 1 }, { unique: true });
+slotSchema.index({ venueId: 1, date: 1, status: 1 });
 slotSchema.index({ status: 1, reservedUntil: 1 });
 
 export const Slot = model<ISlot>('Slot', slotSchema);

@@ -39,11 +39,11 @@ export const getAdminDashboard = asyncHandler(async (_req: Request, res: Respons
     Booking.countDocuments({ status: { $in: ['confirmed', 'completed'] } }),
     Booking.countDocuments({ status: { $in: ['confirmed', 'completed'] }, createdAt: { $gte: weekStart } }),
     Booking.aggregate([
-      { $match: { status: { $in: ['confirmed', 'completed'] } } },
+      { $match: { status: 'completed', category: { $ne: 'maintenance' } } },
       { $group: { _id: null, gross: { $sum: '$totalAmount' }, commission: { $sum: '$platformFee' } } },
     ]).then((r) => r[0] ?? { gross: 0, commission: 0 }),
     Booking.aggregate([
-      { $match: { status: { $in: ['confirmed', 'completed'] }, createdAt: { $gte: weekStart } } },
+      { $match: { status: 'completed', category: { $ne: 'maintenance' }, createdAt: { $gte: weekStart } } },
       { $group: { _id: null, gross: { $sum: '$totalAmount' }, commission: { $sum: '$platformFee' } } },
     ]).then((r) => r[0] ?? { gross: 0, commission: 0 }),
     OwnerApplication.countDocuments({ status: 'pending' }),

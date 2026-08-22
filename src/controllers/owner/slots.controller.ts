@@ -44,7 +44,7 @@ export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) =
 
   const slots = await Slot.find(filter)
     .populate('bookingId', 'bookingRef playerId status category isManual')
-    .populate('pitchId', 'name')
+    .populate('pitchId', 'name defaultDayRate defaultNightRate')
     .sort({ startTime: 1 })
     .lean();
 

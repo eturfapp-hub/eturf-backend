@@ -33,7 +33,8 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
         $match: {
           venueId: { $in: venueIds },
           createdAt: { $gte: currentStart },
-          status: { $in: ['confirmed', 'completed'] },
+          status: 'completed',
+          category: { $ne: 'maintenance' },
         },
       },
       { $group: { _id: null, revenue: { $sum: '$ownerPayout' }, bookings: { $sum: 1 } } },
@@ -43,7 +44,8 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
         $match: {
           venueId: { $in: venueIds },
           createdAt: { $gte: prevStart, $lt: currentStart },
-          status: { $in: ['confirmed', 'completed'] },
+          status: 'completed',
+          category: { $ne: 'maintenance' },
         },
       },
       { $group: { _id: null, revenue: { $sum: '$ownerPayout' }, bookings: { $sum: 1 } } },
@@ -70,17 +72,20 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
 
 export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) => {
   const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
+  const myVenues = await Venue.find({ ownerId }).lean();
   const venueIds = myVenues.map((v) => v._id);
 
-  const weekStart = daysAgo(6);
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  weekStart.setHours(0, 0, 0, 0);
 
   const raw = await Booking.aggregate([
     {
       $match: {
         venueId: { $in: venueIds },
         createdAt: { $gte: weekStart },
-        status: { $in: ['confirmed', 'completed'] },
+        status: 'completed',
+        category: { $ne: 'maintenance' },
       },
     },
     {
@@ -114,7 +119,8 @@ export const getTopGrounds = asyncHandler(async (req: Request, res: Response) =>
     {
       $match: {
         venueId: { $in: venueIds },
-        status: { $in: ['confirmed', 'completed'] },
+        status: 'completed',
+        category: { $ne: 'maintenance' },
       },
     },
     {

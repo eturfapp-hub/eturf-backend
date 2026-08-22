@@ -7,17 +7,14 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
 
 
-function startOfDay(date: Date): Date {
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return d;
+function dateStr(d: Date): string {
+  return d.toISOString().split('T')[0];
 }
 
-function daysAgo(n: number): Date {
+function daysAgoStr(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return dateStr(d);
 }
 
 export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
@@ -26,27 +23,28 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
   const myVenues = await Venue.find({ ownerId }).select('_id name').lean();
   const venueIds = myVenues.map((v) => v._id);
 
-  const todayStart = startOfDay(new Date());
-  const weekStart = daysAgo(7);
+  const todayDate = dateStr(new Date());
+  const weekStartDate = daysAgoStr(7);
 
   const [todayBookings, weekBookings, todayRevenue, weekRevenue, totalSlots, bookedSlots] =
     await Promise.all([
       Booking.countDocuments({
         venueId: { $in: venueIds },
-        createdAt: { $gte: todayStart },
+        date: todayDate,
         status: { $in: ['confirmed', 'completed'] },
       }),
       Booking.countDocuments({
         venueId: { $in: venueIds },
-        createdAt: { $gte: weekStart },
+        date: { $gte: weekStartDate },
         status: { $in: ['confirmed', 'completed'] },
       }),
       Booking.aggregate([
         {
           $match: {
             venueId: { $in: venueIds },
-            createdAt: { $gte: todayStart },
-            status: { $in: ['confirmed', 'completed'] },
+            date: todayDate,
+            status: 'completed',
+            category: { $ne: 'maintenance' },
           },
         },
         { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
@@ -55,8 +53,9 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
         {
           $match: {
             venueId: { $in: venueIds },
-            createdAt: { $gte: weekStart },
-            status: { $in: ['confirmed', 'completed'] },
+            date: { $gte: weekStartDate },
+            status: 'completed',
+            category: { $ne: 'maintenance' },
           },
         },
         { $group: { _id: null, total: { $sum: '$ownerPayout' } } },

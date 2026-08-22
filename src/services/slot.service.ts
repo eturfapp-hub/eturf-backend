@@ -30,6 +30,14 @@ export async function generateSlotsBulk(input: BulkSlotInput): Promise<number> {
   const pitch = await Pitch.findById(input.pitchId).lean();
   if (!pitch) throw new Error('Pitch not found');
 
+  // Fetch all existing slots in the given date range for this pitch in one query
+  const existingSlots = await Slot.find(
+    { pitchId: input.pitchId, date: { $gte: input.startDate, $lte: input.endDate } },
+    { date: 1, startTime: 1 }
+  ).lean();
+
+  const existingSet = new Set(existingSlots.map((s) => `${s.date}_${s.startTime}`));
+
   const docs = [];
   let current = input.startDate;
 
@@ -39,25 +47,22 @@ export async function generateSlotsBulk(input: BulkSlotInput): Promise<number> {
       const nextHour = hour + input.slotDurationMinutes / 60;
       const isNight = hour >= nightStartHour;
       const price = isNight ? pitch.defaultNightRate : pitch.defaultDayRate;
+      const startStr = `${pad(hour)}:00`;
+      const key = `${current}_${startStr}`;
 
-      const exists = await Slot.exists({
-        pitchId: input.pitchId,
-        date: current,
-        startTime: `${pad(hour)}:00`,
-      });
-
-      if (!exists) {
+      if (!existingSet.has(key)) {
         docs.push({
           pitchId: new Types.ObjectId(input.pitchId),
           venueId: new Types.ObjectId(input.venueId),
           date: current,
-          startTime: `${pad(hour)}:00`,
+          startTime: startStr,
           endTime: `${pad(nextHour % 24)}:00`,
           durationMinutes: input.slotDurationMinutes,
           price,
           isNightRate: isNight,
           status: 'available',
         });
+        existingSet.add(key);
       }
 
       hour += input.slotDurationMinutes / 60;
@@ -65,6 +70,15 @@ export async function generateSlotsBulk(input: BulkSlotInput): Promise<number> {
     current = addDays(current, 1);
   }
 
-  if (docs.length) await Slot.insertMany(docs, { ordered: false });
+  if (docs.length) {
+    try {
+      await Slot.insertMany(docs, { ordered: false });
+    } catch (err: any) {
+      // Ignore duplicate key errors (code 11000 or writeErrors) from concurrent insertions
+      if (err.code !== 11000 && !err.writeErrors) {
+        throw err;
+      }
+    }
+  }
   return docs.length;
 }

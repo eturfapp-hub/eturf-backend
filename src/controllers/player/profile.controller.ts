@@ -22,7 +22,6 @@ const MILESTONE_TIERS = [
 
 const addressSchema = z.object({
   street: z.string().optional(),
-  area: z.string().optional(),
   city: z.string().optional(),
   landmark: z.string().optional(),
   country: z.string().optional(), // Added for international expansion

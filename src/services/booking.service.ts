@@ -205,6 +205,18 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
     { refId: booking.bookingRef, refType: 'booking' }
   ).catch(() => {});
 
+  // Notify the venue owner
+  Venue.findById(booking.venueId).lean().then((venue) => {
+    if (!venue) return;
+    sendNotification(
+      venue.ownerId,
+      'booking_confirmed',
+      'New Booking Received!',
+      `A slot at ${booking.venueName} on ${booking.date} (${booking.startTime}–${booking.endTime}) has been booked.`,
+      { refId: booking.bookingRef, refType: 'booking' }
+    ).catch(() => {});
+  }).catch(() => {});
+
   return booking;
 }
 
@@ -237,6 +249,18 @@ export async function cancelBooking(bookingId: string, cancelledBy: Types.Object
     `Your booking at ${booking.venueName} on ${booking.date} has been cancelled.`,
     { refId: booking.bookingRef, refType: 'booking' }
   ).catch(() => {});
+
+  // Notify the venue owner
+  Venue.findById(booking.venueId).lean().then((venue) => {
+    if (!venue) return;
+    sendNotification(
+      venue.ownerId,
+      'booking_cancelled',
+      'Booking Cancelled',
+      `A booking at ${booking.venueName} on ${booking.date} (ref: ${booking.bookingRef}) has been cancelled.`,
+      { refId: booking.bookingRef, refType: 'booking' }
+    ).catch(() => {});
+  }).catch(() => {});
 
   return booking;
 }
