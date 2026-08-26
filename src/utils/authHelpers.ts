@@ -49,3 +49,25 @@ export async function getEffectiveOwnerId(req: Request, venueId?: string): Promi
 export async function getStaffVenueAssignment(staffId: string, venueId: string) {
   return StaffAssignment.findOne({ staffId, venueId, status: 'active' }).lean();
 }
+
+/**
+ * Returns every venue id the caller may act across (owner: all venues they own;
+ * staff: every venue they hold an active assignment for). Use this instead of
+ * getEffectiveOwnerId() for any listing/aggregation endpoint that isn't scoped
+ * to a single venueId — getEffectiveOwnerId(req) with no venueId resolves staff
+ * to their own user id, not the owner's, which silently returns empty results.
+ */
+export async function getAccessibleVenueIds(req: Request): Promise<string[]> {
+  if (!req.user) return [];
+  const { role, _id } = req.user;
+
+  if (role === 'staff') {
+    const assignments = await StaffAssignment.find({ staffId: _id, status: 'active' })
+      .select('venueId')
+      .lean();
+    return assignments.map((a) => a.venueId.toString());
+  }
+
+  const venues = await Venue.find({ ownerId: _id }).select('_id').lean();
+  return venues.map((v) => v._id.toString());
+}

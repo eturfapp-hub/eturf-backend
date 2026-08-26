@@ -6,7 +6,7 @@ import { PricingChangeRequest } from '../../models/PricingChangeRequest.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
-import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { getEffectiveOwnerId, getAccessibleVenueIds } from '../../utils/authHelpers';
 
 const addressDetailsSchema = z.object({
   street: z.string().optional(),
@@ -49,8 +49,8 @@ const updatePitchSchema = pitchSchema.partial().extend({
 });
 
 export const listMyVenues = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = await getEffectiveOwnerId(req);
-  const venues = await Venue.find({ ownerId }).lean();
+  const venueIds = await getAccessibleVenueIds(req);
+  const venues = await Venue.find({ _id: { $in: venueIds } }).lean();
 
   const venuesWithPitches = await Promise.all(
     venues.map(async (v) => {
@@ -222,7 +222,9 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
 });
 
 export const listMyPricingRequests = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = await getEffectiveOwnerId(req);
-  const requests = await PricingChangeRequest.find({ ownerId }).sort({ createdAt: -1 }).lean();
+  const venueIds = await getAccessibleVenueIds(req);
+  const requests = await PricingChangeRequest.find({ venueId: { $in: venueIds } })
+    .sort({ createdAt: -1 })
+    .lean();
   res.json(new ApiResponse(200, { requests }));
 });

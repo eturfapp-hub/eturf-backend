@@ -1,9 +1,37 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { PayoutMethod } from '../../models/PayoutMethod.model';
+import { StaffAssignment } from '../../models/StaffAssignment.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { NotFoundError } from '../../utils/ApiError';
+import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { getEffectiveOwnerId } from '../../utils/authHelpers';
+
+/**
+ * Resolves the ownerId whose payout data the caller may view.
+ * Owners/admins view their own. Staff must pass `venueId` and hold an active
+ * assignment with `view_financials` for it — this is the only place that
+ * permission is actually enforced (payout methods aren't venue-scoped, so
+ * requirePermission's URL-param-based check doesn't apply here).
+ */
+async function resolveViewableOwnerId(req: Request): Promise<string> {
+  if (req.user!.role !== 'staff') return req.user!._id.toString();
+
+  const venueId = req.query.venueId as string | undefined;
+  if (!venueId) throw new ApiError(400, 'venueId is required');
+
+  const assignment = await StaffAssignment.findOne({
+    staffId: req.user!._id,
+    venueId,
+    status: 'active',
+  }).lean();
+
+  if (!assignment || !assignment.permissions.includes('view_financials')) {
+    throw new ApiError(403, "Access denied. Requires delegated permission: 'view_financials'");
+  }
+
+  return getEffectiveOwnerId(req, venueId);
+}
 
 const bankSchema = z.object({
   bankName: z.string().min(2),
@@ -19,7 +47,8 @@ const mfsSchema = z.object({
 });
 
 export const listPayoutMethods = asyncHandler(async (req: Request, res: Response) => {
-  const methods = await PayoutMethod.find({ ownerId: req.user!._id }).lean();
+  const ownerId = await resolveViewableOwnerId(req);
+  const methods = await PayoutMethod.find({ ownerId }).lean();
   res.json(new ApiResponse(200, { methods }));
 });
 
@@ -87,7 +116,10 @@ export const setDefaultPayoutMethod = asyncHandler(async (req: Request, res: Res
   res.json(new ApiResponse(200, { method }, 'Default payout method updated'));
 });
 
-export const getPayoutSchedule = asyncHandler(async (_req: Request, res: Response) => {
+export const getPayoutSchedule = asyncHandler(async (req: Request, res: Response) => {
+  // Resolves the caller and enforces `view_financials` for staff.
+  await resolveViewableOwnerId(req);
+
   res.json(new ApiResponse(200, {
     schedule: 'Weekly',
     nextPayout: 'Every Sunday at 11:59 PM',

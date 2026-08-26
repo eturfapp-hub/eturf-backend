@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
 import { Booking } from '../../models/Booking.model';
-import { Venue } from '../../models/Venue.model';
 import { Slot } from '../../models/Slot.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { getAccessibleVenueIds } from '../../utils/authHelpers';
 
 
 function dateStr(d: Date): string {
@@ -18,10 +17,7 @@ function daysAgoStr(n: number): string {
 }
 
 export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
-  // getEffectiveOwnerId is now async — resolves via StaffAssignment for staff users
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id name').lean();
-  const venueIds = myVenues.map((v) => v._id);
+  const venueIds = await getAccessibleVenueIds(req);
 
   const todayDate = dateStr(new Date());
   const weekStartDate = daysAgoStr(7);
@@ -70,14 +66,12 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
     today: { bookings: todayBookings, revenue: todayRevenue },
     week: { bookings: weekBookings, revenue: weekRevenue },
     occupancyRate,
-    totalVenues: myVenues.length,
+    totalVenues: venueIds.length,
   }));
 });
 
 export const getRecentBookings = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
-  const venueIds = myVenues.map((v) => v._id);
+  const venueIds = await getAccessibleVenueIds(req);
 
   const bookings = await Booking.find({
     venueId: { $in: venueIds },
