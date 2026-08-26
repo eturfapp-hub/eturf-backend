@@ -54,7 +54,6 @@ import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
 import { registerAutoSlotGeneratorJob } from './jobs/auto-slot-generator.job';
 
 import { setupSwagger } from './docs/swagger';
-
 const app = express();
 const httpServer = http.createServer(app);
 

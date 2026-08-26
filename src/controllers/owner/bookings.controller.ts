@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { Types } from 'mongoose';
 import { Booking } from '../../models/Booking.model';
 import { Slot } from '../../models/Slot.model';
 import { Venue } from '../../models/Venue.model';
@@ -9,12 +10,14 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
 import { getEffectiveOwnerId, getAccessibleVenueIds } from '../../utils/authHelpers';
+import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
+import { getEffectiveOwnerId } from '../../utils/authHelpers';
 
 
 const manualBookingSchema = z.object({
   pitchId: z.string(),
   venueId: z.string(),
-  slotId: z.string(),
+  slotId: z.string().optional(),
   category: z.enum(['walk-in', 'maintenance']),
   teamName: z.string().default('Walk-in'),
   phone: z.string().optional(),
@@ -70,25 +73,86 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   const body = manualBookingSchema.parse(req.body);
 
   const effectiveOwnerId = await getEffectiveOwnerId(req, body.venueId);
-  const [venue, pitch] = await Promise.all([
-    Venue.findOne({ _id: body.venueId, ownerId: effectiveOwnerId }).lean(),
-    Pitch.findById(body.pitchId).lean(),
-  ]);
+  const venue = await Venue.findOne({ _id: body.venueId, ownerId: effectiveOwnerId }).lean();
   if (!venue) throw new NotFoundError('Venue not found');
-  if (!pitch) throw new NotFoundError('Pitch not found');
+
+  const isAllPitches = body.pitchId === 'all';
+  let pitch: any = null;
+  let targetPitches: Types.ObjectId[] = [];
+
+  if (isAllPitches) {
+    const venuePitches = await Pitch.find({ venueId: venue._id }).lean();
+    if (venuePitches.length === 0) throw new NotFoundError('No pitches found for venue');
+    pitch = { _id: venuePitches[0]._id, name: 'All Pitches' };
+    targetPitches = venuePitches.map((p) => p._id as Types.ObjectId);
+  } else {
+    pitch = await Pitch.findById(body.pitchId).lean();
+    if (!pitch) throw new NotFoundError('Pitch not found');
+    targetPitches = [pitch._id as Types.ObjectId];
+  }
+
+  const startH = parseInt(body.startTime.split(':')[0], 10);
+  const endH = parseInt(body.endTime.split(':')[0], 10);
+
+  const requestedStartTimes: string[] = [];
+  for (let h = startH; h < endH; h++) {
+    requestedStartTimes.push(`${h.toString().padStart(2, '0')}:00`);
+  }
+
+  // Check if any requested slot is already booked, reserved, or under maintenance
+  const occupiedSlot = await Slot.findOne({
+    venueId: venue._id,
+    pitchId: { $in: targetPitches },
+    date: body.date,
+    startTime: { $in: requestedStartTimes },
+    $or: [{ status: { $in: ['booked', 'reserved', 'maintenance'] } }, { isBooked: true }],
+  }).lean();
+
+  if (occupiedSlot) {
+    throw new ConflictError(
+      'SLOT_OCCUPIED',
+      `Selected pitch(es) and time slot (${body.startTime} - ${body.endTime}) are already booked or blocked for maintenance.`
+    );
+  }
+
+  // Check for any active overlapping booking for the venue and pitch(es)
+  const existingBooking = await Booking.findOne({
+    venueId: venue._id,
+    date: body.date,
+    status: { $in: ['confirmed', 'pending_payment'] },
+    $or: [
+      { pitchId: { $exists: false } },
+      { pitchId: null },
+      { pitchId: { $in: targetPitches } },
+    ],
+    startTime: { $lt: body.endTime },
+    endTime: { $gt: body.startTime },
+  }).lean();
+
+  if (existingBooking) {
+    throw new ConflictError(
+      'SLOT_OCCUPIED',
+      `Selected pitch(es) already have an active booking (${existingBooking.startTime} - ${existingBooking.endTime}).`
+    );
+  }
 
   const isMaintenance = body.category === 'maintenance';
   const finalRate = isMaintenance ? 0 : body.rate;
+
+  let resolvedSlotId: Types.ObjectId | undefined = undefined;
+  if (body.slotId && Types.ObjectId.isValid(body.slotId)) {
+    resolvedSlotId = new Types.ObjectId(body.slotId);
+  }
 
   const booking = await Booking.create({
     bookingRef: generateRef(),
     playerId: req.user!._id,
     venueId: venue._id,
-    pitchId: pitch._id,
-    slotId: body.slotId,
+    pitchId: isAllPitches ? undefined : pitch._id,
+    slotId: resolvedSlotId,
     venueName: venue.name,
     venueAddress: venue.address,
-    pitchName: pitch.name,
+    pitchName: isAllPitches ? 'All Pitches' : pitch.name,
     date: body.date,
     startTime: body.startTime,
     endTime: body.endTime,
@@ -104,7 +168,40 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     phone: body.phone,
   });
 
-  await Slot.findByIdAndUpdate(body.slotId, { status: 'booked', bookingId: booking._id });
+  const totalHours = Math.max(endH - startH, 1);
+  const hourlyRate = finalRate > 0 ? Math.round(finalRate / (totalHours * targetPitches.length)) : 0;
+
+  for (const pId of targetPitches) {
+    for (let h = startH; h < endH; h++) {
+      const slotStartStr = `${h.toString().padStart(2, '0')}:00`;
+      const slotEndStr = `${(h + 1).toString().padStart(2, '0')}:00`;
+
+      const existingSlot = await Slot.findOne({
+        venueId: venue._id,
+        pitchId: pId,
+        date: body.date,
+        startTime: slotStartStr,
+      });
+
+      if (!existingSlot) {
+        await Slot.create({
+          venueId: venue._id,
+          pitchId: pId,
+          date: body.date,
+          startTime: slotStartStr,
+          endTime: slotEndStr,
+          durationMinutes: 60,
+          price: hourlyRate,
+          status: 'booked',
+          bookingId: booking._id,
+        });
+      } else {
+        existingSlot.status = 'booked';
+        existingSlot.bookingId = booking._id as any;
+        await existingSlot.save();
+      }
+    }
+  }
 
   res.status(201).json(new ApiResponse(201, { booking }));
 });
@@ -159,14 +256,31 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
   await booking.save();
 
   if (status === 'completed' || status === 'confirmed') {
-    await Slot.findByIdAndUpdate(booking.slotId, { status: 'booked' });
+    await Slot.updateMany(
+      { $or: [{ bookingId: booking._id }, ...(booking.slotId ? [{ _id: booking.slotId }] : [])] },
+      { status: 'booked' }
+    );
   } else if (status === 'cancelled') {
-    await Slot.findByIdAndUpdate(booking.slotId, {
-      status: 'available',
-      bookingId: null,
-      reservedBy: null,
-      reservedUntil: null,
-    });
+    await Slot.updateMany(
+      {
+        $or: [
+          { bookingId: booking._id },
+          ...(booking.slotId ? [{ _id: booking.slotId }] : []),
+          {
+            venueId: booking.venueId,
+            date: booking.date,
+            startTime: { $gte: booking.startTime },
+            endTime: { $lte: booking.endTime },
+          },
+        ],
+      },
+      {
+        status: 'available',
+        bookingId: null,
+        reservedBy: null,
+        reservedUntil: null,
+      }
+    );
   }
 
   res.json(new ApiResponse(200, { booking }, 'Booking status updated successfully'));

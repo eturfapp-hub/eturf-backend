@@ -195,7 +195,9 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
   // Trigger referral reward check (pass bookingId for PointHistory record)
   rewardReferralOnFirstBooking(playerId, booking._id as Types.ObjectId).catch(() => {});
 
-  emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'booked', booking.date);
+  if (booking.slotId) {
+    emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'booked', booking.date);
+  }
 
   sendNotification(
     playerId,
@@ -233,14 +235,16 @@ export async function cancelBooking(bookingId: string, cancelledBy: Types.Object
   booking.paymentStatus = booking.paymentStatus === 'paid' ? 'refunded' : 'unpaid';
   await booking.save();
 
-  await Slot.findByIdAndUpdate(booking.slotId, {
-    status: 'available',
-    bookingId: null,
-    reservedBy: null,
-    reservedUntil: null,
-  });
+  if (booking.slotId) {
+    await Slot.findByIdAndUpdate(booking.slotId, {
+      status: 'available',
+      bookingId: null,
+      reservedBy: null,
+      reservedUntil: null,
+    });
 
-  emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'available', booking.date);
+    emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'available', booking.date);
+  }
 
   sendNotification(
     booking.playerId,
