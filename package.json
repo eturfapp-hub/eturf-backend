@@ -1,12 +1,12 @@
 {
   "name": "eturf-api",
   "version": "1.0.0",
-  "description": "Eturf BD — REST API + Socket.io server",
+  "description": "Eturf BD \u2014 REST API + Socket.io server",
   "main": "dist/app.js",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/app.ts",
-    "build": "tsc",
-    "start": "node dist/app.js",
+    "dev": "node init && ts-node-dev --respawn --transpile-only src/app.ts",
+    "build": "node init && tsc",
+    "start": "node init && node dist/app.js",
     "lint": "eslint src --ext .ts",
     "seed": "ts-node-dev --transpile-only src/scripts/seed.ts",
     "openapi:generate": "ts-node-dev --transpile-only src/scripts/generateOpenApiJson.ts"

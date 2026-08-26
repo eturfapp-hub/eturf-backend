@@ -30,6 +30,8 @@ const createVenueSchema = z.object({
   amenities: z.array(z.string()).default([]),
   status: z.enum(['pending', 'active', 'inactive', 'rejected']).optional(),
   autoGenerateSlots: z.boolean().optional().default(true),
+  slotStartTime: z.string().optional().default('06:00'),
+  slotEndTime: z.string().optional().default('00:00'),
   lat: z.number().optional().default(23.8223),
   lng: z.number().optional().default(90.4271),
 });
@@ -146,6 +148,29 @@ export const setVenueCoverImage = asyncHandler(async (req: Request, res: Respons
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }, 'Cover image updated'));
+});
+
+export const deleteVenuePhoto = asyncHandler(async (req: Request, res: Response) => {
+  const { photoUrl } = z.object({ photoUrl: z.string().min(1, 'Photo URL is required') }).parse(req.body);
+  const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
+
+  const existing = await Venue.findOne({ _id: req.params.venueId, ownerId });
+  if (!existing) throw new NotFoundError('Venue not found');
+
+  const updatedImages = (existing.images || []).filter((img) => img !== photoUrl);
+  let updatedCoverImage = existing.coverImage;
+
+  if (existing.coverImage === photoUrl) {
+    updatedCoverImage = updatedImages.length > 0 ? updatedImages[0] : '';
+  }
+
+  const venue = await Venue.findByIdAndUpdate(
+    req.params.venueId,
+    { images: updatedImages, coverImage: updatedCoverImage },
+    { new: true }
+  );
+
+  res.json(new ApiResponse(200, { venue }, 'Photo deleted successfully'));
 });
 
 async function assertOwnsVenue(venueId: string, req: Request) {
