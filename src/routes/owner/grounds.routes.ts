@@ -9,6 +9,7 @@ import {
   updateVenue,
   uploadVenuePhotos,
   setVenueCoverImage,
+  deleteVenuePhoto,
   createPitch,
   updatePitch,
   deletePitch,
@@ -32,6 +33,7 @@ router.post('/', requireRole('owner', 'admin'), createVenue);
 // Venue profile editing - requires 'manage_profile' permission for staff
 router.put('/:venueId', requirePermission('manage_profile'), updateVenue);
 router.post('/:venueId/photos', requirePermission('manage_profile'), uploadManyToCloudinary('venues', 'photos', 6), uploadVenuePhotos);
+router.delete('/:venueId/photos', requirePermission('manage_profile'), deleteVenuePhoto);
 router.patch('/:venueId/cover-image', requirePermission('manage_profile'), setVenueCoverImage);
 
 // Pitch management - requires 'manage_pitches' permission for staff

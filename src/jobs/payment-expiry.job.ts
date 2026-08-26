@@ -29,12 +29,14 @@ export function registerPaymentExpiryJob(): void {
           { refId: booking.bookingRef, refType: 'booking' }
         ).catch(() => {});
 
-        emitSlotUpdate(
-          booking.venueId.toString(),
-          booking.slotId.toString(),
-          'available',
-          booking.date
-        );
+        if (booking.slotId) {
+          emitSlotUpdate(
+            booking.venueId.toString(),
+            booking.slotId.toString(),
+            'available',
+            booking.date
+          );
+        }
       }
     } catch (err) {
       console.error('payment-expiry job error:', err);

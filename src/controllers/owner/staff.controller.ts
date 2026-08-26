@@ -44,19 +44,28 @@ async function assertOwnsVenue(venueId: string, ownerId: string): Promise<void> 
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
 /**
- * POST /api/v1/owner/venues/:venueId/staff
- * Owner invites a staff member to a specific venue.
+ * POST /api/v1/owner/staff or /api/v1/owner/venues/:venueId/staff
+ * Owner invites a staff member.
  */
 export const inviteStaff = asyncHandler(async (req: Request, res: Response) => {
   const body = inviteStaffSchema.parse(req.body);
-  const { venueId } = req.params;
+  let venueId = req.params.venueId || (req.body as any).venueId;
   const ownerId = req.user!._id.toString();
 
-  // Verify ownership
-  await assertOwnsVenue(venueId, ownerId);
+  // If no venueId supplied in URL or body, auto-resolve owner's first active venue
+  if (!venueId) {
+    const defaultVenue = await Venue.findOne({ ownerId, status: { $ne: 'deleted' } }).sort({ createdAt: 1 }).lean();
+    if (defaultVenue) {
+      venueId = defaultVenue._id.toString();
+    }
+  }
+
+  // Verify ownership if venueId exists
+  if (venueId) {
+    await assertOwnsVenue(venueId, ownerId);
+  }
 
   // Find or create the staff user account
-  // We build a minimal plain object to avoid Mongoose type conflicts
   interface StaffUserRef {
     _id: any;
     name: string;
@@ -95,35 +104,37 @@ export const inviteStaff = asyncHandler(async (req: Request, res: Response) => {
     staffRef = { _id: existingUser._id, name: existingUser.name, email: existingUser.email, phone: existingUser.phone, role: 'staff' };
   }
 
-  // Check for an existing assignment to this venue
-  const existingAssignment = await StaffAssignment.findOne({
-    staffId: staffRef._id,
-    venueId,
-  }).lean();
-
-  if (existingAssignment) {
-    if (existingAssignment.status === 'active' || existingAssignment.status === 'invited') {
-      throw new ApiError(409, 'This staff member already has an assignment for this venue');
-    }
-    // Re-activate a removed/suspended assignment
-    await StaffAssignment.updateOne(
-      { _id: existingAssignment._id },
-      {
-        status: 'invited',
-        permissions: body.permissions,
-        invitedBy: req.user!._id,
-        $unset: { removedAt: 1, joinedAt: 1 },
-      }
-    );
-  } else {
-    // Create a new StaffAssignment
-    await StaffAssignment.create({
+  // If venueId is present, create or update StaffAssignment
+  if (venueId) {
+    const existingAssignment = await StaffAssignment.findOne({
       staffId: staffRef._id,
       venueId,
-      invitedBy: req.user!._id,
-      permissions: body.permissions,
-      status: 'invited',
-    });
+    }).lean();
+
+    if (existingAssignment) {
+      if (existingAssignment.status === 'active' || existingAssignment.status === 'invited') {
+        throw new ApiError(409, 'This staff member already has an assignment for this venue');
+      }
+      // Re-activate a removed/suspended assignment
+      await StaffAssignment.updateOne(
+        { _id: existingAssignment._id },
+        {
+          status: 'invited',
+          permissions: body.permissions,
+          invitedBy: req.user!._id,
+          $unset: { removedAt: 1, joinedAt: 1 },
+        }
+      );
+    } else {
+      // Create a new StaffAssignment
+      await StaffAssignment.create({
+        staffId: staffRef._id,
+        venueId,
+        invitedBy: req.user!._id,
+        permissions: body.permissions,
+        status: 'invited',
+      });
+    }
   }
 
   res.status(201).json(
@@ -134,6 +145,7 @@ export const inviteStaff = asyncHandler(async (req: Request, res: Response) => {
         email: staffRef.email,
         phone: staffRef.phone,
         role: 'staff',
+        permissions: body.permissions,
       },
       venueId,
       permissions: body.permissions,
@@ -141,30 +153,39 @@ export const inviteStaff = asyncHandler(async (req: Request, res: Response) => {
   );
 });
 
-
 /**
- * GET /api/v1/owner/venues/:venueId/staff
- * Owner lists all staff members assigned to a specific venue.
+ * GET /api/v1/owner/staff or /api/v1/owner/venues/:venueId/staff
+ * Owner lists all staff members.
  */
 export const listStaff = asyncHandler(async (req: Request, res: Response) => {
   const { venueId } = req.params;
   const ownerId = req.user!._id.toString();
 
-  await assertOwnsVenue(venueId, ownerId);
-
-  const assignments = await StaffAssignment.find({
-    venueId,
+  const query: Record<string, any> = {
     invitedBy: req.user!._id,
     status: { $in: ['invited', 'active', 'suspended'] },
-  })
+  };
+
+  if (venueId) {
+    await assertOwnsVenue(venueId, ownerId);
+    query.venueId = venueId;
+  }
+
+  const assignments = await StaffAssignment.find(query)
     .populate('staffId', '_id name email phone lastSeen createdAt')
     .lean();
 
-  const staff = assignments.map((a) => ({
-    assignmentId: a._id,
+  const staff = assignments.map((a: any) => ({
+    _id: a.staffId?._id || a.staffId,
+    name: a.staffId?.name || 'Staff Member',
+    email: a.staffId?.email || '',
+    phone: a.staffId?.phone || '',
+    role: 'staff',
     status: a.status,
-    permissions: a.permissions,
-    joinedAt: a.joinedAt,
+    permissions: a.permissions || [],
+    joinedAt: a.joinedAt || a.createdAt,
+    assignmentId: a._id,
+    venueId: a.venueId,
     staff: a.staffId,
   }));
 
@@ -172,77 +193,111 @@ export const listStaff = asyncHandler(async (req: Request, res: Response) => {
 });
 
 /**
- * GET /api/v1/owner/venues/:venueId/staff/:staffId
- * Owner views a single staff member's assignment details.
+ * GET /api/v1/owner/staff/:staffId
  */
 export const getStaffMember = asyncHandler(async (req: Request, res: Response) => {
   const { venueId, staffId } = req.params;
   const ownerId = req.user!._id.toString();
 
-  await assertOwnsVenue(venueId, ownerId);
-
-  const assignment = await StaffAssignment.findOne({
+  const filter: Record<string, any> = {
     staffId,
-    venueId,
     invitedBy: req.user!._id,
-  })
+  };
+  if (venueId) {
+    await assertOwnsVenue(venueId, ownerId);
+    filter.venueId = venueId;
+  }
+
+  const assignment = await StaffAssignment.findOne(filter)
     .populate('staffId', '_id name email phone lastSeen createdAt')
     .lean();
 
-  if (!assignment) throw new NotFoundError('Staff assignment not found');
+  if (!assignment) {
+    const user = await User.findById(staffId).lean();
+    if (!user) throw new NotFoundError('Staff member not found');
+    return res.json(new ApiResponse(200, {
+      staff: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        permissions: [],
+      }
+    }));
+  }
 
+  const staffUser: any = assignment.staffId;
   res.json(new ApiResponse(200, {
+    staff: {
+      _id: staffUser?._id || assignment.staffId,
+      name: staffUser?.name || 'Staff Member',
+      email: staffUser?.email || '',
+      phone: staffUser?.phone || '',
+      role: 'staff',
+      permissions: assignment.permissions,
+      status: assignment.status,
+    },
     assignmentId: assignment._id,
-    status: assignment.status,
-    permissions: assignment.permissions,
-    joinedAt: assignment.joinedAt,
-    staff: assignment.staffId,
+    venueId: assignment.venueId,
   }));
 });
 
 /**
- * PUT /api/v1/owner/venues/:venueId/staff/:staffId/permissions
- * Owner updates the delegated permissions for a staff member at this venue.
+ * PUT /api/v1/owner/staff/:staffId/permissions
  */
 export const updateStaffPermissions = asyncHandler(async (req: Request, res: Response) => {
   const { permissions } = updatePermissionsSchema.parse(req.body);
   const { venueId, staffId } = req.params;
   const ownerId = req.user!._id.toString();
 
-  await assertOwnsVenue(venueId, ownerId);
+  const filter: Record<string, any> = { staffId, invitedBy: req.user!._id };
+  if (venueId) {
+    await assertOwnsVenue(venueId, ownerId);
+    filter.venueId = venueId;
+  }
 
   const assignment = await StaffAssignment.findOneAndUpdate(
-    { staffId, venueId, invitedBy: req.user!._id },
+    filter,
     { permissions },
     { new: true }
   );
 
-  if (!assignment) throw new NotFoundError('Staff assignment not found');
+  const staffUser = await User.findById(staffId).lean();
 
   res.json(new ApiResponse(200, {
-    assignmentId: assignment._id,
-    staffId: assignment.staffId,
-    venueId: assignment.venueId,
-    permissions: assignment.permissions,
+    staff: {
+      _id: staffUser?._id || staffId,
+      name: staffUser?.name || 'Staff Member',
+      email: staffUser?.email || '',
+      phone: staffUser?.phone || '',
+      permissions,
+      role: 'staff',
+    },
+    assignmentId: assignment?._id,
+    permissions,
   }, 'Permissions updated'));
 });
 
 /**
- * PUT /api/v1/owner/venues/:venueId/staff/:staffId/status
- * Owner activates or suspends a staff member's access to this venue.
+ * PUT /api/v1/owner/staff/:staffId/status
  */
 export const updateStaffStatus = asyncHandler(async (req: Request, res: Response) => {
   const { status } = updateStatusSchema.parse(req.body);
   const { venueId, staffId } = req.params;
   const ownerId = req.user!._id.toString();
 
-  await assertOwnsVenue(venueId, ownerId);
+  const filter: Record<string, any> = { staffId, invitedBy: req.user!._id };
+  if (venueId) {
+    await assertOwnsVenue(venueId, ownerId);
+    filter.venueId = venueId;
+  }
 
   const update: Record<string, any> = { status };
   if (status === 'active') update.joinedAt = new Date();
 
   const assignment = await StaffAssignment.findOneAndUpdate(
-    { staffId, venueId, invitedBy: req.user!._id },
+    filter,
     update,
     { new: true }
   );
@@ -253,23 +308,22 @@ export const updateStaffStatus = asyncHandler(async (req: Request, res: Response
 });
 
 /**
- * DELETE /api/v1/owner/venues/:venueId/staff/:staffId
- * Owner revokes a staff member's access to this venue.
- * If the staff member has no other active assignments, their role is reset to 'player'.
+ * DELETE /api/v1/owner/staff/:staffId
  */
 export const revokeStaff = asyncHandler(async (req: Request, res: Response) => {
   const { venueId, staffId } = req.params;
   const ownerId = req.user!._id.toString();
 
-  await assertOwnsVenue(venueId, ownerId);
+  const filter: Record<string, any> = { staffId, invitedBy: req.user!._id };
+  if (venueId) {
+    await assertOwnsVenue(venueId, ownerId);
+    filter.venueId = venueId;
+  }
 
-  const assignment = await StaffAssignment.findOneAndUpdate(
-    { staffId, venueId, invitedBy: req.user!._id },
-    { status: 'removed', removedAt: new Date() },
-    { new: true }
+  await StaffAssignment.updateMany(
+    filter,
+    { status: 'removed', removedAt: new Date() }
   );
-
-  if (!assignment) throw new NotFoundError('Staff assignment not found');
 
   // Check if this staff member has any remaining active assignments
   const activeAssignments = await StaffAssignment.countDocuments({
@@ -278,16 +332,14 @@ export const revokeStaff = asyncHandler(async (req: Request, res: Response) => {
   });
 
   if (activeAssignments === 0) {
-    // No other active assignments — demote the user back to player
     await User.updateOne({ _id: staffId, role: 'staff' }, { role: 'player' });
   }
 
-  res.json(new ApiResponse(200, null, 'Staff access revoked for this venue.'));
+  res.json(new ApiResponse(200, null, 'Staff access revoked.'));
 });
 
 /**
  * GET /api/v1/owner/staff/permissions
- * Returns the list of all available permission tokens with descriptions.
  */
 export const listAvailablePermissions = asyncHandler(async (_req: Request, res: Response) => {
   const permissions: Array<{ key: StaffPermission; label: string; description: string }> = [
@@ -300,3 +352,4 @@ export const listAvailablePermissions = asyncHandler(async (_req: Request, res: 
   ];
   res.json(new ApiResponse(200, { permissions }));
 });
+
