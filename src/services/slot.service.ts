@@ -1,5 +1,6 @@
 import { Slot } from '../models/Slot.model';
 import { Pitch } from '../models/Pitch.model';
+import { Venue } from '../models/Venue.model';
 import { PlatformConfig } from '../models/PlatformConfig.model';
 import { Types } from 'mongoose';
 
@@ -30,6 +31,10 @@ export async function generateSlotsBulk(input: BulkSlotInput): Promise<number> {
   const pitch = await Pitch.findById(input.pitchId).lean();
   if (!pitch) throw new Error('Pitch not found');
 
+  const venue = await Venue.findById(input.venueId).lean();
+  const dayRate = pitch.defaultDayRate || venue?.dayRate || 1000;
+  const nightRate = pitch.defaultNightRate || venue?.nightRate || 1500;
+
   // Fetch all existing slots in the given date range for this pitch in one query
   const existingSlots = await Slot.find(
     { pitchId: input.pitchId, date: { $gte: input.startDate, $lte: input.endDate } },
@@ -46,7 +51,7 @@ export async function generateSlotsBulk(input: BulkSlotInput): Promise<number> {
     while (hour + input.slotDurationMinutes / 60 <= input.closeHour) {
       const nextHour = hour + input.slotDurationMinutes / 60;
       const isNight = hour >= nightStartHour;
-      const price = isNight ? pitch.defaultNightRate : pitch.defaultDayRate;
+      const price = isNight ? nightRate : dayRate;
       const startStr = `${pad(hour)}:00`;
       const key = `${current}_${startStr}`;
 
