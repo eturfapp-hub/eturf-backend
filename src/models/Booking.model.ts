@@ -4,8 +4,8 @@ export interface IBooking extends Document {
   bookingRef: string;
   playerId: Types.ObjectId;
   venueId: Types.ObjectId;
-  pitchId: Types.ObjectId;
-  slotId: Types.ObjectId;
+  pitchId?: Types.ObjectId;
+  slotId?: Types.ObjectId;
   venueName: string;
   venueAddress: string;
   pitchName: string;
@@ -39,8 +39,8 @@ const bookingSchema = new Schema<IBooking>(
     bookingRef: { type: String, required: true, unique: true, index: true },
     playerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     venueId: { type: Schema.Types.ObjectId, ref: 'Venue', required: true, index: true },
-    pitchId: { type: Schema.Types.ObjectId, ref: 'Pitch', required: true },
-    slotId: { type: Schema.Types.ObjectId, ref: 'Slot', required: true },
+    pitchId: { type: Schema.Types.ObjectId, ref: 'Pitch', required: false },
+    slotId: { type: Schema.Types.ObjectId, ref: 'Slot', required: false },
     venueName: { type: String, required: true },
     venueAddress: { type: String, required: true },
     pitchName: { type: String, required: true },
