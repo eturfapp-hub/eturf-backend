@@ -19,8 +19,23 @@ router.use(verifyAuthToken);
 // Global: list available permission tokens (no venueId needed)
 router.get('/permissions', requireRole('owner', 'admin'), listAvailablePermissions);
 
+// Direct owner-level staff management routes (e.g. /api/v1/owner/staff)
+router.get('/', requireRole('owner', 'admin'), listStaff);
+router.post('/', requireRole('owner', 'admin'), inviteStaff);
+router.get('/:staffId', requireRole('owner', 'admin'), getStaffMember);
+router.put('/:staffId/permissions', requireRole('owner', 'admin'), updateStaffPermissions);
+router.put('/:staffId/status', requireRole('owner', 'admin'), updateStaffStatus);
+router.delete('/:staffId', requireRole('owner', 'admin'), revokeStaff);
+
 // Venue-scoped staff management routes
-// Staff management is now nested under venues to enforce venue-scoping
+router.get('/venues/:venueId', requireRole('owner', 'admin'), listStaff);
+router.post('/venues/:venueId', requireRole('owner', 'admin'), inviteStaff);
+router.get('/venues/:venueId/:staffId', requireRole('owner', 'admin'), getStaffMember);
+router.put('/venues/:venueId/:staffId/permissions', requireRole('owner', 'admin'), updateStaffPermissions);
+router.put('/venues/:venueId/:staffId/status', requireRole('owner', 'admin'), updateStaffStatus);
+router.delete('/venues/:venueId/:staffId', requireRole('owner', 'admin'), revokeStaff);
+
+// Legacy / nested fallback
 router.get('/:venueId/staff', requireRole('owner', 'admin'), listStaff);
 router.post('/:venueId/staff', requireRole('owner', 'admin'), inviteStaff);
 router.get('/:venueId/staff/:staffId', requireRole('owner', 'admin'), getStaffMember);
