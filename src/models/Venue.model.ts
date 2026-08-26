@@ -40,6 +40,8 @@ export interface IVenue extends Document {
   occupancyRate: number;
   totalRevenue: number;
   autoGenerateSlots?: boolean;
+  slotStartTime?: string;
+  slotEndTime?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -86,6 +88,8 @@ const venueSchema = new Schema<IVenue>(
     occupancyRate: { type: Number, default: 0 },
     totalRevenue: { type: Number, default: 0 },
     autoGenerateSlots: { type: Boolean, default: true },
+    slotStartTime: { type: String, default: '06:00' },
+    slotEndTime: { type: String, default: '00:00' },
   },
   { timestamps: true }
 );
