@@ -54,6 +54,9 @@ import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
 import { registerAutoSlotGeneratorJob } from './jobs/auto-slot-generator.job';
 
 import { setupSwagger } from './docs/swagger';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
 
 const app = express();
 const httpServer = http.createServer(app);
