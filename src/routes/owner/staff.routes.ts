@@ -11,9 +11,16 @@ import {
   revokeStaff,
 } from '../../controllers/owner/staff.controller';
 
+// Global: the permission catalogue needs no venue context, so it is mounted
+// separately at /api/v1/owner/staff.
+export const staffPermissionsRouter = Router();
+staffPermissionsRouter.use(verifyAuthToken);
+staffPermissionsRouter.get('/permissions', requireRole('owner', 'admin'), listAvailablePermissions);
+
+// Venue-scoped staff management, mounted at /api/v1/owner/venues so the paths
+// resolve to /api/v1/owner/venues/:venueId/staff/... as the controllers document.
 const router = Router();
 
-// All staff management routes require authentication
 router.use(verifyAuthToken);
 
 // Global: list available permission tokens (no venueId needed)

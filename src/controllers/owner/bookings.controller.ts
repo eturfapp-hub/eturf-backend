@@ -8,6 +8,8 @@ import { Pitch } from '../../models/Pitch.model';
 import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
+import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { getEffectiveOwnerId, getAccessibleVenueIds } from '../../utils/authHelpers';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
 
@@ -36,9 +38,7 @@ function generateRef(): string {
 export const listOwnerBookings = asyncHandler(async (req: Request, res: Response) => {
   const { search, status, page = '1', limit = '20', date, startDate, endDate } = req.query as Record<string, string>;
 
-  const effectiveOwnerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId: effectiveOwnerId }).select('_id').lean();
-  const venueIds = myVenues.map((v) => v._id);
+  const venueIds = await getAccessibleVenueIds(req);
 
   const filter: Record<string, any> = { venueId: { $in: venueIds } };
   if (status) filter.status = status;
@@ -206,9 +206,16 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   res.status(201).json(new ApiResponse(201, { booking }));
 });
 
+async function assertOwnsBookingVenue(venueId: string, req: Request): Promise<void> {
+  const ownerId = await getEffectiveOwnerId(req, venueId);
+  const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
+  if (!venue) throw new NotFoundError('Booking not found');
+}
+
 export const getBookingReceipt = asyncHandler(async (req: Request, res: Response) => {
   const booking = await Booking.findById(req.params.bookingId).lean();
   if (!booking) throw new NotFoundError('Booking not found');
+  await assertOwnsBookingVenue(booking.venueId.toString(), req);
   res.json(new ApiResponse(200, { booking }));
 });
 
@@ -217,6 +224,7 @@ export const notifyPlayer = asyncHandler(async (req: Request, res: Response) => 
   const { title, message } = req.body as { title?: string; message?: string };
   const booking = await Booking.findById(bookingId).lean();
   if (!booking) throw new NotFoundError('Booking not found');
+  await assertOwnsBookingVenue(booking.venueId.toString(), req);
 
   await sendNotification(
     booking.playerId,
@@ -235,6 +243,7 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
 
   const booking = await Booking.findById(bookingId);
   if (!booking) throw new NotFoundError('Booking not found');
+  await assertOwnsBookingVenue(booking.venueId.toString(), req);
 
   if (booking.category === 'maintenance') {
     if (status === 'completed' || paymentStatus === 'paid') {

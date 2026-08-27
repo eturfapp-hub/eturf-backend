@@ -26,6 +26,10 @@ import {
 } from '../../controllers/owner/security.controller';
 
 const router = Router();
+
+// Public — promotional offers are marketing content, not gated behind login (unlike everything below).
+router.get('/offers', getOffers);
+
 router.use(verifyAuthToken);
 
 router.get('/', getProfile);
@@ -51,7 +55,5 @@ router.get('/referral', getReferral);
 router.get('/favorites', getFavorites);
 router.post('/favorites/:venueId', addFavorite);
 router.delete('/favorites/:venueId', removeFavorite);
-
-router.get('/offers', getOffers);
 
 export default router;

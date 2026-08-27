@@ -54,7 +54,11 @@ export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) =
 export const createSlot = asyncHandler(async (req: Request, res: Response) => {
   const body = createSlotSchema.parse(req.body);
 
-  const pitch = await Pitch.findById(body.pitchId).lean();
+  const ownerId = await getEffectiveOwnerId(req, body.venueId);
+  const venue = await Venue.findOne({ _id: body.venueId, ownerId }).lean();
+  if (!venue) throw new NotFoundError('Venue not found');
+
+  const pitch = await Pitch.findOne({ _id: body.pitchId, venueId: body.venueId }).lean();
   if (!pitch) throw new NotFoundError('Pitch not found');
 
   const startH = parseInt(body.startTime.split(':')[0], 10);
@@ -79,6 +83,14 @@ export const createBulkSlots = asyncHandler(async (req: Request, res: Response) 
 
 export const updateSlot = asyncHandler(async (req: Request, res: Response) => {
   const { price, status } = req.body as { price?: number; status?: string };
+
+  const existing = await Slot.findById(req.params.slotId).lean();
+  if (!existing) throw new NotFoundError('Slot not found');
+
+  const ownerId = await getEffectiveOwnerId(req, existing.venueId.toString());
+  const venue = await Venue.findOne({ _id: existing.venueId, ownerId }).lean();
+  if (!venue) throw new NotFoundError('Slot not found');
+
   const update: Record<string, any> = {};
   if (price !== undefined) update.price = price;
   if (status !== undefined) update.status = status;
@@ -91,6 +103,13 @@ export const updateSlot = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const deleteSlot = asyncHandler(async (req: Request, res: Response) => {
+  const existing = await Slot.findById(req.params.slotId).lean();
+  if (!existing) throw new NotFoundError('Slot not found');
+
+  const ownerId = await getEffectiveOwnerId(req, existing.venueId.toString());
+  const venue = await Venue.findOne({ _id: existing.venueId, ownerId }).lean();
+  if (!venue) throw new NotFoundError('Slot not found');
+
   const slot = await Slot.findByIdAndDelete(req.params.slotId);
   if (!slot) throw new NotFoundError('Slot not found');
   emitSlotUpdate(slot.venueId.toString(), slot._id.toString(), 'deleted', slot.date);
