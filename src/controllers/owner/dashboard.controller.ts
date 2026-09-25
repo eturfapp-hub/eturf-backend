@@ -83,6 +83,7 @@ export const getRecentBookings = asyncHandler(async (req: Request, res: Response
     venueId: { $in: venueIds },
     status: { $in: ['confirmed', 'completed'] },
   })
+    .populate('playerId', 'name email phone avatarUrl')
     .sort({ createdAt: -1 })
     .limit(5)
     .lean();

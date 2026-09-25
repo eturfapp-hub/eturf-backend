@@ -62,7 +62,7 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
 
   const skip = (parseInt(page) - 1) * parseInt(limit);
   const [bookings, total] = await Promise.all([
-    Booking.find(filter).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)).lean(),
+    Booking.find(filter).populate('playerId', 'name email phone avatarUrl').sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)).lean(),
     Booking.countDocuments(filter),
   ]);
 
@@ -207,7 +207,7 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
 });
 
 export const getBookingReceipt = asyncHandler(async (req: Request, res: Response) => {
-  const booking = await Booking.findById(req.params.bookingId).lean();
+  const booking = await Booking.findById(req.params.bookingId).populate('playerId', 'name email phone avatarUrl').lean();
   if (!booking) throw new NotFoundError('Booking not found');
   res.json(new ApiResponse(200, { booking }));
 });
