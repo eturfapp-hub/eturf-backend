@@ -30,8 +30,9 @@ async function seed() {
           $in: [
             'admin@example.com',
             'eturfapp@gmail.com',
-            'owner@example.com',
+            'arafatahmedshlbd457@example.com',
             'owner2@example.com',
+            'akifurrahman2006@gmail.com',
             'owner3@example.com',
             'owner4@example.com',
             'staff_manager@example.com',
@@ -157,8 +158,8 @@ async function seed() {
   });
 
   const owner1 = await User.create({
-    email: 'owner@example.com',
-    name: 'Mahbubur Rahman',
+    email: 'arafatahmedshlbd457@example.com',
+    name: 'Arafat Ahmed',
     username: 'mahbub_owner',
     role: 'owner',
     isVerified: true,
@@ -167,8 +168,8 @@ async function seed() {
     firebaseUid: 'mock-uid-owner-01',
     referralCode: 'PITCH-OWNER-01',
     avatar: { publicId: 'eturf/seed/owner1', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400' },
-    city: 'Dhaka',
-    address: { street: 'House 45, Road 11', area: 'Banani', city: 'Dhaka', landmark: 'Near Banani Super Market' },
+    city: 'Sylhet',
+    address: { street: 'Zindabazar Road', area: 'Zindabazar', city: 'Sylhet', landmark: 'Near Surma Bridge' },
   });
 
   const owner2 = await User.create({
@@ -182,8 +183,8 @@ async function seed() {
     firebaseUid: 'mock-uid-owner-02',
     referralCode: 'PITCH-OWNER-02',
     avatar: { publicId: 'eturf/seed/owner2', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400' },
-    city: 'Dhaka',
-    address: { street: 'Sector 3, Road 7', area: 'Uttara', city: 'Dhaka', landmark: 'Near Rajlakshmi' },
+    city: 'Sylhet',
+    address: { street: 'Airport Road', area: 'Shahjalal Upashahar', city: 'Sylhet', landmark: 'Near Upashahar Point' },
   });
 
   const owner3 = await User.create({
@@ -197,8 +198,8 @@ async function seed() {
     firebaseUid: 'mock-uid-owner-03',
     referralCode: 'PITCH-OWNER-03',
     avatar: { publicId: 'eturf/seed/owner3', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400' },
-    city: 'Dhaka',
-    address: { street: 'Road 53, House 12', area: 'Gulshan 2', city: 'Dhaka', landmark: 'Near Pink City' },
+    city: 'Sylhet',
+    address: { street: 'Modina Market Road', area: 'Modina Market', city: 'Sylhet', landmark: 'Near Sylhet Stadium' },
   });
 
   const owner4 = await User.create({
@@ -226,7 +227,7 @@ async function seed() {
     phone: '+8801700000010',
     firebaseUid: 'mock-uid-staff-01',
     referralCode: 'PITCH-STAFF-01',
-    city: 'Dhaka',
+    city: 'Sylhet',
   });
 
   const staffOps1 = await User.create({
@@ -239,12 +240,12 @@ async function seed() {
     phone: '+8801700000011',
     firebaseUid: 'mock-uid-staff-02',
     referralCode: 'PITCH-STAFF-02',
-    city: 'Dhaka',
+    city: 'Sylhet',
   });
 
   const staffManager2 = await User.create({
     email: 'staff_manager2@example.com',
-    name: 'Asif Iqbal (Uttara Manager)',
+    name: 'Asif Iqbal (Sylhet Manager)',
     username: 'asif_manager',
     role: 'staff',
     isVerified: true,
@@ -252,12 +253,12 @@ async function seed() {
     phone: '+8801700000012',
     firebaseUid: 'mock-uid-staff-03',
     referralCode: 'PITCH-STAFF-03',
-    city: 'Dhaka',
+    city: 'Sylhet',
   });
 
   const staffCashier3 = await User.create({
     email: 'staff_cashier@example.com',
-    name: 'Farhan Kabir (Gulshan Desk)',
+    name: 'Farhan Kabir (Sylhet Desk)',
     username: 'farhan_desk',
     role: 'staff',
     isVerified: true,
@@ -265,7 +266,7 @@ async function seed() {
     phone: '+8801700000013',
     firebaseUid: 'mock-uid-staff-04',
     referralCode: 'PITCH-STAFF-04',
-    city: 'Dhaka',
+    city: 'Sylhet',
   });
 
   // Players
@@ -281,8 +282,8 @@ async function seed() {
     totalPoints: 240,
     totalBookings: 14,
     avatar: { publicId: 'eturf/seed/player1', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400' },
-    address: { street: 'House 12, Road 5', area: 'Banani', city: 'Dhaka', landmark: 'Near Kemal Ataturk Ave' },
-    location: { type: 'Point', coordinates: [90.4043, 23.7937] },
+    address: { street: 'Kajalshah Road', area: 'Zindabazar', city: 'Sylhet', landmark: 'Near Surma Bridge' },
+    location: { type: 'Point', coordinates: [91.8709, 24.8967] },
   });
 
   const player2 = await User.create({
@@ -298,8 +299,8 @@ async function seed() {
     totalPoints: 90,
     totalBookings: 6,
     avatar: { publicId: 'eturf/seed/player2', url: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&q=80&w=400' },
-    address: { street: 'Road 27, House 88', area: 'Dhanmondi', city: 'Dhaka', landmark: 'Near Rapa Plaza' },
-    location: { type: 'Point', coordinates: [90.3734, 23.7461] },
+    address: { street: 'Airport Road', area: 'Shahjalal Upashahar', city: 'Sylhet', landmark: 'Near Upashahar Point' },
+    location: { type: 'Point', coordinates: [91.8352, 24.9077] },
   });
 
   const player3 = await User.create({
@@ -313,7 +314,7 @@ async function seed() {
     referralCode: 'PITCH-PLAYR-03',
     totalPoints: 40,
     totalBookings: 3,
-    city: 'Dhaka',
+    city: 'Sylhet',
   });
 
   const player4 = await User.create({
@@ -328,9 +329,9 @@ async function seed() {
     totalPoints: 180,
     totalBookings: 9,
     avatar: { publicId: 'eturf/seed/player4', url: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=400' },
-    city: 'Dhaka',
-    address: { street: 'Road 11', area: 'Gulshan 1', city: 'Dhaka', landmark: 'Near DCC Market' },
-    location: { type: 'Point', coordinates: [90.4162, 23.7806] },
+    city: 'Sylhet',
+    address: { street: 'Modina Market Road', area: 'Modina Market', city: 'Sylhet', landmark: 'Near Sylhet Stadium' },
+    location: { type: 'Point', coordinates: [91.8687, 24.8949] },
   });
 
   const player5 = await User.create({
@@ -344,7 +345,7 @@ async function seed() {
     referralCode: 'PITCH-PLAYR-05',
     totalPoints: 60,
     totalBookings: 4,
-    city: 'Dhaka',
+    city: 'Sylhet',
   });
 
   const player6 = await User.create({
@@ -358,8 +359,8 @@ async function seed() {
     referralCode: 'PITCH-PLAYR-06',
     totalPoints: 100,
     totalBookings: 5,
-    city: 'Chattogram',
-    location: { type: 'Point', coordinates: [91.8123, 22.3475] },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8500, 24.9000] },
   });
 
   const applicantUser = await User.create({
@@ -370,6 +371,8 @@ async function seed() {
     phone: '01700000009',
     firebaseUid: 'mock-uid-applicant-01',
     referralCode: 'PITCH-APPLI-01',
+    city: 'Sylhet',
+    address: { street: 'Kumarpara Main Road', area: 'Kumarpara', city: 'Sylhet', landmark: 'Near Sylhet Stadium' },
   });
 
   const applicant2User = await User.create({
@@ -380,6 +383,8 @@ async function seed() {
     phone: '01700000014',
     firebaseUid: 'mock-uid-applicant-02',
     referralCode: 'PITCH-APPLI-02',
+    city: 'Sylhet',
+    address: { street: 'Lamabazar Road', area: 'Lamabazar', city: 'Sylhet', landmark: 'Near Lamabazar Point' },
   });
 
   // Referrals
@@ -393,16 +398,16 @@ async function seed() {
   });
 
   // 4. Venues & Pitches (6 Venues, 11 Pitches)
-  console.log('🏟️ Seeding 6 venues and 11 pitches across Dhaka & Chattogram...');
+  console.log('🏟️ Seeding 6 venues and 11 pitches across Sylhet...');
   const venue1 = await Venue.create({
     ownerId: owner1._id,
-    name: 'Bashundhara Elite Turf',
+    name: 'Sylhet Riverside Elite Turf',
     description:
-      'Premier FIFA standard artificial football turf in Bashundhara, Dhaka. Offers state-of-the-art facilities, washrooms, cafeteria, changing rooms, and high-intensity floodlights.',
-    address: 'Block I, Bashundhara R/A, Dhaka',
-    addressDetails: { street: 'Block I, Road 3', area: 'Bashundhara R/A', city: 'Dhaka', landmark: 'Near Jamuna Future Park' },
-    city: 'Dhaka',
-    location: { type: 'Point', coordinates: [90.4254, 23.8203] },
+      'Premier FIFA standard artificial football turf in Zindabazar, Sylhet. Offers state-of-the-art facilities, washrooms, cafeteria, changing rooms, and high-intensity floodlights.',
+    address: 'Kajalshah Road, Zindabazar, Sylhet',
+    addressDetails: { street: 'Kajalshah Road', area: 'Zindabazar', city: 'Sylhet', landmark: 'Near Surma Bridge' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8709, 24.8967] },
     coverImage: 'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
     images: [
       'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
@@ -428,13 +433,13 @@ async function seed() {
 
   const venue2 = await Venue.create({
     ownerId: owner1._id,
-    name: 'Dhanmondi Arena',
+    name: 'Amberkhana Arena',
     description:
-      'Premium sporting complex in Dhanmondi. Features artificial grass pitch perfect for 5-a-side football matches with spectator sitting and refreshment booth.',
-    address: 'Road 27, Dhanmondi, Dhaka',
-    addressDetails: { street: 'Road 27, House 14', area: 'Dhanmondi', city: 'Dhaka', landmark: 'Near Rabindra Sarobar' },
-    city: 'Dhaka',
-    location: { type: 'Point', coordinates: [90.3734, 23.7461] },
+      'Premium sporting complex in Amberkhana, Sylhet. Features artificial grass pitch perfect for 5-a-side football matches with spectator sitting and refreshment booth.',
+    address: 'Amberkhana Main Road, Sylhet',
+    addressDetails: { street: 'Amberkhana Main Road', area: 'Amberkhana', city: 'Sylhet', landmark: 'Near Amberkhana Point' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8686, 24.9023] },
     coverImage: 'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&q=80&w=800',
     images: ['https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&q=80&w=800'],
     amenities: ['parking', 'washroom', 'floodlights', 'canteen'],
@@ -456,13 +461,13 @@ async function seed() {
 
   const venue3 = await Venue.create({
     ownerId: owner2._id,
-    name: 'Uttara Turf Station',
+    name: 'Shahjalal Turf Station',
     description:
-      'Modern multi-pitch arena in Sector 11, Uttara. Fully roofed and indoor option available with premium rubberized padding and night lighting.',
-    address: 'Sector 11, Road 4, Uttara, Dhaka',
-    addressDetails: { street: 'Sector 11, Road 4', area: 'Uttara', city: 'Dhaka', landmark: 'Near Zam Zam Tower' },
-    city: 'Dhaka',
-    location: { type: 'Point', coordinates: [90.3872, 23.8721] },
+      'Modern multi-pitch arena in Shahjalal Upashahar, Sylhet. Fully roofed and indoor option available with premium rubberized padding and night lighting.',
+    address: 'Airport Road, Shahjalal Upashahar, Sylhet',
+    addressDetails: { street: 'Airport Road', area: 'Shahjalal Upashahar', city: 'Sylhet', landmark: 'Near Upashahar Point' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8352, 24.9077] },
     coverImage: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800',
     images: ['https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800'],
     amenities: ['parking', 'washroom', 'floodlights', 'changing_room'],
@@ -479,13 +484,13 @@ async function seed() {
 
   const venue4 = await Venue.create({
     ownerId: owner3._id,
-    name: 'Gulshan Sky Turf Club',
+    name: 'Modina Market Sky Turf Club',
     description:
-      'Exclusive rooftop turf arena in Gulshan 2 offering panoramic city views, synthetic turf pitch, VIP locker rooms, and gourmet juice bar.',
-    address: 'Road 53, Gulshan 2, Dhaka',
-    addressDetails: { street: 'Road 53, House 12', area: 'Gulshan 2', city: 'Dhaka', landmark: 'Near Pink City Shopping Complex' },
-    city: 'Dhaka',
-    location: { type: 'Point', coordinates: [90.4162, 23.7915] },
+      'Exclusive rooftop turf arena in Modina Market offering panoramic city views, synthetic turf pitch, VIP locker rooms, and gourmet juice bar.',
+    address: 'Modina Market Road, Sylhet',
+    addressDetails: { street: 'Modina Market Road', area: 'Modina Market', city: 'Sylhet', landmark: 'Near Sylhet Stadium' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8687, 24.8949] },
     coverImage: 'https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800',
     images: ['https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&q=80&w=800'],
     amenities: ['parking', 'washroom', 'canteen', 'floodlights', 'changing_room', 'wifi', 'rooftop_view'],
@@ -502,13 +507,13 @@ async function seed() {
 
   const venue5 = await Venue.create({
     ownerId: owner3._id,
-    name: 'Mirpur Football Arena',
+    name: 'Kumarpara Football Arena',
     description:
-      'Spacious sports hub in Mirpur 10 with natural grass 7-a-side pitch and synthetic 5-a-side court. Great for corporate tournaments.',
-    address: 'Section 10, Mirpur, Dhaka',
-    addressDetails: { street: 'Block C, Road 1', area: 'Mirpur 10', city: 'Dhaka', landmark: 'Near Mirpur Stadium' },
-    city: 'Dhaka',
-    location: { type: 'Point', coordinates: [90.3685, 23.8068] },
+      'Spacious sports hub in Kumarpara with natural grass 7-a-side pitch and synthetic 5-a-side court. Great for corporate tournaments.',
+    address: 'Kumarpara Main Road, Sylhet',
+    addressDetails: { street: 'Kumarpara Main Road', area: 'Kumarpara', city: 'Sylhet', landmark: 'Near Sylhet Stadium' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8750, 24.9000] },
     coverImage: 'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&q=80&w=800',
     images: ['https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&q=80&w=800'],
     amenities: ['parking', 'washroom', 'floodlights', 'canteen'],
@@ -525,13 +530,13 @@ async function seed() {
 
   const venue6 = await Venue.create({
     ownerId: owner4._id,
-    name: 'Chattogram Port Arena',
+    name: 'Surma Port Arena',
     description:
-      'Premier commercial turf arena in Agrabad, Chattogram. Features high-intensity LED lights, sound system, and tournament stands.',
-    address: 'Agrabad C/A, Chattogram',
-    addressDetails: { street: 'Commercial Area, Road 2', area: 'Agrabad', city: 'Chattogram', landmark: 'Near World Trade Center' },
-    city: 'Chattogram',
-    location: { type: 'Point', coordinates: [91.8123, 22.3475] },
+      'Premier commercial turf arena in Surma riverside, Sylhet. Features high-intensity LED lights, sound system, and tournament stands.',
+    address: 'Kajalshah Road, Sylhet',
+    addressDetails: { street: 'Kajalshah Road', area: 'Kajalshah', city: 'Sylhet', landmark: 'Near Surma Bridge' },
+    city: 'Sylhet',
+    location: { type: 'Point', coordinates: [91.8709, 24.8967] },
     coverImage: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800',
     images: ['https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800'],
     amenities: ['parking', 'washroom', 'floodlights', 'changing_room', 'canteen'],
@@ -553,17 +558,17 @@ async function seed() {
   await player4.save();
 
   // 11 Pitches across 6 Venues
-  const pitch1A = await Pitch.create({ venueId: venue1._id, name: 'Bashundhara Pitch A (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1500, defaultNightRate: 2000, isActive: true });
-  const pitch1B = await Pitch.create({ venueId: venue1._id, name: 'Bashundhara Pitch B (7-a-side)', type: '7-a-side', surface: 'grass', defaultDayRate: 1800, defaultNightRate: 2400, isActive: true });
-  const pitch2A = await Pitch.create({ venueId: venue2._id, name: 'Dhanmondi Ground (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1600, defaultNightRate: 2200, isActive: true });
-  const pitch3A = await Pitch.create({ venueId: venue3._id, name: 'Uttara Court 1 (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1400, defaultNightRate: 1800, isActive: true });
-  const pitch3B = await Pitch.create({ venueId: venue3._id, name: 'Uttara Indoor Arena (Futsal)', type: '5-a-side', surface: 'futsal', defaultDayRate: 1600, defaultNightRate: 2000, isActive: true });
-  const pitch4A = await Pitch.create({ venueId: venue4._id, name: 'Gulshan Sky Pitch 1 (Rooftop 5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 2000, defaultNightRate: 2800, isActive: true });
-  const pitch4B = await Pitch.create({ venueId: venue4._id, name: 'Gulshan Futsal Suite (Indoor)', type: '5-a-side', surface: 'futsal', defaultDayRate: 2200, defaultNightRate: 3000, isActive: true });
-  const pitch5A = await Pitch.create({ venueId: venue5._id, name: 'Mirpur Pitch A (7-a-side Grass)', type: '7-a-side', surface: 'grass', defaultDayRate: 1700, defaultNightRate: 2200, isActive: true });
-  const pitch5B = await Pitch.create({ venueId: venue5._id, name: 'Mirpur Pitch B (5-a-side Synthetic)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1500, defaultNightRate: 2000, isActive: true });
-  const pitch6A = await Pitch.create({ venueId: venue6._id, name: 'Agrabad Port Pitch 1 (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1400, defaultNightRate: 1900, isActive: true });
-  const pitch6B = await Pitch.create({ venueId: venue6._id, name: 'Agrabad Port Pitch 2 (7-a-side)', type: '7-a-side', surface: 'artificial', defaultDayRate: 1700, defaultNightRate: 2300, isActive: true });
+  const pitch1A = await Pitch.create({ venueId: venue1._id, name: 'Riverside Pitch A (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1500, defaultNightRate: 2000, isActive: true });
+  const pitch1B = await Pitch.create({ venueId: venue1._id, name: 'Riverside Pitch B (7-a-side)', type: '7-a-side', surface: 'grass', defaultDayRate: 1800, defaultNightRate: 2400, isActive: true });
+  const pitch2A = await Pitch.create({ venueId: venue2._id, name: 'Amberkhana Ground (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1600, defaultNightRate: 2200, isActive: true });
+  const pitch3A = await Pitch.create({ venueId: venue3._id, name: 'Shahjalal Court 1 (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1400, defaultNightRate: 1800, isActive: true });
+  const pitch3B = await Pitch.create({ venueId: venue3._id, name: 'Shahjalal Indoor Arena (Futsal)', type: '5-a-side', surface: 'futsal', defaultDayRate: 1600, defaultNightRate: 2000, isActive: true });
+  const pitch4A = await Pitch.create({ venueId: venue4._id, name: 'Modina Sky Pitch 1 (Rooftop 5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 2000, defaultNightRate: 2800, isActive: true });
+  const pitch4B = await Pitch.create({ venueId: venue4._id, name: 'Modina Futsal Suite (Indoor)', type: '5-a-side', surface: 'futsal', defaultDayRate: 2200, defaultNightRate: 3000, isActive: true });
+  const pitch5A = await Pitch.create({ venueId: venue5._id, name: 'Kumarpara Pitch A (7-a-side Grass)', type: '7-a-side', surface: 'grass', defaultDayRate: 1700, defaultNightRate: 2200, isActive: true });
+  const pitch5B = await Pitch.create({ venueId: venue5._id, name: 'Kumarpara Pitch B (5-a-side Synthetic)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1500, defaultNightRate: 2000, isActive: true });
+  const pitch6A = await Pitch.create({ venueId: venue6._id, name: 'Surma Port Pitch 1 (5-a-side)', type: '5-a-side', surface: 'artificial', defaultDayRate: 1400, defaultNightRate: 1900, isActive: true });
+  const pitch6B = await Pitch.create({ venueId: venue6._id, name: 'Surma Port Pitch 2 (7-a-side)', type: '7-a-side', surface: 'artificial', defaultDayRate: 1700, defaultNightRate: 2300, isActive: true });
 
   // 5. Payout Methods
   console.log('💳 Seeding owner payout methods...');
@@ -579,7 +584,7 @@ async function seed() {
       accountHolderName: 'Mahbubur Rahman',
       accountNumber: '110.120.45892',
       routingNumber: '090261458',
-      branchName: 'Banani Branch',
+      branchName: 'Zindabazar Branch',
     },
     {
       ownerId: owner1._id,
@@ -610,7 +615,7 @@ async function seed() {
       accountHolderName: 'Tanvir Hossain',
       accountNumber: '210098765432',
       routingNumber: '225270142',
-      branchName: 'Uttara Branch',
+      branchName: 'Shahjalal Upashahar Branch',
     },
     {
       ownerId: owner3._id,
@@ -623,7 +628,7 @@ async function seed() {
       accountHolderName: 'Rahimul Islam',
       accountNumber: '150120394812001',
       routingNumber: '060261129',
-      branchName: 'Gulshan Branch',
+      branchName: 'Modina Market Branch',
     },
     {
       ownerId: owner4._id,
@@ -972,10 +977,10 @@ async function seed() {
       nidNumber: '1984269102941',
       nidFrontPhoto: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=400',
       nidBackPhoto: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=400',
-      groundName: 'Bashundhara Elite Turf',
+      groundName: 'Sylhet Riverside Elite Turf',
       turfType: 'Artificial Grass',
       dimensions: '100ft x 60ft',
-      address: 'Block I, Bashundhara R/A, Dhaka',
+      address: 'Kajalshah Road, Zindabazar, Sylhet',
       status: 'approved',
       reviewedBy: admin._id,
       reviewedAt: new Date(Date.now() - 60 * 86400000),
@@ -992,12 +997,12 @@ async function seed() {
       nidNumber: '1991204918239',
       nidFrontPhoto: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=400',
       nidBackPhoto: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=400',
-      groundName: 'Mirpur Green Arena',
+      groundName: 'Kumarpara Green Arena',
       turfType: 'Synthetic AstroTurf',
       dimensions: '90ft x 55ft',
-      address: 'Section 2, Mirpur, Dhaka',
-      addressDetails: { street: 'Road 4', area: 'Mirpur', city: 'Dhaka', landmark: 'Near Sher-e-Bangla Stadium' },
-      location: { type: 'Point', coordinates: [90.3654, 23.8063] },
+      address: 'Kumarpara Main Road, Sylhet',
+      addressDetails: { street: 'Kumarpara Main Road', area: 'Kumarpara', city: 'Sylhet', landmark: 'Near Sylhet Stadium' },
+      location: { type: 'Point', coordinates: [91.8750, 24.9000] },
       status: 'pending',
       submittedAt: new Date(Date.now() - 2 * 86400000),
       businessName: 'Green Arena Sports',
@@ -1011,10 +1016,10 @@ async function seed() {
       nidNumber: '1988501928410',
       nidFrontPhoto: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=400',
       nidBackPhoto: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=400',
-      groundName: 'Old Dhaka Turf Station',
+      groundName: 'Lamabazar Turf Station',
       turfType: 'Futsal Hardcourt',
       dimensions: '80ft x 50ft',
-      address: 'Lalbagh, Dhaka',
+      address: 'Lamabazar, Sylhet',
       status: 'modifications_requested',
       adminNote: 'Please re-upload a clearer high-resolution photo of Trade License certificate.',
       reviewedBy: admin._id,
@@ -1066,7 +1071,7 @@ async function seed() {
       userId: player1._id,
       type: 'booking_confirmed',
       title: 'Booking Confirmed!',
-      body: `Your upcoming booking at Bashundhara Pitch B on ${tomorrowStr} at 19:00 has been confirmed.`,
+      body: `Your upcoming booking at Riverside Pitch B on ${tomorrowStr} at 19:00 has been confirmed.`,
       isRead: false,
       refType: 'booking',
     },
@@ -1081,7 +1086,7 @@ async function seed() {
       userId: owner1._id,
       type: 'booking_confirmed',
       title: 'New Booking Received',
-      body: `Arafat Rahman booked Bashundhara Pitch B for ${tomorrowStr} at 19:00.`,
+      body: `Arafat Rahman booked Riverside Pitch B for ${tomorrowStr} at 19:00.`,
       isRead: false,
       refType: 'booking',
     },
@@ -1089,7 +1094,7 @@ async function seed() {
       userId: admin._id,
       type: 'owner_approved',
       title: 'Ground Owner Application Pending',
-      body: 'Jahidul Alam submitted a ground application for Mirpur Green Arena.',
+      body: 'Jahidul Alam submitted a ground application for Kumarpara Green Arena.',
       isRead: false,
     },
   ]);
@@ -1237,20 +1242,20 @@ Credentials Reference Summary:
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 | Role     | Email                      | Phone       | Firebase UID         | Notes                                                         |
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-| Admin    | admin@example.com          | 01700000001 | mock-uid-admin-01    | Superadmin access                                             |
-| Owner 1  | owner@example.com          | 01700000002 | mock-uid-owner-01    | Owns Bashundhara Elite Turf & Dhanmondi Arena                |
-| Owner 2  | owner2@example.com         | 01700000004 | mock-uid-owner-02    | Owns Uttara Turf Station                                     |
-| Owner 3  | owner3@example.com         | 01700000015 | mock-uid-owner-03    | Owns Gulshan Sky Turf & Mirpur Football Arena                |
-| Owner 4  | owner4@example.com         | 01800000001 | mock-uid-owner-04    | Owns Chattogram Port Arena                                   |
+| Admin    | eturfapp@gmail.com         | 01700000001 | mock-uid-admin-01    | Superadmin access                                             |
+| Owner 1  | arafatahmedshlbd457@example.com | 01700000002 | mock-uid-owner-01 | Sylhet owner: Riverside Elite & Amberkhana Arena             |
+| Owner 2  | owner2@example.com         | 01700000004 | mock-uid-owner-02    | Sylhet owner: Shahjalal Turf Station                         |
+| Owner 3  | owner3@example.com         | 01700000015 | mock-uid-owner-03    | Sylhet owner: Modina Sky & Kumarpara Football Arena          |
+| Owner 4  | owner4@example.com         | 01800000001 | mock-uid-owner-04    | Only non-Sylhet owner; venue is in Sylhet                    |
 | Staff 1  | staff_manager@example.com  | 01700000010 | mock-uid-staff-01    | Manager under Owner 1 (profile, pitches, financials)         |
 | Staff 2  | staff_ops@example.com      | 01700000011 | mock-uid-staff-02    | Ops staff under Owner 1 (pitches, pricing requests)          |
-| Staff 3  | staff_manager2@example.com | 01700000012 | mock-uid-staff-03    | Uttara Manager under Owner 2                                  |
-| Staff 4  | staff_cashier@example.com  | 01700000013 | mock-uid-staff-04    | Gulshan Desk Cashier under Owner 3                           |
+| Staff 3  | staff_manager2@example.com | 01700000012 | mock-uid-staff-03    | Sylhet Manager under Owner 2                                  |
+| Staff 4  | staff_cashier@example.com  | 01700000013 | mock-uid-staff-04    | Sylhet Desk Cashier under Owner 3                             |
 | Player 1 | player@example.com         | 01700000003 | mock-uid-player-01   | Has confirmed bookings, reviews, 240 loyalty points          |
 | Player 2 | player2@example.com        | 01700000005 | mock-uid-player-02   | Friend of Player 1 with past bookings                         |
-| Player 4 | player4@example.com        | 01700000007 | mock-uid-player-04   | Gulshan-based active player with favorites                    |
-| Player 6 | player6@example.com        | 01800000002 | mock-uid-player-06   | Chattogram-based player                                       |
-| Applicant| applicant@example.com      | 01700000009 | mock-uid-applicant-01| Has pending Owner Application for Mirpur Green Arena           |
+| Player 4 | player4@example.com        | 01700000007 | mock-uid-player-04   | Sylhet-based active player with favorites                     |
+| Player 6 | player6@example.com        | 01800000002 | mock-uid-player-06   | Sylhet-based player                                           |
+| Applicant| applicant@example.com      | 01700000009 | mock-uid-applicant-01| Has pending Owner Application for Kumarpara Green Arena       |
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 `);
 
