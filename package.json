@@ -1,7 +1,7 @@
 {
   "name": "eturf-api",
   "version": "1.0.0",
-  "description": "Eturf BD — REST API + Socket.io server",
+  "description": "Eturf BD \u2014 REST API + Socket.io server",
   "main": "dist/app.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/app.ts",
