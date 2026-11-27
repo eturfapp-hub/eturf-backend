@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { User } from '../../models/User.model';
 import { Device } from '../../models/Device.model';
 import { Notification } from '../../models/Notification.model';
+import { emitNotification } from '../../socket/slot.socket';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { BroadcastNotificationSchema } from '../../schemas/admin.schema';
@@ -49,7 +50,20 @@ export const broadcastNotification = asyncHandler(async (req: Request, res: Resp
     isRead: false,
   }));
 
-  await Notification.insertMany(notificationDocs);
+  const inserted = await Notification.insertMany(notificationDocs);
+
+  for (const doc of inserted) {
+    emitNotification(doc.userId.toString(), {
+      notifId: doc._id.toString(),
+      type: doc.type,
+      title: doc.title,
+      body: doc.body,
+      isRead: doc.isRead,
+      refId: doc.refId,
+      refType: doc.refType,
+      createdAt: doc.createdAt,
+    });
+  }
 
   // Delivered count reflects successful target devices / recipients
   const recipientCount = recipientIds.length;

@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { messaging } from '../config/firebase';
 import { Notification } from '../models/Notification.model';
 import { Device } from '../models/Device.model';
+import { emitNotification } from '../socket/slot.socket';
 
 type NotificationType =
   | 'booking_confirmed'
@@ -26,7 +27,18 @@ export async function sendNotification(
   body: string,
   meta?: { refId?: string; refType?: 'booking' | 'match' | 'venue' }
 ): Promise<void> {
-  await Notification.create({ userId, type, title, body, isRead: false, ...meta });
+  const doc = await Notification.create({ userId, type, title, body, isRead: false, ...meta });
+
+  emitNotification(userId.toString(), {
+    notifId: doc._id.toString(),
+    type: doc.type,
+    title: doc.title,
+    body: doc.body,
+    isRead: doc.isRead,
+    refId: doc.refId,
+    refType: doc.refType,
+    createdAt: doc.createdAt,
+  });
 
   // Fetch all devices for this user that have a push token
   const devices = await Device.find({
