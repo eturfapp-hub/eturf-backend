@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
-import { getOtpEmailTemplate } from '../utils/emailTemplates';
+import { BookingReceiptEmailData, getBookingReceiptEmailTemplate, getOtpEmailTemplate } from '../utils/emailTemplates';
 
 class EmailService {
   private transporter: nodemailer.Transporter | null = null;
@@ -57,6 +57,28 @@ class EmailService {
       return true;
     } catch (error) {
       console.error(`❌ [EMAIL SERVICE] Failed to send email to ${lowercaseEmail}:`, error);
+      return false;
+    }
+  }
+
+  async sendBookingReceipt(email: string, receipt: BookingReceiptEmailData): Promise<boolean> {
+    const lowercaseEmail = email.trim().toLowerCase();
+    if (!this.transporter) {
+      console.warn(`⚠️ [EMAIL SERVICE] SMTP not configured. Skipped booking receipt for ${lowercaseEmail}.`);
+      return false;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: env.SMTP_FROM || `"Eturf BD" <${env.SMTP_USER}>`,
+        to: lowercaseEmail,
+        subject: `Booking receipt ${receipt.bookingRef} - Eturf`,
+        html: getBookingReceiptEmailTemplate(receipt),
+      });
+      console.log(`✉️ [EMAIL SERVICE] Booking receipt sent to ${lowercaseEmail} (${receipt.bookingRef})`);
+      return true;
+    } catch (error) {
+      console.error(`❌ [EMAIL SERVICE] Failed to send booking receipt to ${lowercaseEmail}:`, error);
       return false;
     }
   }

@@ -12,6 +12,7 @@ import { ConflictError, NotFoundError } from '../utils/ApiError';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { sendNotification } from './notification.service';
 import { resolveCoupon } from './coupon.service';
+import { emailService } from './email.service';
 import { Types } from 'mongoose';
 
 /**
@@ -192,6 +193,29 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
   // Update cached booking count on User (totalBookings is a cached stat only)
   await User.findByIdAndUpdate(playerId, { $inc: { totalBookings: 1 } });
 
+  let receiptEmailSent = false;
+  const player = await User.findById(playerId).select('email name').lean().catch((error) => {
+    console.error(`[BOOKING EMAIL] Could not load player ${playerId} for receipt ${booking.bookingRef}:`, error);
+    return null;
+  });
+  if (player?.email) {
+    receiptEmailSent = await emailService.sendBookingReceipt(player.email, {
+      playerName: player.name || 'Player',
+      bookingRef: booking.bookingRef,
+      venueName: booking.venueName,
+      venueAddress: booking.venueAddress,
+      pitchName: booking.pitchName,
+      date: booking.date,
+      startTime: booking.startTime,
+      endTime: booking.endTime,
+      totalAmount: booking.totalAmount,
+      paymentMethod: booking.paymentMethod,
+      paymentRef: booking.paymentRef,
+    });
+  } else {
+    console.warn(`[BOOKING EMAIL] No email address available for player ${playerId}; receipt ${booking.bookingRef} was not sent.`);
+  }
+
   // Trigger referral reward check (pass bookingId for PointHistory record)
   rewardReferralOnFirstBooking(playerId, booking._id as Types.ObjectId).catch(() => {});
 
@@ -219,7 +243,7 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
     ).catch(() => {});
   }).catch(() => {});
 
-  return booking;
+  return { booking, receiptEmailSent };
 }
 
 export async function cancelBooking(bookingId: string, cancelledBy: Types.ObjectId, reason?: string) {

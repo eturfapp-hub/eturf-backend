@@ -66,8 +66,8 @@ export const makeBooking = asyncHandler(async (req: Request, res: Response) => {
 
 export const payBooking = asyncHandler(async (req: Request, res: Response) => {
   const { paymentRef } = paySchema.parse(req.body);
-  const booking = await confirmPayment(req.params.bookingId, req.user!._id, paymentRef);
-  res.json(new ApiResponse(200, { booking }));
+  const result = await confirmPayment(req.params.bookingId, req.user!._id, paymentRef);
+  res.json(new ApiResponse(200, result));
 });
 
 export const cancelMyBooking = asyncHandler(async (req: Request, res: Response) => {
