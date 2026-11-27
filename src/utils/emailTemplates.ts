@@ -228,3 +228,66 @@ export function getOtpEmailTemplate(otp: string): string {
 </html>
   `;
 }
+
+export interface BookingReceiptEmailData {
+  playerName: string;
+  bookingRef: string;
+  venueName: string;
+  venueAddress: string;
+  pitchName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  totalAmount: number;
+  paymentMethod: string;
+  paymentRef?: string;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return entities[character];
+  });
+}
+
+export function getBookingReceiptEmailTemplate(receipt: BookingReceiptEmailData): string {
+  const rows = [
+    ['Booking reference', receipt.bookingRef],
+    ['Ground', receipt.venueName],
+    ['Address', receipt.venueAddress],
+    ['Pitch', receipt.pitchName],
+    ['Date', receipt.date],
+    ['Time', `${receipt.startTime} – ${receipt.endTime}`],
+    ['Payment method', receipt.paymentMethod],
+    ...(receipt.paymentRef ? [['Payment reference', receipt.paymentRef]] : []),
+  ];
+
+  const details = rows.map(([label, value]) => `
+    <tr>
+      <td style="padding:10px 0;color:#6b7280;border-bottom:1px solid #e5e7eb">${escapeHtml(label)}</td>
+      <td style="padding:10px 0;color:#111827;text-align:right;border-bottom:1px solid #e5e7eb">${escapeHtml(value)}</td>
+    </tr>
+  `).join('');
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Booking receipt - Eturf</title></head>
+<body style="margin:0;padding:24px;background:#f3f4f6;color:#111827;font-family:Arial,sans-serif">
+  <main style="max-width:560px;margin:0 auto;padding:32px;background:#fff;border-radius:12px">
+    <h1 style="margin:0 0 8px;color:#0b5e3a">Booking confirmed</h1>
+    <p style="margin:0 0 24px;color:#4b5563">Hi ${escapeHtml(receipt.playerName)}, here's your Eturf receipt.</p>
+    <table style="width:100%;border-collapse:collapse">${details}</table>
+    <p style="margin:24px 0 0;padding-top:16px;border-top:2px solid #0b5e3a;font-size:18px;font-weight:bold">
+      Total paid <span style="float:right">BDT ${receipt.totalAmount.toLocaleString('en-BD')}</span>
+    </p>
+  </main>
+</body>
+</html>`;
+}
