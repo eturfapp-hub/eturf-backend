@@ -1,5 +1,7 @@
 # Platform Security Specifications
 
+> **Security specification, not certification:** The controls below are desired/documented claims and have not all been verified against production configuration or runtime behavior. See the [Eturf Project Overview](../../PROJECT_OVERVIEW.md) for audited implementation findings; do not use this document alone as launch-security evidence.
+
 ## Security Controls Overview
 
 | Security Domain | Mechanism | Implementation Detail |

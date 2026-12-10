@@ -1,5 +1,7 @@
 # eTurf Staff Role & Permission Delegation Documentation
 
+> **Scope and verification note:** Staff mobile functionality is excluded from the initial launch; existing backend support is to be preserved. This document is a design reference, not a verified current route/permission contract. Check the route and permission source before relying on its examples, and see the [Eturf Project Overview](../PROJECT_OVERVIEW.md).
+
 This document serves as the complete technical and architectural guide for the **Staff** role, the **Owner–Staff Relationship**, and the **Venue-Scoped Dynamic Permission Delegation System** in the eTurf backend.
 
 ---

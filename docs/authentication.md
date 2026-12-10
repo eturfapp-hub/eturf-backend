@@ -1,5 +1,7 @@
 # Authentication & Authorization Architecture
 
+> **Historical design reference:** Token rotation, Redis-backed OTP storage, and other sequence details below are not verified as current behavior. Check the current auth routes/controllers and the [Eturf Project Overview](../../PROJECT_OVERVIEW.md) before relying on them.
+
 ## Overview
 Eturf BD implements passwordless, multi-channel authentication via Email OTP and Mobile Phone SMS OTP with JWT token rotation.
 

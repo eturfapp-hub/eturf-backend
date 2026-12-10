@@ -1,5 +1,7 @@
 # Enterprise API Architecture Overview
 
+> **Implementation note:** This is a design reference, not proof that every listed layer, testability claim, or runtime guarantee exists in the current code. For the source-checked architecture and current gaps, see the [Eturf Project Overview](../../PROJECT_OVERVIEW.md).
+
 ## Overview
 The `Eturf BD` backend is an enterprise-grade REST API and real-time Socket.io platform engineered with a strict **API-First, Zod-Driven Architecture**.
 
