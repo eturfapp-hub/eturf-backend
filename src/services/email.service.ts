@@ -1,9 +1,9 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Mail } from 'nodemailer';
 import { env } from '../config/env';
 import { BookingReceiptEmailData, getBookingReceiptEmailTemplate, getOtpEmailTemplate } from '../utils/emailTemplates';
 
 class EmailService {
-  private transporter: nodemailer.Transporter | null = null;
+  private transporter: Mail | null = null;
 
   constructor() {
     this.initializeTransporter();
