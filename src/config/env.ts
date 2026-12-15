@@ -29,6 +29,9 @@ const envSchema = z.object({
     .string({ required_error: 'JWT_SECRET is required' })
     .min(32, 'JWT_SECRET must be at least 32 characters (generate: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))")')
     .refine((v) => !KNOWN_PLACEHOLDER_SECRETS.includes(v.trim().toLowerCase()), 'JWT_SECRET must not be a placeholder value'),
+  // Number of reverse-proxy hops in front of the API (e.g. '1' behind one load balancer), or
+  // unset when the API is directly exposed. Required for correct per-client rate limiting.
+  TRUST_PROXY: z.string().regex(/^\d+$/, 'TRUST_PROXY must be a number of hops').optional(),
   SMTP_HOST: z.string().default('smtp.gmail.com'),
   SMTP_PORT: z.string().default('587'),
   SMTP_USER: z.string().optional(),

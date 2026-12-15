@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { verifyAuthToken } from '../middleware/auth';
 import { validateRequest } from '../validators/validateRequest';
 import {
@@ -21,10 +22,28 @@ import {
 
 const router = Router();
 
-router.post('/send-otp', validateRequest({ body: SendEmailOtpRequestSchema }), sendOtp);
-router.post('/verify-otp', validateRequest({ body: VerifyEmailOtpRequestSchema }), verifyOtp);
-router.post('/phone/send-otp', validateRequest({ body: SendPhoneOtpRequestSchema }), sendPhoneOtp);
-router.post('/phone/verify-otp', validateRequest({ body: VerifyPhoneOtpRequestSchema }), verifyPhoneOtp);
+// ─── OTP abuse protection ─────────────────────────────────────────────────────
+// Per-code attempt limits are enforced in the database (services/otp.service.ts). These limiters add
+// request-level throttling. NOTE: the default store is in-memory (per process); use a shared store
+// when running more than one instance (tracked as ET-030).
+const identifierOf = (req: { body?: any }): string => {
+  const b = req.body ?? {};
+  const raw = typeof b.email === 'string' ? b.email : typeof b.phoneNumber === 'string' ? `${b.countryCode ?? ''}${b.phoneNumber}` : 'unknown';
+  return raw.toLowerCase().replace(/\s+/g, '').slice(0, 120);
+};
+const tooMany = { statusCode: 429, success: false, message: 'Too many requests. Please try again later.' };
+
+// 10 code requests per hour per email/phone, 20 per 15 minutes per client IP
+const otpSendPerIdentifier = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyGenerator: (req) => `id:${identifierOf(req)}`, standardHeaders: true, legacyHeaders: false, message: tooMany });
+const otpSendPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: tooMany });
+// 40 verification requests per 15 minutes per client IP, 30 per 15 minutes per email/phone
+const otpVerifyPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: tooMany });
+const otpVerifyPerIdentifier = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, keyGenerator: (req) => `id:${identifierOf(req)}`, standardHeaders: true, legacyHeaders: false, message: tooMany });
+
+router.post('/send-otp', otpSendPerIp, otpSendPerIdentifier, validateRequest({ body: SendEmailOtpRequestSchema }), sendOtp);
+router.post('/verify-otp', otpVerifyPerIp, otpVerifyPerIdentifier, validateRequest({ body: VerifyEmailOtpRequestSchema }), verifyOtp);
+router.post('/phone/send-otp', otpSendPerIp, otpSendPerIdentifier, validateRequest({ body: SendPhoneOtpRequestSchema }), sendPhoneOtp);
+router.post('/phone/verify-otp', otpVerifyPerIp, otpVerifyPerIdentifier, validateRequest({ body: VerifyPhoneOtpRequestSchema }), verifyPhoneOtp);
 router.post('/logout', verifyAuthToken, logout);
 
 // New push token endpoint (replaces /fcm-token)

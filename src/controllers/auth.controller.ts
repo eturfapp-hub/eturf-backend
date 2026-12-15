@@ -4,15 +4,19 @@ import jwt from 'jsonwebtoken';
 import { Types } from 'mongoose';
 import { User, IUser } from '../models/User.model';
 import { Device } from '../models/Device.model';
-import { Otp } from '../models/Otp.model';
 import { Referral } from '../models/Referral.model';
 import { env } from '../config/env';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiResponse } from '../utils/ApiResponse';
 import { ApiError } from '../utils/ApiError';
 import { emailService } from '../services/email.service';
-
-const OTP_RESEND_COOLDOWN_SECONDS = 60;
+import {
+  issueOtp,
+  verifyAndConsumeOtp,
+  assertPhoneDeliveryAvailable,
+  logPhoneOtpForDevelopment,
+  OTP_RESEND_COOLDOWN_SECONDS,
+} from '../services/otp.service';
 
 const ALLOWED_OWNER_ROLES = ['owner', 'staff'];
 
@@ -67,16 +71,6 @@ function normalizePhone(countryCode: string, phoneNumber: string): string {
   const digits = phoneNumber.replace(/\D/g, '');
   const code = countryCode.startsWith('+') ? countryCode : `+${countryCode}`;
   return `${code}${digits.replace(/^0+/, '')}`;
-}
-
-async function assertNotOnCooldown(query: Record<string, string>): Promise<void> {
-  const existing = await Otp.findOne(query).lean();
-  if (!existing) return;
-  const elapsedMs = Date.now() - new Date(existing.createdAt).getTime();
-  const remaining = OTP_RESEND_COOLDOWN_SECONDS - Math.floor(elapsedMs / 1000);
-  if (remaining > 0) {
-    throw new ApiError(429, `Please wait ${remaining}s before requesting another code`, [], 'OTP_COOLDOWN');
-  }
 }
 
 async function grantReferralIfNew(referralCode: string | undefined, newUserId: Types.ObjectId): Promise<Types.ObjectId | undefined> {
@@ -151,50 +145,45 @@ async function generateUniqueReferralCode(): Promise<string> {
 export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
   const { email, targetApp } = sendOtpSchema.parse(req.body);
   const lowercaseEmail = email.toLowerCase().trim();
+  const okResponse = new ApiResponse(
+    200,
+    { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS },
+    'OTP sent successfully to email'
+  );
 
-  // If Owner Portal login, ensure account exists and has Owner/Staff role
+  // Owner Portal: only existing Owner/Staff accounts receive a code. The response is the same
+  // either way, so this endpoint cannot be used to discover which emails are owner/staff accounts.
   if (targetApp === 'owner') {
     const existingUser = await User.findOne({ email: lowercaseEmail }).lean();
     if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
-      throw new ApiError(404, 'No Owner or Staff account found for this email address.');
+      res.json(okResponse);
+      return;
     }
   }
 
-  await assertNotOnCooldown({ email: lowercaseEmail });
+  const otp = await issueOtp({ email: lowercaseEmail });
+  const sent = await emailService.sendVerificationOtp(lowercaseEmail, otp);
+  if (!sent && env.NODE_ENV !== 'development') {
+    throw new ApiError(503, 'We could not send the verification email. Please try again shortly.', [], 'OTP_DELIVERY_FAILED');
+  }
 
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-
-  await Otp.findOneAndUpdate(
-    { email: lowercaseEmail },
-    { otp, expiresAt },
-    { upsert: true, new: true }
-  );
-
-  await emailService.sendVerificationOtp(lowercaseEmail, otp);
-
-  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, 'OTP sent successfully to email'));
+  res.json(okResponse);
 });
 
 export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
   const body = verifyOtpSchema.parse(req.body);
   const lowercaseEmail = body.email.toLowerCase().trim();
 
-  const existingUser = await User.findOne({ email: lowercaseEmail }).lean();
+  // Verify (and consume) the code FIRST: every failure is the same generic 400, so role/account
+  // details are only ever revealed to someone who proved control of the mailbox.
+  await verifyAndConsumeOtp({ email: lowercaseEmail }, body.otp);
 
-  // If Owner Portal login, reject non-existing or non-owner/staff users
+  const existingUser = await User.findOne({ email: lowercaseEmail }).lean();
   if (body.targetApp === 'owner') {
     if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
       throw new ApiError(403, 'Account not authorized for Owner Portal.');
     }
   }
-
-  const otpRecord = await Otp.findOne({ email: lowercaseEmail });
-  if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
-  if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
-  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, 'Invalid or expired OTP');
-
-  await Otp.deleteOne({ _id: otpRecord._id });
 
   let referredBy = undefined;
   if (body.referralCode) {
@@ -240,48 +229,41 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
 export const sendPhoneOtp = asyncHandler(async (req: Request, res: Response) => {
   const { countryCode, phoneNumber, targetApp } = sendPhoneOtpSchema.parse(req.body);
   const phone = normalizePhone(countryCode, phoneNumber);
+  const okResponse = new ApiResponse(
+    200,
+    { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS },
+    'OTP sent successfully via SMS'
+  );
 
-  // If Owner Portal login, ensure account exists and has Owner/Staff role
+  // No SMS provider yet: fail loudly outside development rather than pretend a code was sent.
+  assertPhoneDeliveryAvailable();
+
   if (targetApp === 'owner') {
     const existingUser = await User.findOne({ phone }).lean();
     if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
-      throw new ApiError(404, 'No Owner or Staff account found for this phone number.');
+      res.json(okResponse); // same response: no account enumeration
+      return;
     }
   }
 
-  await assertNotOnCooldown({ phone });
+  const otp = await issueOtp({ phone });
+  logPhoneOtpForDevelopment(phone, otp);
 
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-
-  await Otp.findOneAndUpdate({ phone }, { otp, expiresAt }, { upsert: true, new: true });
-
-  console.log(`\n==================================================`);
-  console.log(`[OTP SERVICE] Code for ${phone} is: ${otp}`);
-  console.log(`==================================================\n`);
-
-  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, 'OTP sent successfully via SMS'));
+  res.json(okResponse);
 });
 
 export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) => {
   const body = verifyPhoneOtpSchema.parse(req.body);
   const phone = normalizePhone(body.countryCode, body.phoneNumber);
 
-  const existingUser = await User.findOne({ phone }).lean();
+  await verifyAndConsumeOtp({ phone }, body.otp);
 
-  // If Owner Portal login, reject non-existing or non-owner/staff users
+  const existingUser = await User.findOne({ phone }).lean();
   if (body.targetApp === 'owner') {
     if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
       throw new ApiError(403, 'Account not authorized for Owner Portal.');
     }
   }
-
-  const otpRecord = await Otp.findOne({ phone });
-  if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
-  if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
-  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, 'Invalid or expired OTP');
-
-  await Otp.deleteOne({ _id: otpRecord._id });
 
   const isNewUser = !existingUser;
   const newReferralCode = isNewUser ? await generateUniqueReferralCode() : undefined;

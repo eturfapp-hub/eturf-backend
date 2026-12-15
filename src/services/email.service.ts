@@ -34,13 +34,14 @@ class EmailService {
     const lowercaseEmail = email.toLowerCase();
     const htmlContent = getOtpEmailTemplate(otp);
 
-    // Print to console for easy developer testing (always handy!)
-    console.log(`\n==================================================`);
-    console.log(`[OTP SERVICE] Code for ${lowercaseEmail} is: ${otp}`);
-    console.log(`==================================================\n`);
-
     if (!this.transporter) {
-      console.log(`⚠️ [EMAIL SERVICE] SMTP not configured. Skipped sending email to ${lowercaseEmail}.`);
+      // Local development convenience only. The code is NEVER logged in test/production,
+      // and never when SMTP is configured (logs are not a safe place for credentials).
+      if (env.NODE_ENV === 'development') {
+        console.log(`[DEV ONLY] SMTP not configured; OTP for ${lowercaseEmail}: ${otp}`);
+      } else {
+        console.error('[EMAIL SERVICE] SMTP is not configured; verification email was not sent.');
+      }
       return false;
     }
 

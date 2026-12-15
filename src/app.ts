@@ -90,6 +90,10 @@ app.use(express.urlencoded({ extended: true }));
 // Setup Swagger UI Documentation at /docs
 setupSwagger(app);
 
+// Only trust X-Forwarded-For when explicitly configured; otherwise clients could spoof their IP
+// to evade rate limits, and behind a proxy every client would share the proxy's IP.
+if (env.TRUST_PROXY) app.set('trust proxy', Number(env.TRUST_PROXY));
+
 const limiter = rateLimit({ windowMs: 60 * 1000, max: 100, standardHeaders: true });
 app.use('/api', limiter);
 

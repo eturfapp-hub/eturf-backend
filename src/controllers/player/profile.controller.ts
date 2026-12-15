@@ -5,7 +5,12 @@ import { Notification } from '../../models/Notification.model';
 import { Venue } from '../../models/Venue.model';
 import { Promotion } from '../../models/Promotion.model';
 import { Referral } from '../../models/Referral.model';
-import { Otp } from '../../models/Otp.model';
+import {
+  issueOtp,
+  verifyAndConsumeOtp,
+  assertPhoneDeliveryAvailable,
+  logPhoneOtpForDevelopment,
+} from '../../services/otp.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
@@ -92,20 +97,9 @@ export const requestPhoneUpdateOtp = asyncHandler(async (req: Request, res: Resp
   const inUse = await User.findOne({ phone, _id: { $ne: req.user!._id } }).lean();
   if (inUse) throw new ApiError(409, 'Phone number is already in use');
 
-  const existing = await Otp.findOne({ phone }).lean();
-  if (existing) {
-    const elapsedMs = Date.now() - new Date(existing.createdAt).getTime();
-    const remaining = PHONE_OTP_RESEND_COOLDOWN_SECONDS - Math.floor(elapsedMs / 1000);
-    if (remaining > 0) {
-      throw new ApiError(429, `Please wait ${remaining}s before requesting another code`, [], 'OTP_COOLDOWN');
-    }
-  }
-
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-  await Otp.findOneAndUpdate({ phone }, { otp, expiresAt }, { upsert: true, new: true });
-
-  console.log(`[OTP SERVICE] Phone-update code for ${phone} is: ${otp}`);
+  assertPhoneDeliveryAvailable();
+  const otp = await issueOtp({ phone }, PHONE_OTP_RESEND_COOLDOWN_SECONDS);
+  logPhoneOtpForDevelopment(phone, otp);
 
   res.json(new ApiResponse(200, { resendCooldownSeconds: PHONE_OTP_RESEND_COOLDOWN_SECONDS }, 'OTP sent to phone'));
 });
@@ -114,12 +108,7 @@ export const confirmPhoneUpdate = asyncHandler(async (req: Request, res: Respons
   const body = confirmPhoneSchema.parse(req.body);
   const phone = normalizePhone(body.countryCode, body.phoneNumber);
 
-  const otpRecord = await Otp.findOne({ phone });
-  if (!otpRecord) throw new ApiError(400, 'Invalid or expired OTP');
-  if (otpRecord.otp !== body.otp) throw new ApiError(400, 'Invalid or expired OTP');
-  if (otpRecord.expiresAt < new Date()) throw new ApiError(400, 'Invalid or expired OTP');
-
-  await Otp.deleteOne({ _id: otpRecord._id });
+  await verifyAndConsumeOtp({ phone }, body.otp);
 
   const user = await User.findByIdAndUpdate(
     req.user!._id,

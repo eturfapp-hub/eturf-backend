@@ -8,6 +8,8 @@ process.env.CLOUDINARY_API_KEY ??= 'test';
 process.env.CLOUDINARY_API_SECRET ??= 'test';
 process.env.JWT_SECRET = require('crypto').randomBytes(48).toString('hex');
 process.env.NODE_ENV = 'test';
+process.env.SMTP_USER = '';
+process.env.SMTP_PASS = '';
 
 require('ts-node').register({ transpileOnly: true });
 const test = require('node:test');
