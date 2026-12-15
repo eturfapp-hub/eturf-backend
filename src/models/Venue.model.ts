@@ -34,7 +34,7 @@ export interface IVenue extends Document {
   avgFacilityRating: number;
   avgServiceRating: number;
   totalReviews: number;
-  status: 'pending' | 'active' | 'suspended' | 'rejected';
+  status: 'pending' | 'active' | 'inactive' | 'suspended' | 'rejected';
   isApproved: boolean;
   pitchCount: number;
   occupancyRate: number;
@@ -82,7 +82,7 @@ const venueSchema = new Schema<IVenue>(
     avgFacilityRating: { type: Number, default: 0 },
     avgServiceRating: { type: Number, default: 0 },
     totalReviews: { type: Number, default: 0 },
-    status: { type: String, enum: ['pending', 'active', 'suspended', 'rejected'], default: 'pending', index: true },
+    status: { type: String, enum: ['pending', 'active', 'inactive', 'suspended', 'rejected'], default: 'pending', index: true },
     isApproved: { type: Boolean, default: false, index: true },
     pitchCount: { type: Number, default: 0 },
     occupancyRate: { type: Number, default: 0 },

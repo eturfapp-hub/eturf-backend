@@ -95,8 +95,24 @@ export const getMyVenue = asyncHandler(async (req: Request, res: Response) => {
   res.json(new ApiResponse(200, { venue, pitches }));
 });
 
+/**
+ * Owners may only pause/resume an APPROVED venue (active <-> inactive).
+ * pending / suspended / rejected are admin-controlled states: a requested change is ignored
+ * (not rejected), because clients re-send the whole form on every save. Returns the status to
+ * apply, or undefined to leave the status untouched.
+ */
+export function ownerAllowedStatusChange(
+  current: { status: string; isApproved?: boolean },
+  requested?: string
+): 'active' | 'inactive' | undefined {
+  if (requested !== 'active' && requested !== 'inactive') return undefined;
+  if (current.status !== 'active' && current.status !== 'inactive') return undefined;
+  if (requested === 'active' && !current.isApproved) return undefined;
+  return requested === current.status ? undefined : requested;
+}
+
 export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
-  const body = updateVenueSchema.parse(req.body);
+  const { status: requestedStatus, ...body } = updateVenueSchema.parse(req.body);
   const update: Record<string, any> = { ...body };
   if (body.lat !== undefined && body.lng !== undefined) {
     update.location = { type: 'Point', coordinates: [body.lng, body.lat] };
@@ -104,10 +120,16 @@ export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
   }
 
   const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
+  const current = await Venue.findOne({ _id: req.params.venueId, ownerId }).select('status isApproved').lean();
+  if (!current) throw new NotFoundError('Venue not found');
+
+  const nextStatus = ownerAllowedStatusChange(current, requestedStatus);
+  if (nextStatus) update.status = nextStatus;
+
   const venue = await Venue.findOneAndUpdate(
     { _id: req.params.venueId, ownerId },
     update,
-    { new: true }
+    { new: true, runValidators: true }
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }));
