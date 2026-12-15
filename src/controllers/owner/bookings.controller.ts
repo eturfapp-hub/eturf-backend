@@ -10,6 +10,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
 import { getEffectiveOwnerId, assertVenueAccess, assertBookingAccess } from '../../utils/authHelpers';
+import { searchRegex } from '../../utils/queryParams';
 
 
 const manualBookingSchema = z.object({
@@ -54,9 +55,9 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
 
   if (search) {
     filter.$or = [
-      { bookingRef: new RegExp(search, 'i') },
-      { venueName: new RegExp(search, 'i') },
-      { teamName: new RegExp(search, 'i') },
+      { bookingRef: searchRegex(search) },
+      { venueName: searchRegex(search) },
+      { teamName: searchRegex(search) },
     ];
   }
 

@@ -8,6 +8,7 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { NotFoundError, ApiError } from '../../utils/ApiError';
 import { ResolveDisputeSchema, PostDisputeMessageSchema } from '../../schemas/admin.schema';
 import { nanoid } from 'nanoid';
+import { searchRegex } from '../../utils/queryParams';
 
 export const listDisputesAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { status, severity, search, page = '1', limit = '20' } = req.query as Record<string, string>;
@@ -17,12 +18,12 @@ export const listDisputesAdmin = asyncHandler(async (req: Request, res: Response
   if (severity) filter.severity = severity;
   if (search) {
     filter.$or = [
-      { ticketRef: new RegExp(search, 'i') },
-      { bookingRef: new RegExp(search, 'i') },
-      { playerName: new RegExp(search, 'i') },
-      { ownerName: new RegExp(search, 'i') },
-      { venueName: new RegExp(search, 'i') },
-      { subject: new RegExp(search, 'i') },
+      { ticketRef: searchRegex(search) },
+      { bookingRef: searchRegex(search) },
+      { playerName: searchRegex(search) },
+      { ownerName: searchRegex(search) },
+      { venueName: searchRegex(search) },
+      { subject: searchRegex(search) },
     ];
   }
 

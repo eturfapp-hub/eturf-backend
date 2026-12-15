@@ -2,12 +2,13 @@ import { Request, Response } from 'express';
 import { AuditLog } from '../../models/AuditLog.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
+import { searchRegex } from '../../utils/queryParams';
 
 export const listAuditLogsAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { action, actorId, dateFrom, dateTo, page = '1', limit = '20' } = req.query as Record<string, string>;
 
   const filter: Record<string, any> = {};
-  if (action) filter.action = new RegExp(action, 'i');
+  if (action) filter.action = searchRegex(action);
   if (actorId) filter['actor._id'] = actorId;
 
   if (dateFrom || dateTo) {

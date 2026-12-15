@@ -131,3 +131,52 @@ test('an admin token without the second factor is refused with ADMIN_2FA_REQUIRE
   assert.equal(res.status, 401);
   assert.equal(res.body.code, 'ADMIN_2FA_REQUIRED');
 });
+
+// ─── ET-038: input hardening ─────────────────────────────────────────────────
+test('ET-038: Mongo operator injection in query string or body is rejected (400)', async () => {
+  assert.equal((await request(app).get('/api/v1/venues?city[$ne]=x')).status, 400);
+  assert.equal((await request(app).get('/api/v1/venues?status[$ne]=x&limit=5')).status, 400);
+  assert.equal((await request(app).post('/api/v1/auth/verify-otp').send({ email: { $ne: null }, otp: '123456' })).status, 400);
+  const { token } = await loginPlayer('inject@example.test');
+  assert.equal((await request(app).post('/api/v1/bookings').set(auth(token)).send({ slotId: { $gt: '' }, paymentMethod: 'bkash' })).status, 400);
+});
+
+test('ET-038: search text is matched literally, so regex metacharacters cannot cause ReDoS or odd matches', async () => {
+  const ownerId = oid();
+  await col('users').insertOne({ _id: ownerId, name: 'O', role: 'owner', status: 'active', email: `${ownerId}@x.test`, referralCode: String(ownerId) });
+  const literal = oid(); const plain = oid();
+  const mk = (_id, city) => ({ _id, ownerId, name: 'V', address: 'x', city, status: 'active', isApproved: true, location: { type: 'Point', coordinates: [90, 23] } });
+  await col('venues').insertMany([mk(literal, '(a+)+$ Dhaka'), mk(plain, 'Dhaka')]);
+
+  const started = Date.now();
+  const evil = await request(app).get('/api/v1/venues').query({ city: '(a+)+$' });
+  assert.equal(evil.status, 200, JSON.stringify(evil.body));
+  assert.deepEqual(evil.body.data.venues.map((v) => String(v._id)), [String(literal)]); // literal match only
+  const catastrophic = await request(app).get('/api/v1/venues').query({ city: `${'a'.repeat(40)}!(a+)+$` });
+  assert.equal(catastrophic.status, 200);
+  assert.ok(Date.now() - started < 3000, 'pattern must not trigger catastrophic backtracking');
+  // "." must not act as a wildcard
+  const dot = await request(app).get('/api/v1/venues').query({ city: 'D.aka' });
+  assert.equal(dot.body.data.venues.length, 0);
+});
+
+test('ET-038: page and limit are clamped; garbage falls back to defaults instead of 500', async () => {
+  const big = await request(app).get('/api/v1/venues?limit=100000&page=1');
+  assert.equal(big.status, 200);
+  assert.equal(big.body.data.limit, 100);
+  const neg = await request(app).get('/api/v1/venues?limit=-5&page=-3');
+  assert.equal(neg.status, 200);
+  assert.equal(neg.body.data.limit, 1);
+  assert.equal(neg.body.data.page, 1);
+  const junk = await request(app).get('/api/v1/venues?limit=abc&page=xyz');
+  assert.equal(junk.status, 200);
+  assert.equal(junk.body.data.limit, 20);
+  const repeated = await request(app).get('/api/v1/venues?limit=5&limit=7');
+  assert.equal(repeated.body.data.limit, 7);
+});
+
+test('ET-038: owner booking search with a hostile pattern is safe', async () => {
+  const s = await seedOwnerWithSlot();
+  const res = await request(app).get('/api/v1/owner/bookings').query({ search: '(a+)+$' }).set(auth(s.token));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+});

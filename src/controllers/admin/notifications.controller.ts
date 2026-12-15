@@ -6,6 +6,7 @@ import { emitNotification } from '../../socket/slot.socket';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { BroadcastNotificationSchema } from '../../schemas/admin.schema';
+import { searchRegex } from '../../utils/queryParams';
 
 export const broadcastNotification = asyncHandler(async (req: Request, res: Response) => {
   const { title, body, targetAudience, city } = BroadcastNotificationSchema.parse(req.body);
@@ -19,7 +20,7 @@ export const broadcastNotification = asyncHandler(async (req: Request, res: Resp
   }
 
   if (city) {
-    userFilter.city = new RegExp(city, 'i');
+    userFilter.city = searchRegex(city);
   }
 
   const targetUsers = await User.find(userFilter).select('_id').lean();

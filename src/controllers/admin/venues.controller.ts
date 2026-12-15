@@ -6,14 +6,15 @@ import { Slot } from '../../models/Slot.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { NotFoundError } from '../../utils/ApiError';
+import { searchRegex } from '../../utils/queryParams';
 
 export const listVenuesAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { status, city, search, page = '1', limit = '20' } = req.query as Record<string, string>;
 
   const filter: Record<string, any> = {};
   if (status) filter.status = status;
-  if (city) filter.city = new RegExp(city, 'i');
-  if (search) filter.name = new RegExp(search, 'i');
+  if (city) filter.city = searchRegex(city);
+  if (search) filter.name = searchRegex(search);
 
   const skip = (parseInt(page) - 1) * parseInt(limit);
   const [venues, total] = await Promise.all([

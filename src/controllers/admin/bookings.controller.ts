@@ -5,6 +5,7 @@ import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
+import { searchRegex } from '../../utils/queryParams';
 
 export const listBookingsAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { status, search, venueId, page = '1', limit = '20' } = req.query as Record<string, string>;
@@ -14,8 +15,8 @@ export const listBookingsAdmin = asyncHandler(async (req: Request, res: Response
   if (venueId) filter.venueId = venueId;
   if (search) {
     filter.$or = [
-      { bookingRef: new RegExp(search, 'i') },
-      { venueName: new RegExp(search, 'i') },
+      { bookingRef: searchRegex(search) },
+      { venueName: searchRegex(search) },
     ];
   }
 

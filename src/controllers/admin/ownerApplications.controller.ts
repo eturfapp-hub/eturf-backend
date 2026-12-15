@@ -7,6 +7,7 @@ import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
+import { searchRegex } from '../../utils/queryParams';
 
 const reviewSchema = z.object({
   adminNote: z.string().optional(),
@@ -19,9 +20,9 @@ export const listOwnerApplications = asyncHandler(async (req: Request, res: Resp
   if (status) filter.status = status;
   if (search) {
     filter.$or = [
-      { ownerName: new RegExp(search, 'i') },
-      { ownerPhone: new RegExp(search, 'i') },
-      { groundName: new RegExp(search, 'i') },
+      { ownerName: searchRegex(search) },
+      { ownerPhone: searchRegex(search) },
+      { groundName: searchRegex(search) },
     ];
   }
 

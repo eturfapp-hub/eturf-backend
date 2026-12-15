@@ -10,6 +10,7 @@ import { connectDB } from './config/database';
 import { verifyCloudinaryConfig } from './config/cloudinary';
 import { initSocket } from './socket/slot.socket';
 import { errorHandler } from './middleware/errorHandler';
+import { sanitizeInput } from './utils/queryParams';
 
 import authRoutes from './routes/auth.routes';
 import venueRoutes from './routes/player/venues.routes';
@@ -86,6 +87,8 @@ app.use(
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// ET-038: reject Mongo operator injection, normalise repeated params, clamp page/limit.
+app.use('/api', sanitizeInput);
 
 // Setup Swagger UI Documentation at /docs
 setupSwagger(app);

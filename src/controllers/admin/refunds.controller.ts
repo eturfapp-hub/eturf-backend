@@ -5,6 +5,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { NotFoundError, ApiError } from '../../utils/ApiError';
 import { ApproveRefundSchema, RejectRefundSchema } from '../../schemas/admin.schema';
+import { searchRegex } from '../../utils/queryParams';
 
 export const listRefundsAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { status, search, page = '1', limit = '20' } = req.query as Record<string, string>;
@@ -13,10 +14,10 @@ export const listRefundsAdmin = asyncHandler(async (req: Request, res: Response)
   if (status) filter.status = status;
   if (search) {
     filter.$or = [
-      { bookingRef: new RegExp(search, 'i') },
-      { refundRef: new RegExp(search, 'i') },
-      { playerName: new RegExp(search, 'i') },
-      { playerPhone: new RegExp(search, 'i') },
+      { bookingRef: searchRegex(search) },
+      { refundRef: searchRegex(search) },
+      { playerName: searchRegex(search) },
+      { playerPhone: searchRegex(search) },
     ];
   }
 

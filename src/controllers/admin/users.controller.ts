@@ -4,6 +4,7 @@ import { User } from '../../models/User.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { searchRegex } from '../../utils/queryParams';
 
 function generateReferralCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -24,10 +25,10 @@ export const listUsersAdmin = asyncHandler(async (req: Request, res: Response) =
   if (status) filter.status = status;
   if (search) {
     filter.$or = [
-      { name: new RegExp(search, 'i') },
-      { email: new RegExp(search, 'i') },
-      { phone: new RegExp(search, 'i') },
-      { username: new RegExp(search, 'i') },
+      { name: searchRegex(search) },
+      { email: searchRegex(search) },
+      { phone: searchRegex(search) },
+      { username: searchRegex(search) },
     ];
   }
 

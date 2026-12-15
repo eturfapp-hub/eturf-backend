@@ -10,6 +10,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
 import { hasSlotStarted, upcomingSlotFilter } from '../../utils/dhakaTime';
+import { searchRegex } from '../../utils/queryParams';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -51,7 +52,7 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
 
   const filter: Record<string, any> = { isApproved: true, status: 'active' };
 
-  if (city) filter.city = new RegExp(city, 'i');
+  if (city) filter.city = searchRegex(city);
   if (minRating) filter.avgRating = { $gte: parseFloat(minRating) };
   if (amenities) filter.amenities = { $all: amenities.split(',') };
 
