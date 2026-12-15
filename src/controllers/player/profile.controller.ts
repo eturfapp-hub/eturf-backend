@@ -18,6 +18,7 @@ import { env } from '../../config/env';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { deleteCloudinaryImage } from '../../utils/cloudinary';
 
 const PHONE_OTP_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -187,11 +188,16 @@ export const uploadAvatar = asyncHandler(async (req: Request, res: Response) => 
 
   if (!url) throw new ApiError(400, 'No image uploaded');
 
-  const user = await User.findByIdAndUpdate(
+  // returnDocument 'before' gives us the previous avatar so its file can be removed once replaced.
+  const previous = await User.findByIdAndUpdate(
     req.user!._id,
     { avatar: { publicId: publicId ?? '', url } },
-    { returnDocument: 'after' }
+    { returnDocument: 'before' }
   ).lean();
+  if (previous?.avatar?.publicId && previous.avatar.publicId !== publicId && previous.avatar.publicId.startsWith('eturf/')) {
+    await deleteCloudinaryImage(previous.avatar.publicId);
+  }
+  const user = await User.findById(req.user!._id).lean();
 
   res.json(new ApiResponse(200, { user }));
 });

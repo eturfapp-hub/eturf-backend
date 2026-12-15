@@ -7,6 +7,10 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { isOwnCloudinaryUrl, publicIdFromUrl } from '../../utils/cloudinaryUrl';
+import { deleteCloudinaryImage } from '../../utils/cloudinary';
+
+const MAX_VENUE_PHOTOS = 20;
 
 const addressDetailsSchema = z.object({
   street: z.string().optional(),
@@ -144,6 +148,10 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
   // Find existing to check if coverImage is already set
   const existing = await Venue.findOne({ _id: req.params.venueId, ownerId }).lean();
   if (!existing) throw new NotFoundError('Venue not found');
+  if ((existing.images?.length ?? 0) + urls.length > MAX_VENUE_PHOTOS) {
+    // The just-uploaded files are deleted again because this response is an error.
+    throw new ApiError(400, `A venue can have at most ${MAX_VENUE_PHOTOS} photos.`);
+  }
 
   const updateOp: Record<string, any> = {
     $push: { images: { $each: urls } },
@@ -162,13 +170,19 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
 
 export const setVenueCoverImage = asyncHandler(async (req: Request, res: Response) => {
   const { coverImage } = z.object({ coverImage: z.string().url('Must be a valid image URL') }).parse(req.body);
+  // Only one of this venue's own uploaded photos (hosted on our Cloudinary account) can be the cover:
+  // never an arbitrary URL (tracking pixels, other people's images, javascript:/data: links).
+  if (!isOwnCloudinaryUrl(coverImage)) throw new ApiError(400, 'Cover image must be one of your uploaded photos.');
   const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const venue = await Venue.findOneAndUpdate(
-    { _id: req.params.venueId, ownerId },
+    { _id: req.params.venueId, ownerId, images: coverImage },
     { coverImage },
     { returnDocument: 'after' }
   );
-  if (!venue) throw new NotFoundError('Venue not found');
+  if (!venue) {
+    await assertOwnsVenue(req.params.venueId, req); // 404 for a venue that is not theirs
+    throw new ApiError(400, 'Cover image must be one of this venue\'s uploaded photos.');
+  }
   res.json(new ApiResponse(200, { venue }, 'Cover image updated'));
 });
 
@@ -179,6 +193,7 @@ export const deleteVenuePhoto = asyncHandler(async (req: Request, res: Response)
   const existing = await Venue.findOne({ _id: req.params.venueId, ownerId });
   if (!existing) throw new NotFoundError('Venue not found');
 
+  if (!(existing.images || []).includes(photoUrl)) throw new NotFoundError('Photo not found on this venue');
   const updatedImages = (existing.images || []).filter((img) => img !== photoUrl);
   let updatedCoverImage = existing.coverImage;
 
@@ -191,6 +206,10 @@ export const deleteVenuePhoto = asyncHandler(async (req: Request, res: Response)
     { images: updatedImages, coverImage: updatedCoverImage },
     { returnDocument: 'after' }
   );
+
+  // Also remove the file from Cloudinary (storage cost + the photo must really disappear).
+  const publicId = publicIdFromUrl(photoUrl);
+  if (publicId) await deleteCloudinaryImage(publicId);
 
   res.json(new ApiResponse(200, { venue }, 'Photo deleted successfully'));
 });
