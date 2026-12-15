@@ -68,15 +68,14 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
   const PITCH_TYPES = ['5-a-side', '7-a-side', '11-a-side'] as const;
   const pitchType = PITCH_TYPES.find((t) => t === format);
   if (pitchType) {
-    const pitchIds = await Pitch.find({ type: pitchType, isActive: true }).select('venueId').lean();
-    filter._id = { $in: [...new Set(pitchIds.map((p) => p.venueId.toString()))] };
+    const venueIdsWithPitch = await Pitch.distinct('venueId', { type: pitchType, isActive: true });
+    filter._id = { $in: venueIdsWithPitch.map((id) => String(id)) };
   }
 
   if (date) {
     const slotFilter: Record<string, any> = { date, status: 'available' };
     if (time) slotFilter.startTime = { $lte: time }, (slotFilter.endTime = { $gt: time });
-    const availableSlots = await Slot.find(slotFilter).select('venueId').lean();
-    const venueIdsWithSlots = new Set(availableSlots.map((s) => s.venueId.toString()));
+    const venueIdsWithSlots = new Set((await Slot.distinct('venueId', slotFilter)).map((id) => String(id)));
     filter._id = filter._id
       ? { $in: [...filter._id.$in].filter((id: string) => venueIdsWithSlots.has(id)) }
       : { $in: [...venueIdsWithSlots] };
@@ -97,19 +96,22 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
   ]);
 
   const upcoming = upcomingSlotFilter();
-  const nextSlots = await Promise.all(
-    venues.map((v) =>
-      Slot.findOne({ venueId: v._id, status: 'available', ...upcoming })
-        .sort({ date: 1, startTime: 1 })
-        .lean()
-    )
-  );
+  // The next free slot of every venue on this page in ONE query (was one query per venue).
+  const nextByVenue = new Map<string, { date: string; startTime: string; endTime: string }>();
+  if (venues.length) {
+    const firstSlots = await Slot.aggregate([
+      { $match: { venueId: { $in: venues.map((v) => v._id) }, status: 'available', ...upcoming } },
+      { $sort: { date: 1, startTime: 1 } },
+      { $group: { _id: '$venueId', date: { $first: '$date' }, startTime: { $first: '$startTime' }, endTime: { $first: '$endTime' } } },
+    ]);
+    for (const s of firstSlots) nextByVenue.set(String(s._id), { date: s.date, startTime: s.startTime, endTime: s.endTime });
+  }
 
   const userLat = lat ? parseFloat(lat) : undefined;
   const userLng = lng ? parseFloat(lng) : undefined;
 
-  const enriched = venues.map((v, i) => {
-    const nextAvailableSlot = nextSlots[i];
+  const enriched = venues.map((v) => {
+    const nextAvailableSlot = nextByVenue.get(String(v._id));
     return {
       ...v,
       isFavorited: favoriteIds.has((v._id as any).toString()),

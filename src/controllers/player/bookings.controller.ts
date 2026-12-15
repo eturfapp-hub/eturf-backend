@@ -45,10 +45,12 @@ export const listMyBookings = asyncHandler(async (req: Request, res: Response) =
     Booking.countDocuments(filter),
   ]);
 
-  const venues = await Promise.all(
-    bookings.map((b) => Venue.findById(b.venueId).select('coverImage').lean())
-  );
-  const enriched = bookings.map((b, i) => ({ ...b, venueCoverImage: venues[i]?.coverImage }));
+  // One query for all venues on the page (was one query per booking).
+  const venues = await Venue.find({ _id: { $in: [...new Set(bookings.map((b) => String(b.venueId)))] } })
+    .select('coverImage')
+    .lean();
+  const coverByVenue = new Map(venues.map((v) => [String(v._id), v.coverImage]));
+  const enriched = bookings.map((b) => ({ ...b, venueCoverImage: coverByVenue.get(String(b.venueId)) }));
 
   res.json(new ApiResponse(200, { bookings: enriched, total, page: parseInt(page), limit: parseInt(limit) }));
 });

@@ -3,6 +3,8 @@ import { User } from '../models/User.model';
 import { authenticateAccessToken } from '../services/session.service';
 import { ApiError } from '../utils/ApiError';
 
+const LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60 * 1000;
+
 export async function verifyAuthToken(
   req: Request,
   _res: Response,
@@ -45,8 +47,10 @@ export async function verifyAuthToken(
       return;
     }
 
-    // Update lastSeen on every authenticated request
-    await User.updateOne({ _id: user._id }, { lastSeen: new Date() });
+    // lastSeen is informational: write it at most once every few minutes instead of on every request.
+    if (!user.lastSeen || Date.now() - new Date(user.lastSeen).getTime() > LAST_SEEN_WRITE_INTERVAL_MS) {
+      await User.updateOne({ _id: user._id }, { lastSeen: new Date() });
+    }
 
     req.user = {
       _id: user._id as any,

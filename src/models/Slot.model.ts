@@ -39,6 +39,8 @@ const slotSchema = new Schema<ISlot>(
 
 slotSchema.index({ pitchId: 1, date: 1, startTime: 1 }, { unique: true });
 slotSchema.index({ venueId: 1, date: 1, status: 1 });
+// "next available slot per venue" (venue list): equality on venue+status, then ordered by date/time.
+slotSchema.index({ venueId: 1, status: 1, date: 1, startTime: 1 });
 slotSchema.index({ status: 1, reservedUntil: 1 });
 
 export const Slot = model<ISlot>('Slot', slotSchema);

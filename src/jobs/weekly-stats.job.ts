@@ -3,43 +3,40 @@ import { Booking } from '../models/Booking.model';
 import { Venue } from '../models/Venue.model';
 import { DHAKA_TZ } from '../utils/dhakaTime';
 
+/**
+ * Recomputes `Venue.totalRevenue` for every venue that had a completed booking in the last 7 days.
+ * Two aggregations + one bulk write in total (was one aggregation and one update PER venue).
+ */
+export async function refreshVenueRevenueTotals(now: Date = new Date()): Promise<number> {
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+  const recentVenueIds = await Booking.distinct('venueId', {
+    status: 'completed',
+    category: { $ne: 'maintenance' },
+    createdAt: { $gte: sevenDaysAgo },
+  });
+  if (!recentVenueIds.length) return 0;
+
+  const totals: Array<{ _id: unknown; total: number }> = await Booking.aggregate([
+    { $match: { venueId: { $in: recentVenueIds }, status: 'completed', category: { $ne: 'maintenance' } } },
+    { $group: { _id: '$venueId', total: { $sum: '$ownerPayout' } } },
+  ]);
+  const byVenue = new Map(totals.map((t) => [String(t._id), t.total]));
+
+  await Venue.bulkWrite(
+    recentVenueIds.map((id) => ({
+      updateOne: { filter: { _id: id }, update: { $set: { totalRevenue: byVenue.get(String(id)) ?? 0 } } },
+    }))
+  );
+  return recentVenueIds.length;
+}
+
 export function registerWeeklyStatsJob(): void {
   // Monday 9am Bangladesh time, independent of the server's timezone
   cron.schedule('0 9 * * 1', async () => {
     try {
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-      const stats = await Booking.aggregate([
-        {
-          $match: {
-            status: 'completed',
-            category: { $ne: 'maintenance' },
-            createdAt: { $gte: sevenDaysAgo },
-          },
-        },
-        {
-          $group: {
-            _id: '$venueId',
-            weeklyRevenue: { $sum: '$ownerPayout' },
-            weeklyBookings: { $sum: 1 },
-          },
-        },
-      ]);
-
-      for (const stat of stats) {
-        const totalRevenue = await Booking.aggregate([
-          { $match: { venueId: stat._id, status: 'completed', category: { $ne: 'maintenance' } } },
-          { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
-        ]);
-
-        await Venue.updateOne(
-          { _id: stat._id },
-          { totalRevenue: totalRevenue[0]?.total ?? 0 }
-        );
-      }
-
-      console.log('weekly-stats: updated revenue for', stats.length, 'venues');
+      const updated = await refreshVenueRevenueTotals();
+      console.log('weekly-stats: updated revenue for', updated, 'venues');
     } catch (err) {
       console.error('weekly-stats job error:', err);
     }

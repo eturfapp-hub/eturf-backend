@@ -122,7 +122,7 @@ export const getPayoutSchedule = asyncHandler(async (req: Request, res: Response
  */
 export async function computeOwnerBalance(ownerId: Types.ObjectId) {
   const venueIds = await Venue.find({ ownerId }).distinct('_id');
-  const [eligibleAgg, payouts] = await Promise.all([
+  const [eligibleAgg, payoutTotals] = await Promise.all([
     Booking.aggregate([
       {
         $match: {
@@ -136,10 +136,12 @@ export async function computeOwnerBalance(ownerId: Types.ObjectId) {
       },
       { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
     ]),
-    Payout.find({ ownerId }).select('status netPayoutAmount').lean(),
+    // Summed in the database: the number of payouts an owner has grows forever, the 3 totals do not.
+    Payout.aggregate([{ $match: { ownerId } }, { $group: { _id: '$status', total: { $sum: '$netPayoutAmount' } } }]),
   ]);
   const eligible: number = eligibleAgg[0]?.total ?? 0;
-  const sum = (s: string) => payouts.filter((p) => p.status === s).reduce((t, p) => t + p.netPayoutAmount, 0);
+  const totals = new Map<string, number>(payoutTotals.map((t: { _id: string; total: number }) => [t._id, t.total]));
+  const sum = (s: string) => totals.get(s) ?? 0;
   const requested = sum('unpaid');
   return {
     eligible,
@@ -157,7 +159,13 @@ export const getPayoutBalance = asyncHandler(async (req: Request, res: Response)
 
 export const getPayoutHistory = asyncHandler(async (req: Request, res: Response) => {
   const ownerId = req.user!._id;
-  const payouts = await Payout.find({ ownerId }).sort({ createdAt: -1 }).lean();
+  // Paginated (newest first). sanitizeInput already clamps page >= 1 and limit to 1..100.
+  const page = Math.max(1, parseInt(String(req.query.page ?? '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? '100'), 10) || 100));
+  const [payouts, total] = await Promise.all([
+    Payout.find({ ownerId }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Payout.countDocuments({ ownerId }),
+  ]);
 
   const history = payouts.map((p) => ({
     id: p._id.toString(),
@@ -169,7 +177,7 @@ export const getPayoutHistory = asyncHandler(async (req: Request, res: Response)
     createdAt: p.createdAt.toISOString(),
   }));
 
-  res.json(new ApiResponse(200, { history }));
+  res.json(new ApiResponse(200, { history, total, page, limit }));
 });
 
 const requestPayoutSchema = z.object({
