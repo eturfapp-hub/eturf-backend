@@ -383,8 +383,8 @@ Server-side login session (ET-037). `userId`, `deviceId`, `refreshHash` and `pre
 | **`POST`** | `/verify-otp` | Public | Validates OTP. Registers player on first login. | `Otp`, `User` | **Read**: Verifies OTP.<br>**Create**: Saves new User if absent.<br>**Update**: Sets `phoneVerified` or `lastSeen` on User. |
 | **`POST`** | `/phone/send-otp` | Public | Sends OTP verification code to phone number. | `Otp` | **Create**: Creates OTP record. |
 | **`POST`** | `/phone/verify-otp` | Public | Validates phone OTP. Connects phone to account. | `Otp`, `User` | **Read**: Verifies OTP.<br>**Update**: Sets `phoneVerified: true` and updates user object. |
-| **`POST`** | `/logout` | Authenticated | Clears user auth state. | N/A | None (handled via client/jwt invalidation). |
-| **`PUT`** | `/fcm-token` | Authenticated | Registers/updates user FCM notification token. | `Device` | **Create / Update**: Sets FCM token for current device. |
+| **`POST`** | `/logout` | Authenticated | Ends this session on the server and removes this device's push token. | `Session`, `Device` | **Update**: sets `Session.revokedAt`; **Delete**: the device record. |
+| **`PUT`** | `/fcm-token` | Authenticated | Legacy: use `PUT /auth/push-token`. Registers/updates user FCM notification token. | `Device` | **Create / Update**: Sets FCM token for current device. |
 
 ---
 
@@ -643,6 +643,51 @@ Server-side login session (ET-037). `userId`, `deviceId`, `refreshHash` and `pre
 | Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
 |---|---|---|---|---|---|
 | **`GET`** | `/` | Admin | Real-time infrastructure performance, database connectivity, and telemetry status. | `Incident` | **Read**: Queries recent Incident logs and checks Mongoose connection state. |
+
+---
+
+### 3.5 Routes added since this map was written
+Checked against `contract/routes.json` on 2026-12-15 (ET-079). Together with sections 3.1 to 3.4 this covers all 184 routes. Paths are relative to `/api/v1`.
+
+### 3.5.1 Sessions, profile, owner and admin additions
+
+
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`PUT`** | `/auth/push-token` | Authenticated | Registers or updates this device's push token (replaces the legacy `PUT /auth/fcm-token`). | `Device` | **Create / Update**: one record per device. |
+| **`POST`** | `/auth/refresh` | Public (refresh token) | Rotates the refresh token and returns a new 1-hour access token. Replaying a used refresh token revokes the session. | `Session` | **Read / Update**: swaps the stored refresh hash. |
+| **`POST`** | `/auth/admin/verify-totp` | Public (admin challenge) | Admin sign-in step 2: exchanges the 5-minute challenge and an authenticator code for the admin session. | `User`, `Session` | **Read / Update**: checks and records the code step, failed attempts and lock on `User.adminTotp`; **Create**: the session. |
+| **`POST`** | `/profile/email/request-otp` | Authenticated | Sends a code to the NEW email address to start a verified email change. | `Otp` | **Create**: OTP record for the new address. |
+| **`PUT`** | `/profile/email/confirm` | Authenticated | Verifies the code and switches the account email. | `Otp`, `User` | **Read / Update**: verifies and burns the code, updates `User.email`. |
+| **`PUT`** | `/profile/notifications/:id/read` | Authenticated (own notification) | Marks one of the caller's notifications as read; another user's id returns 404. | `Notification` | **Update**: sets the read flag. |
+| **`GET`** | `/profile/staff-invitations` | Authenticated | Lists the caller's pending staff invitations. | `StaffAssignment`, `Venue`, `User` | **Read**. |
+| **`POST`** | `/profile/staff-invitations/:assignmentId/accept` | Authenticated | Accepts an invitation: assignment becomes `active`; a `player` becomes `staff` (owners and admins are never converted). | `StaffAssignment`, `User` | **Update**: assignment status and `joinedAt`; user role (players only). |
+| **`POST`** | `/profile/staff-invitations/:assignmentId/decline` | Authenticated | Declines an invitation. | `StaffAssignment` | **Update**: status `removed`. |
+| **`PUT`** | `/owner/bookings/:bookingId/status` | Owner, Staff (assigned venue), Admin | Confirms, completes or cancels a booking; a cancelled booking cannot be revived and `refunded` cannot be set here. | `Booking`, `Slot` | **Update** in one transaction. |
+| **`PATCH`** | `/owner/grounds/:venueId/cover-image` | Owner, Staff with `manage_profile` | Chooses the cover image; the URL must already be one of the venue's photos. | `Venue` | **Update**: `coverImage`. |
+| **`DELETE`** | `/owner/grounds/:venueId/photos` | Owner, Staff with `manage_profile` | Deletes one venue photo (and re-picks the cover if needed). | `Venue` | **Update**: removes the photo entry. |
+| **`GET`** | `/owner/notifications` | Owner, Staff, Admin | Paginated notification inbox of the caller. | `Notification` | **Read**. |
+| **`PUT`** | `/owner/notifications/:id/read` | Owner, Staff, Admin | Marks one of the caller's notifications as read; another user's id returns 404. | `Notification` | **Update**. |
+| **`PUT`** | `/owner/notifications/read` | Owner, Staff, Admin | Marks all of the caller's notifications as read. | `Notification` | **Update** (many). |
+| **`GET`** | `/owner/payouts/balance` | Owner, Admin | Available balance, total settled and total processing, computed on the server. | `Booking`, `Payout` | **Read**: aggregate. |
+| **`GET`** | `/owner/payouts/history` | Owner, Admin | Paginated payout requests and payments. | `Payout` | **Read**. |
+| **`POST`** | `/owner/payouts/request` | Owner, Admin | Creates a pending payout request capped by the computed balance, inside a transaction. | `Payout`, `PayoutMethod`, `Booking` | **Create**: payout; **Update**: marks covered bookings with `payoutId`. |
+| **`DELETE`** | `/admin/users/:userId` | Admin (with 2FA) | Soft-deletes a user (record kept, audit logged). | `User` | **Update**: `status: deleted`, `deletedAt`. |
+| **`PUT`** | `/admin/users/:userId/suspend` | Admin (with 2FA) | Suspends a user. | `User` | **Update**: `status: suspended`. |
+
+### 3.5.2 Staff management (`/api/v1/owner/staff`)
+Three equivalent path styles exist (`/owner/staff/...`, `/owner/staff/venues/:venueId/...`, `/owner/staff/:venueId/staff/...`); see `STAFF_DOCUMENTATION.md`.
+
+| Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
+|---|---|---|---|---|---|
+| **`GET`** | `/owner/staff/permissions` | Owner, Admin | Grantable permission tokens with labels. | N/A | None (static list). |
+| **`GET`** | `/owner/staff/me` | Owner, Staff, Admin | The caller's active staff assignments with permissions. | `StaffAssignment`, `Venue` | **Read**. |
+| **`GET`** | `/owner/staff (also `/venues/:venueId`, `/:venueId/staff`)` | Owner, Admin | Lists staff with status invited, active or suspended. | `StaffAssignment`, `User` | **Read**. |
+| **`POST`** | `/owner/staff (also `/venues/:venueId`, `/:venueId/staff`)` | Owner, Admin | Invites a staff member; the assignment stays `invited` until they accept. | `User`, `StaffAssignment` | **Create**: user if new, assignment. |
+| **`GET`** | `/owner/staff/:staffId (same three path styles)` | Owner, Admin | One staff member. | `StaffAssignment`, `User` | **Read**. |
+| **`PUT`** | `/owner/staff/:staffId/permissions (same three path styles)` | Owner, Admin | Replaces the permission list. | `StaffAssignment` | **Update**. |
+| **`PUT`** | `/owner/staff/:staffId/status (same three path styles)` | Owner, Admin | Suspends or reactivates an accepted assignment. | `StaffAssignment` | **Update**. |
+| **`DELETE`** | `/owner/staff/:staffId (same three path styles)` | Owner, Admin | Revokes access; the user returns to `player` if no other active or pending assignment. | `StaffAssignment`, `User` | **Update**: status `removed`; role reset. |
 
 ---
 

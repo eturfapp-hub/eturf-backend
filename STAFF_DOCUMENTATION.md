@@ -16,7 +16,7 @@ type StaffAssignmentStatus = 'invited' | 'active' | 'suspended' | 'removed';
 
 Rules enforced by the code:
 
-1. **Opt-in invitations (ET-040).** An invitation creates an `invited` assignment. It does nothing until the invitee accepts it (`POST /profile/staff-invitations/:assignmentId/accept`; list with `GET /profile/staff-invitations`; decline with `.../decline`). Accepting makes the assignment `active` and the user a staff member.
+1. **Opt-in invitations (ET-040).** An invitation creates an `invited` assignment. It does nothing until the invitee accepts it (`POST /profile/staff-invitations/:assignmentId/accept`; list with `GET /profile/staff-invitations`; decline with `.../decline`). Accepting makes the assignment `active`; a `player` becomes `staff` (owners and admins are never converted).
 2. **Active only.** Staff access needs an `active` assignment for the specific venue. `suspended`, `invited` and `removed` give no access.
 3. **Scoping (ET-052).** Booking lists, the dashboard, the venue list and pricing requests cover only the staff member's active venues. Foreign venue ids return 404.
 4. **Instant revocation.** Removing an assignment ends access at once. If the user has no other active or pending assignment, their role goes back to `player`.

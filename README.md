@@ -16,6 +16,7 @@ Node.js, Express and TypeScript API on MongoDB for the Eturf turf-booking platfo
 | [STAFF_DOCUMENTATION.md](./STAFF_DOCUMENTATION.md) | Staff role and per-venue permissions |
 | [ENDPOINT_DATABASE_MAP.md](./ENDPOINT_DATABASE_MAP.md) | Models and background jobs (endpoint rows are partly dated; see its banner) |
 | [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) | Older narrative API guide (see its notice) |
+| [Eturf-API.postman_collection.json](./Eturf-API.postman_collection.json) | Hand-maintained Postman requests (checked 2026-12-15: 155 of 184 routes; missing the sessions/refresh, staff invitation, email change, notification, payout balance/history/request, review reply, booking status, cover/photo and a few admin routes). Use `docs/API_REFERENCE.md` for the full list |
 | [docs/archive/](./docs/archive/) | Historical specs, not contracts |
 
 Project planning documents (decisions, overview, roadmap, audit, changelog) live in the workspace root next to this repository and are not part of it. When documents disagree, trust the source code and the generated reference.

@@ -2376,15 +2376,15 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff",
+              "raw": "{{baseUrl}}/owner/staff/venues/{{venueId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "owner",
+                "staff",
                 "venues",
-                "{{venueId}}",
-                "staff"
+                "{{venueId}}"
               ]
             },
             "description": "Lists all active, invited, and suspended staff assignments for a specific venue."
@@ -2415,15 +2415,15 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff",
+              "raw": "{{baseUrl}}/owner/staff/venues/{{venueId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "owner",
+                "staff",
                 "venues",
-                "{{venueId}}",
-                "staff"
+                "{{venueId}}"
               ]
             },
             "body": {
@@ -2438,15 +2438,15 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}",
+              "raw": "{{baseUrl}}/owner/staff/venues/{{venueId}}/{{staffId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "owner",
+                "staff",
                 "venues",
                 "{{venueId}}",
-                "staff",
                 "{{staffId}}"
               ]
             },
@@ -2464,15 +2464,15 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}/permissions",
+              "raw": "{{baseUrl}}/owner/staff/venues/{{venueId}}/{{staffId}}/permissions",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "owner",
+                "staff",
                 "venues",
                 "{{venueId}}",
-                "staff",
                 "{{staffId}}",
                 "permissions"
               ]
@@ -2495,15 +2495,15 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}/status",
+              "raw": "{{baseUrl}}/owner/staff/venues/{{venueId}}/{{staffId}}/status",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "owner",
+                "staff",
                 "venues",
                 "{{venueId}}",
-                "staff",
                 "{{staffId}}",
                 "status"
               ]
@@ -2520,15 +2520,15 @@
           "request": {
             "method": "DELETE",
             "url": {
-              "raw": "{{baseUrl}}/owner/venues/{{venueId}}/staff/{{staffId}}",
+              "raw": "{{baseUrl}}/owner/staff/venues/{{venueId}}/{{staffId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "owner",
+                "staff",
                 "venues",
                 "{{venueId}}",
-                "staff",
                 "{{staffId}}"
               ]
             },
