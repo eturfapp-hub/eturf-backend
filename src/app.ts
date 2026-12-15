@@ -11,6 +11,7 @@ import { verifyCloudinaryConfig } from './config/cloudinary';
 import { initSocket } from './socket/slot.socket';
 import { errorHandler } from './middleware/errorHandler';
 import { sanitizeInput } from './utils/queryParams';
+import { auditMutations } from './middleware/audit';
 import { buildAllowedOrigins, isOriginAllowed, shouldServeDocs, API_CSP } from './config/cors';
 
 import authRoutes from './routes/auth.routes';
@@ -107,6 +108,13 @@ const limiter = rateLimit({ windowMs: 60 * 1000, max: env.RATE_LIMIT_GLOBAL_MAX 
 app.use('/api', limiter);
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', env: env.NODE_ENV }));
+
+// Accountability trail (ET-046): every admin mutation, and the money / access-control actions of owners and players.
+app.use('/api/v1/admin', auditMutations({ onlyRoles: ['admin'] }));
+app.use('/api/v1/owner/payouts', auditMutations());
+app.use('/api/v1/owner/bookings', auditMutations());
+app.use('/api/v1/owner/staff', auditMutations());
+app.use('/api/v1/bookings', auditMutations());
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/venues', venueRoutes);

@@ -33,4 +33,6 @@ const auditLogSchema = new Schema<IAuditLog>(
   { timestamps: false }
 );
 
+auditLogSchema.index({ 'actor._id': 1, timestamp: -1 });
+
 export const AuditLog = model<IAuditLog>('AuditLog', auditLogSchema);
