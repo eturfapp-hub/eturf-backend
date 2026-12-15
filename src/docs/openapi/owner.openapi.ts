@@ -566,7 +566,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'get',
-  path: '/api/v1/owner/venues/{venueId}/staff',
+  path: '/api/v1/owner/staff/venues/{venueId}',
   summary: 'List Venue Staff Assignments',
   description: 'Lists all active, invited, or suspended staff assignments for a specific venue.',
   tags: ['Owner - Staff Management'],
@@ -583,7 +583,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'post',
-  path: '/api/v1/owner/venues/{venueId}/staff',
+  path: '/api/v1/owner/staff/venues/{venueId}',
   summary: 'Invite / Assign Staff to Venue',
   description: 'Creates a venue-scoped StaffAssignment for a staff member with explicit permission tokens.',
   tags: ['Owner - Staff Management'],
@@ -614,7 +614,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'get',
-  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}',
+  path: '/api/v1/owner/staff/venues/{venueId}/{staffId}',
   summary: 'Get Venue Staff Assignment Details',
   description: 'Fetches profile, venue assignment details, and active delegated permissions of a single staff member.',
   tags: ['Owner - Staff Management'],
@@ -633,7 +633,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'put',
-  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}/permissions',
+  path: '/api/v1/owner/staff/venues/{venueId}/{staffId}/permissions',
   summary: 'Update Staff Delegated Permissions',
   description: 'Replaces active permission tokens for a staff member at this venue.',
   tags: ['Owner - Staff Management'],
@@ -661,7 +661,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'put',
-  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}/status',
+  path: '/api/v1/owner/staff/venues/{venueId}/{staffId}/status',
   summary: 'Update Staff Assignment Status',
   description: 'Activates or suspends a staff member assignment for a venue.',
   tags: ['Owner - Staff Management'],
@@ -689,7 +689,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'delete',
-  path: '/api/v1/owner/venues/{venueId}/staff/{staffId}',
+  path: '/api/v1/owner/staff/venues/{venueId}/{staffId}',
   summary: 'Revoke Staff Venue Assignment',
   description: 'Revokes staff assignment for this venue. If no other active assignments remain, demotes user account back to player role.',
   tags: ['Owner - Staff Management'],

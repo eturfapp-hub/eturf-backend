@@ -1,0 +1,741 @@
+{
+  "basePath": "/api/v1",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/admin/ads"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/ads"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/ads/:adId"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/ads/:adId"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit-logs"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/bookings"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/bookings/:bookingId/cancel"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/bookings/:bookingId/complete"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/bookings/:bookingId/refund"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/coupons"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/coupons"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/coupons/:couponId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/coupons/:couponId"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/disbursements"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/disbursements/execute"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/disputes"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/disputes/:disputeId"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/disputes/:disputeId/messages"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/disputes/:disputeId/resolve"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/notifications/broadcast"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/owner-applications"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/owner-applications/:applicationId"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/owner-applications/:applicationId/approve"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/owner-applications/:applicationId/reject"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/owner-applications/:applicationId/request-modifications"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/payouts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payouts/calculate"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/pricing-requests"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/pricing-requests/:requestId/approve"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/pricing-requests/:requestId/reject"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/refunds"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/refunds/:refundId"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/refunds/:refundId/approve"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/refunds/:refundId/reject"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reports/revenue"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reports/transactions"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/systems-status"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/users/:userId"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:userId"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/users/:userId/block"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/users/:userId/suspend"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/users/:userId/unblock"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/venues"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/venues/:venueId"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/venues/:venueId"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/venues/:venueId/approve"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/venues/:venueId/reject"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/venues/:venueId/suspend"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/admin/verify-totp"
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/fcm-token"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/phone/send-otp"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/phone/verify-otp"
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/push-token"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/send-otp"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/verify-otp"
+    },
+    {
+      "method": "GET",
+      "path": "/bookings"
+    },
+    {
+      "method": "POST",
+      "path": "/bookings"
+    },
+    {
+      "method": "GET",
+      "path": "/bookings/:bookingId"
+    },
+    {
+      "method": "PUT",
+      "path": "/bookings/:bookingId/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "/bookings/:bookingId/pay"
+    },
+    {
+      "method": "POST",
+      "path": "/bookings/validate-coupon"
+    },
+    {
+      "method": "GET",
+      "path": "/friends"
+    },
+    {
+      "method": "DELETE",
+      "path": "/friends/:friendshipId"
+    },
+    {
+      "method": "PUT",
+      "path": "/friends/:friendshipId/accept"
+    },
+    {
+      "method": "DELETE",
+      "path": "/friends/:friendshipId/block"
+    },
+    {
+      "method": "PUT",
+      "path": "/friends/:friendshipId/decline"
+    },
+    {
+      "method": "POST",
+      "path": "/friends/block/:userId"
+    },
+    {
+      "method": "POST",
+      "path": "/friends/request/:userId"
+    },
+    {
+      "method": "GET",
+      "path": "/friends/requests"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/bookings"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/bookings/:bookingId/notify"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/bookings/:bookingId/receipt"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/bookings/:bookingId/status"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/bookings/manual"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/coupons"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/coupons"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/coupons/:couponId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/owner/coupons/:couponId"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/dashboard/recent-bookings"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/grounds"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/grounds"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/grounds/:venueId"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/grounds/:venueId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/owner/grounds/:venueId/cover-image"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/grounds/:venueId/photos"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/grounds/:venueId/photos"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/grounds/:venueId/pitches"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/grounds/:venueId/pitches/:pitchId"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/grounds/:venueId/pitches/:pitchId"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/grounds/:venueId/pricing-requests"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/grounds/pricing-requests/mine"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/notifications"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/notifications/:id/read"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/notifications/read"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/onboarding"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/onboarding/business"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/onboarding/ground"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/onboarding/identity"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/onboarding/tax-documents"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/payouts/:id/default"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/payouts/balance"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/payouts/bank"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/payouts/bank/:id"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/payouts/bank/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/payouts/history"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/payouts/methods"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/payouts/mfs"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/payouts/mfs/:id"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/payouts/mfs/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/payouts/request"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/payouts/schedule"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/reports/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/reports/top-grounds"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/reports/transactions"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/reports/weekly"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/reviews/:venueId"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/reviews/:venueId/:reviewId/respond"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/security"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/security/2fa"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/security/biometric"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/security/devices"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/security/devices/:deviceId"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/security/devices/revoke-all"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/slots"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/slots"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/slots/:slotId"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/slots/:slotId"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/slots/bulk"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/staff"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/staff/:staffId"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/:staffId"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/staff/:staffId/permissions"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/staff/:staffId/status"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/:venueId/staff"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/staff/:venueId/staff"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/staff/:venueId/staff/:staffId"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/:venueId/staff/:staffId"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/staff/:venueId/staff/:staffId/permissions"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/staff/:venueId/staff/:staffId/status"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/permissions"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/venues/:venueId"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/staff/venues/:venueId"
+    },
+    {
+      "method": "DELETE",
+      "path": "/owner/staff/venues/:venueId/:staffId"
+    },
+    {
+      "method": "GET",
+      "path": "/owner/staff/venues/:venueId/:staffId"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/staff/venues/:venueId/:staffId/permissions"
+    },
+    {
+      "method": "PUT",
+      "path": "/owner/staff/venues/:venueId/:staffId/status"
+    },
+    {
+      "method": "GET",
+      "path": "/profile"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/avatar"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile/email/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/email/request-otp"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/favorites"
+    },
+    {
+      "method": "DELETE",
+      "path": "/profile/favorites/:venueId"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/favorites/:venueId"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/milestones"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/notifications"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile/notifications/:id/read"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile/notifications/read"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/offers"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile/phone/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/phone/request-otp"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/referral"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/security"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile/security/2fa"
+    },
+    {
+      "method": "PUT",
+      "path": "/profile/security/biometric"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/security/devices"
+    },
+    {
+      "method": "DELETE",
+      "path": "/profile/security/devices/:deviceId"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/security/devices/revoke-all"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/staff-invitations"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/staff-invitations/:assignmentId/accept"
+    },
+    {
+      "method": "POST",
+      "path": "/profile/staff-invitations/:assignmentId/decline"
+    },
+    {
+      "method": "POST",
+      "path": "/reviews"
+    },
+    {
+      "method": "GET",
+      "path": "/venues"
+    },
+    {
+      "method": "GET",
+      "path": "/venues/:venueId"
+    },
+    {
+      "method": "GET",
+      "path": "/venues/:venueId/reviews"
+    },
+    {
+      "method": "GET",
+      "path": "/venues/:venueId/slots"
+    }
+  ]
+}
