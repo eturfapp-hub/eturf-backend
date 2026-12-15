@@ -167,7 +167,9 @@ export const getVenueSlots = asyncHandler(async (req: Request, res: Response) =>
   const { pitchId, date } = req.query as { pitchId?: string; date?: string };
   if (!pitchId || !date) throw new ApiError(400, 'pitchId and date are required');
 
-  const found = await Slot.find({ pitchId, date }).sort({ startTime: 1 }).lean();
+  // Players need availability and price only. Who holds a slot, which booking it belongs to and when the hold
+  // ends are other people's data and are never sent.
+  const found = await Slot.find({ pitchId, date }).select('-reservedBy -bookingId -reservedUntil').sort({ startTime: 1 }).lean();
   // A slot whose start time has passed (Dhaka time) can no longer be booked; show it as unavailable.
   const slots = found.map((s) => (s.status === 'available' && hasSlotStarted(s) ? { ...s, status: 'inactive' as const } : s));
   res.json(new ApiResponse(200, { slots }));

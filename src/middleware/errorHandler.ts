@@ -33,6 +33,19 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
     return;
   }
 
+  // Errors raised by the body parser (and other http-errors producers) carry their own 4xx status. Without this they
+  // fall through to the 500 branch: an oversized body or broken JSON would look like a server fault.
+  const http = err as { status?: number; statusCode?: number; type?: string; expose?: boolean };
+  const httpStatus = http.status ?? http.statusCode;
+  if (typeof httpStatus === 'number' && httpStatus >= 400 && httpStatus < 500 && http.expose) {
+    const message =
+      http.type === 'entity.too.large' ? 'Request body is too large'
+      : http.type === 'entity.parse.failed' ? 'Malformed JSON body'
+      : 'Bad request';
+    res.status(httpStatus).json(new ApiResponse(httpStatus, null, message));
+    return;
+  }
+
   if (err instanceof MongooseError.ValidationError) {
     const details = Object.fromEntries(Object.entries(err.errors).map(([k, e]) => [k, [e.message]]));
     res.status(400).json(new ApiResponse(400, { details }, 'Validation error'));
