@@ -140,10 +140,15 @@ export async function revokeSession(sessionId: string | undefined): Promise<void
   await Session.updateOne({ _id: sessionId, revokedAt: null }, { $set: { revokedAt: new Date() } });
 }
 
-/** Revokes every live session of a user, or only those that logged in from one device. */
-export async function revokeUserSessions(userId: Types.ObjectId | string, deviceId?: string): Promise<number> {
+/** Revokes every live session of a user (optionally only one device's, optionally sparing the caller's own session). */
+export async function revokeUserSessions(userId: Types.ObjectId | string, deviceId?: string, exceptSessionId?: string): Promise<number> {
   const res = await Session.updateMany(
-    { userId, revokedAt: null, ...(deviceId ? { deviceId } : {}) },
+    {
+      userId,
+      revokedAt: null,
+      ...(deviceId ? { deviceId } : {}),
+      ...(exceptSessionId && Types.ObjectId.isValid(exceptSessionId) ? { _id: { $ne: exceptSessionId } } : {}),
+    },
     { $set: { revokedAt: new Date() } }
   );
   return res.modifiedCount;

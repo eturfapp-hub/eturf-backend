@@ -10,7 +10,11 @@ import {
   verifyAndConsumeOtp,
   assertPhoneDeliveryAvailable,
   logPhoneOtpForDevelopment,
+  OTP_RESEND_COOLDOWN_SECONDS,
 } from '../../services/otp.service';
+import { emailService } from '../../services/email.service';
+import { revokeUserSessions } from '../../services/session.service';
+import { env } from '../../config/env';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
@@ -56,6 +60,9 @@ const requestPhoneOtpSchema = z.object({
   phoneNumber: z.string().min(6),
 });
 
+const requestEmailOtpSchema = z.object({ email: z.string().email() });
+const confirmEmailSchema = z.object({ email: z.string().email(), otp: z.string().length(6) });
+
 const confirmPhoneSchema = z.object({
   countryCode: z.string().default('+880'),
   phoneNumber: z.string().min(6),
@@ -81,6 +88,16 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
     if (taken) throw new ApiError(409, 'Username is already taken');
   }
 
+  // The email is the sign-in identity: it can only change through the verified flow below, otherwise anyone
+  // could squat on another person's address. Re-sending the current value is harmless and ignored.
+  if (body.email !== undefined) {
+    const current = await User.findById(req.user!._id).select('email').lean();
+    if (body.email.toLowerCase().trim() !== (current?.email ?? '').toLowerCase()) {
+      throw new ApiError(400, 'To change your email, verify a code sent to the new address.', [], 'EMAIL_CHANGE_REQUIRES_VERIFICATION');
+    }
+    delete body.email;
+  }
+
   const update: Record<string, any> = { ...body };
   if (lat !== undefined && lng !== undefined) {
     update.location = { type: 'Point', coordinates: [lng, lat] };
@@ -88,6 +105,46 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
 
   const user = await User.findByIdAndUpdate(req.user!._id, update, { returnDocument: 'after' }).lean();
   res.json(new ApiResponse(200, { user }));
+});
+
+/** POST /profile/email/request-otp: sends a code to the NEW address. */
+export const requestEmailUpdateOtp = asyncHandler(async (req: Request, res: Response) => {
+  const { email } = requestEmailOtpSchema.parse(req.body);
+  const lower = email.toLowerCase().trim();
+
+  const inUse = await User.findOne({ email: lower, _id: { $ne: req.user!._id } }).lean();
+  if (inUse) throw new ApiError(409, 'Email is already in use');
+
+  const otp = await issueOtp({ email: lower }, OTP_RESEND_COOLDOWN_SECONDS);
+  const sent = await emailService.sendVerificationOtp(lower, otp);
+  if (!sent && env.NODE_ENV !== 'development') {
+    throw new ApiError(503, 'We could not send the verification email. Please try again shortly.', [], 'OTP_DELIVERY_FAILED');
+  }
+  res.json(new ApiResponse(200, { resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS }, 'Verification code sent'));
+});
+
+/** PUT /profile/email/confirm: proves control of the new address, then switches the account to it. */
+export const confirmEmailUpdate = asyncHandler(async (req: Request, res: Response) => {
+  const { email, otp } = confirmEmailSchema.parse(req.body);
+  const lower = email.toLowerCase().trim();
+
+  await verifyAndConsumeOtp({ email: lower }, otp);
+
+  let user;
+  try {
+    user = await User.findOneAndUpdate(
+      { _id: req.user!._id },
+      { email: lower },
+      { returnDocument: 'after', runValidators: true }
+    ).lean();
+  } catch (err: any) {
+    if (err?.code === 11000) throw new ApiError(409, 'Email is already in use');
+    throw err;
+  }
+  // A sign-in identity changed: every OTHER session of this account is signed out.
+  await revokeUserSessions(req.user!._id, undefined, req.user!.sessionId);
+
+  res.json(new ApiResponse(200, { user }, 'Email updated'));
 });
 
 export const requestPhoneUpdateOtp = asyncHandler(async (req: Request, res: Response) => {

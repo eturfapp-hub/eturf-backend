@@ -182,7 +182,8 @@ async function seedTenantA() {
   // staff whose access was withdrawn in each possible way
   for (const status of ['removed', 'suspended', 'invited']) {
     const u = await mkUser('staff'); A[`staff_${status}`] = u;
-    await col('staffassignments').insertOne({ staffId: u, venueId: A.venue, invitedBy: A.owner, permissions: ['manage_profile', 'manage_pitches', 'view_financials', 'manage_promotions', 'manage_reviews', 'request_pricing'], status });
+    const aid = id(); if (status === 'invited') A.assignmentInvited = aid;
+    await col('staffassignments').insertOne({ _id: aid, staffId: u, venueId: A.venue, invitedBy: A.owner, permissions: ['manage_profile', 'manage_pitches', 'view_financials', 'manage_promotions', 'manage_reviews', 'request_pricing'], status });
   }
   A.ownerB = await mkUser('owner'); A.playerB = await mkUser('player');
 }
@@ -194,8 +195,8 @@ const snapshot = async () => {
   }
   return JSON.stringify(out);
 };
-const paramMap = () => ({ venueId: A.venue, pitchId: A.pitch, slotId: A.slot, bookingId: A.booking, couponId: A.coupon, reviewId: A.review, staffId: A.staffActive, id: A.notification, notificationId: A.notification, friendshipId: A.friendship });
-const withResource = (r) => /:(venueId|pitchId|slotId|bookingId|couponId|reviewId|staffId|id|notificationId|friendshipId)\b/.test(r.path);
+const paramMap = () => ({ venueId: A.venue, pitchId: A.pitch, slotId: A.slot, bookingId: A.booking, couponId: A.coupon, reviewId: A.review, staffId: A.staffActive, id: A.notification, notificationId: A.notification, friendshipId: A.friendship, assignmentId: A.assignmentInvited });
+const withResource = (r) => /:(venueId|pitchId|slotId|bookingId|couponId|reviewId|staffId|id|notificationId|friendshipId|assignmentId)\b/.test(r.path);
 const sendA = (r, token) => {
   const map = paramMap();
   const url = r.path.replace(/:([A-Za-z]+)(\([^)]*\))?\??/g, (_m, n) => String(map[n] ?? oid()));
@@ -237,7 +238,7 @@ test('revoked staff: removed, suspended and merely-invited staff get nothing fro
 
 test("tenant isolation (players): player B cannot read or change player A's bookings, notifications or friend requests", async () => {
   const before = await snapshot();
-  const routes = PROTECTED.filter((r) => !isOwnerArea(r) && !isAdminArea(r) && /:(bookingId|friendshipId|id|notificationId|reviewId)\b/.test(r.path) && !rel(r).startsWith('owner/'));
+  const routes = PROTECTED.filter((r) => !isOwnerArea(r) && !isAdminArea(r) && /:(bookingId|friendshipId|id|notificationId|reviewId|assignmentId)\b/.test(r.path) && !rel(r).startsWith('owner/'));
   assert.ok(routes.length >= 4, `only ${routes.length} player routes with resource ids`);
   const bad = await attack(routes, () => tokenOf(A.playerB, 'player'));
   expectNone(bad, 'player B -> player A resources');

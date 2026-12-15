@@ -96,10 +96,8 @@ export const inviteStaff = asyncHandler(async (req: Request, res: Response) => {
     // Owners and admins cannot be invited as staff
     throw new ApiError(409, 'This account cannot be assigned as staff');
   } else {
-    if (existingUser.role === 'player') {
-      // Promote player to staff role
-      await User.updateOne({ _id: existingUser._id }, { role: 'staff' });
-    }
+    // An existing player keeps their account exactly as it is. The staff role is only applied if THEY accept
+    // the invitation (profile/staff-invitations); an owner must never change someone else's role.
     staffRef = { _id: existingUser._id, name: existingUser.name, email: existingUser.email, phone: existingUser.phone, role: 'staff' };
   }
 
@@ -281,6 +279,12 @@ export const updateStaffStatus = asyncHandler(async (req: Request, res: Response
     await assertOwnsVenue(venueId, ownerId);
     filter.venueId = venueId;
   }
+
+  // Owners can suspend/reactivate staff who accepted. They cannot accept on someone's behalf.
+  const current = await StaffAssignment.findOne(filter).lean();
+  if (!current) throw new NotFoundError('Staff assignment not found');
+  if (current.status === 'invited') throw new ApiError(409, 'This staff member has not accepted the invitation yet.', [], 'INVITATION_PENDING');
+  if (current.status === 'removed') throw new ApiError(409, 'This staff member has been removed. Invite them again.', [], 'STAFF_REMOVED');
 
   const update: Record<string, any> = { status };
   if (status === 'active') update.joinedAt = new Date();

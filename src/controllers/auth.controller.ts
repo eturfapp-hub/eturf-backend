@@ -346,7 +346,8 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
   if (deviceId) {
     await Device.deleteOne({ userId: req.user!._id, deviceId });
   } else if (pushToken) {
-    await Device.deleteOne({ pushToken });
+    // Scoped to the caller: a push token alone must never let one user delete another user's device.
+    await Device.deleteOne({ userId: req.user!._id, pushToken });
   }
 
   res.json(new ApiResponse(200, null, 'Logged out'));
@@ -354,6 +355,10 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
 
 export const updatePushToken = asyncHandler(async (req: Request, res: Response) => {
   const { deviceId, platform, pushToken, appVersion } = updatePushTokenSchema.parse(req.body);
+
+  // A push token identifies one physical install. If the phone was used by another account before, that
+  // account stops receiving this user's notifications.
+  await Device.deleteMany({ pushToken, userId: { $ne: req.user!._id } });
 
   await Device.findOneAndUpdate(
     { userId: req.user!._id, deviceId },

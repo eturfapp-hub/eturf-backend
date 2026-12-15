@@ -6,6 +6,8 @@ import {
   getProfile,
   updateProfile,
   uploadAvatar,
+  requestEmailUpdateOtp,
+  confirmEmailUpdate,
   requestPhoneUpdateOtp,
   confirmPhoneUpdate,
   getNotifications,
@@ -18,6 +20,11 @@ import {
   removeFavorite,
   getOffers,
 } from '../../controllers/player/profile.controller';
+import {
+  listMyStaffInvitations,
+  acceptStaffInvitation,
+  declineStaffInvitation,
+} from '../../controllers/player/staffInvitations.controller';
 import {
   getSecuritySettings,
   toggle2FA,
@@ -37,11 +44,20 @@ router.use(verifyAuthToken);
 router.get('/', getProfile);
 router.put('/', updateProfile);
 const uploads = makeLimiter('profile-upload', { windowMs: 60 * 60 * 1000, max: 20, keyGenerator: userOrIpKey });
+const emailOtpRequests = makeLimiter('email-update-otp', { windowMs: 60 * 60 * 1000, max: 5, keyGenerator: userOrIpKey });
+const emailConfirms = makeLimiter('email-update-confirm', { windowMs: 60 * 60 * 1000, max: 10, keyGenerator: userOrIpKey });
 const phoneOtpRequests = makeLimiter('phone-update-otp', { windowMs: 60 * 60 * 1000, max: 5, keyGenerator: userOrIpKey });
 
 router.post('/avatar', uploads, upload.single('avatar'), uploadToCloudinary('avatars'), uploadAvatar);
 
+router.post('/email/request-otp', emailOtpRequests, requestEmailUpdateOtp);
+router.put('/email/confirm', emailConfirms, confirmEmailUpdate);
 router.post('/phone/request-otp', phoneOtpRequests, requestPhoneUpdateOtp);
+
+// Staff invitations are opt-in: the invitee accepts or declines (ET-040).
+router.get('/staff-invitations', listMyStaffInvitations);
+router.post('/staff-invitations/:assignmentId/accept', acceptStaffInvitation);
+router.post('/staff-invitations/:assignmentId/decline', declineStaffInvitation);
 router.put('/phone/confirm', confirmPhoneUpdate);
 
 router.get('/security', getSecuritySettings);
