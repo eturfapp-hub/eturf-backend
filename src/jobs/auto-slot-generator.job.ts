@@ -51,10 +51,8 @@ export async function runAutoSlotGeneratorNow(): Promise<number> {
 }
 
 export function registerAutoSlotGeneratorJob(): void {
-  // Run immediately on boot to ensure current rolling window is populated
-  runAutoSlotGeneratorNow();
-
-  // Run daily at 1:00 AM server time
+  // Daily at 01:00 Dhaka time. Deliberately NOT run at boot (ET-048): every restart or deploy would regenerate
+  // for every venue. Slots already created persist; owners can also generate on demand.
   cron.schedule('0 1 * * *', async () => {
     await runAutoSlotGeneratorNow();
   }, { timezone: DHAKA_TZ });

@@ -51,7 +51,6 @@ import adminAuditLogRoutes from './routes/admin/auditLogs.routes';
 import adminSystemsStatusRoutes from './routes/admin/systemsStatus.routes';
 
 import { registerPaymentExpiryJob } from './jobs/payment-expiry.job';
-import { registerSlotCleanupJob } from './jobs/slot-cleanup.job';
 import { registerWeeklyStatsJob } from './jobs/weekly-stats.job';
 import { registerAutoSlotGeneratorJob } from './jobs/auto-slot-generator.job';
 
@@ -159,7 +158,6 @@ async function bootstrap() {
   await verifyCloudinaryConfig();
 
   registerPaymentExpiryJob();
-  registerSlotCleanupJob();
   registerWeeklyStatsJob();
   registerAutoSlotGeneratorJob();
 
