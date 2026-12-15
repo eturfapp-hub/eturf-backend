@@ -33,6 +33,17 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
     return;
   }
 
+  if (err instanceof MongooseError.ValidationError) {
+    const details = Object.fromEntries(Object.entries(err.errors).map(([k, e]) => [k, [e.message]]));
+    res.status(400).json(new ApiResponse(400, { details }, 'Validation error'));
+    return;
+  }
+
+  if ((err as { code?: number }).code === 11000) {
+    res.status(409).json({ ...new ApiResponse(409, null, 'That record already exists'), code: 'DUPLICATE' });
+    return;
+  }
+
   if (err instanceof MongooseError.CastError) {
     res.status(400).json(new ApiResponse(400, null, `Invalid ${err.path}: ${err.value}`));
     return;

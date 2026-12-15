@@ -178,7 +178,7 @@ const userSchema = new Schema<IUser>(
     biometricEnabled: { type: Boolean, default: false },
 
     // Referral
-    referralCode: { type: String, unique: true },
+    referralCode: { type: String, unique: true, sparse: true },
     referredBy: { type: Schema.Types.ObjectId, ref: 'User' },
 
     // Favorites

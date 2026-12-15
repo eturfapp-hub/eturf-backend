@@ -35,6 +35,14 @@ const { verifyOtp } = require('../../src/controllers/auth.controller');
 const { verifyAuthToken } = require('../../src/middleware/auth');
 const adminAuth = require('../../src/services/adminAuth.service');
 const { createUserAdmin } = require('../../src/controllers/admin/users.controller');
+const { createManualBooking } = require('../../src/controllers/owner/bookings.controller');
+const { getVenueSlots } = require('../../src/controllers/player/venues.controller');
+const { Referral } = require('../../src/models/Referral.model');
+const { Promotion } = require('../../src/models/Promotion.model');
+const { Review } = require('../../src/models/Review.model');
+const { User } = require('../../src/models/User.model');
+const { runEt026Migration } = require('../../src/scripts/migrateEt026Indexes');
+const { dhakaDateStr, dhakaTimeStr, addDaysToDateStr, upcomingSlotFilter } = require('../../src/utils/dhakaTime');
 
 const dbName = `eturf_it_${Date.now()}`;
 const col = (n) => mongoose.connection.collection(n);
@@ -130,7 +138,7 @@ test('booking: two players racing for one slot, exactly one wins (real transacti
   const { ownerId, venueId } = await seedVenue({ withMethod: false });
   const pitchId = oid(); const slotId = oid();
   await col('pitches').insertOne({ _id: pitchId, venueId, name: 'P1' });
-  await col('slots').insertOne({ _id: slotId, pitchId, venueId, date: '2026-12-30', startTime: '10:00', endTime: '11:00', price: 1000, status: 'available' });
+  await col('slots').insertOne({ _id: slotId, pitchId, venueId, date: addDaysToDateStr(dhakaDateStr(), 30), startTime: '10:00', endTime: '11:00', price: 1000, status: 'available' });
   const results = await Promise.allSettled([
     createBooking({ playerId: oid(), slotId: String(slotId), paymentMethod: 'bkash' }),
     createBooking({ playerId: oid(), slotId: String(slotId), paymentMethod: 'bkash' }),
@@ -144,6 +152,148 @@ test('booking: two players racing for one slot, exactly one wins (real transacti
   const b = await Booking.findOne({ slotId }).lean();
   assert.equal(b.platformFee + b.ownerPayout, b.totalAmount);
   assert.equal(String(ownerId).length, 24);
+});
+
+// ─── ET-025 / ET-091 / ET-026 ───────────────────────────────────────────────
+async function seedPitchSlot({ date, startTime = '10:00', status = 'available' } = {}) {
+  const { ownerId, venueId } = await seedVenue({ withMethod: false });
+  const pitchId = oid(); const slotId = oid();
+  const endTime = String(Number(startTime.slice(0, 2)) + 1).padStart(2, '0') + ':00';
+  await col('pitches').insertOne({ _id: pitchId, venueId, name: 'P1' });
+  await col('slots').insertOne({ _id: slotId, pitchId, venueId, date: date ?? addDaysToDateStr(dhakaDateStr(), 20), startTime, endTime, price: 1000, status });
+  return { ownerId, venueId, pitchId, slotId };
+}
+const manual = (s, o = {}) => call(createManualBooking, {
+  user: { _id: s.ownerId, role: 'owner' },
+  body: { pitchId: String(s.pitchId), venueId: String(s.venueId), category: 'walk-in', teamName: 'T', date: o.date ?? addDaysToDateStr(dhakaDateStr(), 20), startTime: o.startTime ?? '10:00', endTime: o.endTime ?? '11:00', rate: 1000, paymentStatus: 'paid', phone: '01711111111' },
+});
+
+test('ET-025: a slot that already started (Dhaka time) cannot be booked', async () => {
+  const s = await seedPitchSlot({ date: addDaysToDateStr(dhakaDateStr(), -1), startTime: '10:00' });
+  await assert.rejects(createBooking({ playerId: oid(), slotId: String(s.slotId), paymentMethod: 'bkash' }), (e) => e.statusCode === 409 && e.code === 'SLOT_IN_PAST');
+  assert.equal((await Slot.findById(s.slotId).lean()).status, 'available');
+  assert.equal(await Booking.countDocuments({ slotId: s.slotId }), 0);
+});
+
+test('ET-025: the player slot list shows started slots as unavailable, future ones as available', async () => {
+  const past = await seedPitchSlot({ date: addDaysToDateStr(dhakaDateStr(), -1) });
+  const future = await seedPitchSlot();
+  const list = async (s, date) => (await call(getVenueSlots, { query: { pitchId: String(s.pitchId), date } })).slots;
+  assert.equal((await list(past, addDaysToDateStr(dhakaDateStr(), -1)))[0].status, 'inactive');
+  assert.equal((await list(future, addDaysToDateStr(dhakaDateStr(), 20)))[0].status, 'available');
+});
+
+test('ET-025: upcomingSlotFilter excludes earlier slots today and past dates in a real query', async () => {
+  const { venueId, pitchId } = await seedPitchSlot();
+  const today = dhakaDateStr();
+  const mk = (date, startTime) => ({ _id: oid(), pitchId, venueId, date, startTime, endTime: '23:59', price: 1, status: 'available' });
+  const docs = [mk(addDaysToDateStr(today, -1), '23:00'), mk(today, '00:00'), mk(today, '23:59'), mk(addDaysToDateStr(today, 1), '00:00')];
+  await col('slots').insertMany(docs);
+  const now = new Date();
+  const f = await Slot.find({ venueId, ...upcomingSlotFilter(now) }).lean();
+  const keys = f.map((s) => s.date + ' ' + s.startTime);
+  assert.ok(!keys.includes(addDaysToDateStr(today, -1) + ' 23:00'));
+  assert.ok(keys.includes(addDaysToDateStr(today, 1) + ' 00:00'));
+  if (dhakaTimeStr(now) < '23:59') assert.ok(keys.includes(today + ' 23:59'));
+  assert.ok(!keys.includes(today + ' 00:00') || dhakaTimeStr(now) < '00:00', 'a slot that started earlier today must be excluded');
+});
+
+test('ET-091: a manual booking cannot be placed on an owner-deactivated (blocked) slot', async () => {
+  const s = await seedPitchSlot({ status: 'inactive' });
+  await assert.rejects(manual(s), (e) => e.statusCode === 409 && e.code === 'SLOT_OCCUPIED');
+  assert.equal(await Booking.countDocuments({ venueId: s.venueId }), 0);
+  assert.equal((await Slot.findById(s.slotId).lean()).status, 'inactive');
+});
+
+test('ET-091: a manual booking on an available slot succeeds and takes the slot', async () => {
+  const s = await seedPitchSlot();
+  const { booking } = await manual(s);
+  assert.equal(booking.status, 'confirmed');
+  const slot = await Slot.findById(s.slotId).lean();
+  assert.equal(slot.status, 'booked');
+  assert.equal(String(slot.bookingId), String(booking._id));
+});
+
+test('ET-091: manual booking and a player racing for the same slot, exactly one wins, no overwrite', async () => {
+  const s = await seedPitchSlot();
+  const results = await Promise.allSettled([manual(s), createBooking({ playerId: oid(), slotId: String(s.slotId), paymentMethod: 'bkash' })]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1, JSON.stringify(results.map((r) => r.reason?.message)));
+  assert.equal(results.find((r) => r.status === 'rejected').reason.statusCode, 409);
+  assert.equal(await Booking.countDocuments({ venueId: s.venueId }), 1);
+});
+
+test('ET-091: a failed manual booking leaves nothing behind (transaction rolls back)', async () => {
+  const s = await seedPitchSlot();
+  // second hour is blocked, first is free -> whole request must fail and the first hour must stay available
+  await col('slots').insertOne({ pitchId: s.pitchId, venueId: s.venueId, date: addDaysToDateStr(dhakaDateStr(), 20), startTime: '11:00', endTime: '12:00', price: 1, status: 'inactive' });
+  await assert.rejects(manual(s, { startTime: '10:00', endTime: '12:00' }), (e) => e.code === 'SLOT_OCCUPIED');
+  assert.equal((await Slot.findById(s.slotId).lean()).status, 'available');
+  assert.equal(await Booking.countDocuments({ venueId: s.venueId }), 0);
+});
+
+test('ET-026: indexes exist and the queries use them', async () => {
+  const names = async (c) => (await col(c).indexes()).map((i) => i.name);
+  assert.ok((await names('bookings')).includes('venueId_1_date_1'));
+  assert.ok((await names('bookings')).includes('playerId_1_createdAt_-1'));
+  assert.ok((await names('bookings')).includes('slotId_active_unique'));
+  assert.ok((await names('payouts')).includes('ownerId_1_status_1'));
+  assert.ok((await names('reviews')).includes('venueId_1_createdAt_-1'));
+  const plan = await Booking.find({ venueId: oid(), date: '2026-01-01' }).explain('queryPlanner');
+  assert.match(JSON.stringify(plan.queryPlanner.winningPlan), /IXSCAN/);
+  const plan2 = await Review.find({ venueId: oid() }).sort({ createdAt: -1 }).explain('queryPlanner');
+  assert.match(JSON.stringify(plan2.queryPlanner.winningPlan), /IXSCAN/);
+  assert.doesNotMatch(JSON.stringify(plan2.queryPlanner.winningPlan), /SORT/); // index provides the order
+});
+
+test('ET-026: two live bookings cannot share a slot, but a cancelled one does not block rebooking', async () => {
+  const { venueId } = await seedVenue({ withMethod: false });
+  const slotId = oid();
+  await col('bookings').insertOne(bookingDoc(venueId, { slotId, status: 'cancelled' }));
+  await col('bookings').insertOne(bookingDoc(venueId, { slotId, status: 'confirmed' }));
+  await assert.rejects(col('bookings').insertOne(bookingDoc(venueId, { slotId, status: 'pending_payment' })), (e) => e.code === 11000);
+  await col('bookings').insertOne(bookingDoc(venueId, { status: 'confirmed' })); // no slotId: unconstrained
+  await col('bookings').insertOne(bookingDoc(venueId, { status: 'confirmed' }));
+});
+
+test('ET-026: a user can only be referred once; referral code uniqueness ignores users without one', async () => {
+  const refereeUid = oid();
+  await Referral.create({ referrerUid: oid(), refereeUid, code: 'AAA' });
+  await assert.rejects(Referral.create({ referrerUid: oid(), refereeUid, code: 'BBB' }), (e) => e.code === 11000);
+  await col('users').insertOne({ _id: oid(), name: 'a', role: 'player', email: 'nocode1@x.test' });
+  await col('users').insertOne({ _id: oid(), name: 'b', role: 'player', email: 'nocode2@x.test' }); // two users with no code
+  await assert.rejects(col('users').insertOne({ _id: oid(), name: 'c', role: 'player', email: 'dup@x.test', referralCode: 'SAME' }).then(() => col('users').insertOne({ _id: oid(), name: 'd', role: 'player', email: 'dup2@x.test', referralCode: 'SAME' })), (e) => e.code === 11000);
+});
+
+test('ET-026: coupon codes are stored uppercase and discounts are range-checked', async () => {
+  const p = await Promotion.create({ code: '  welcome10 ', title: 't', discount: 10, type: 'percentage', scope: 'global' });
+  assert.equal(p.code, 'WELCOME10');
+  await assert.rejects(Promotion.create({ code: 'BIG', title: 't', discount: 150, type: 'percentage', scope: 'global' }), /discount/);
+  await assert.rejects(Promotion.create({ code: 'ZERO', title: 't', discount: 0, type: 'fixed', scope: 'global' }), /discount/);
+  await assert.rejects(Promotion.create({ code: 'NEG', title: 't', discount: -5, type: 'fixed', scope: 'global' }), /discount/);
+  const fixed = await Promotion.create({ code: 'FIVEHUNDRED', title: 't', discount: 500, type: 'fixed', scope: 'global' });
+  assert.equal(fixed.discount, 500);
+  await assert.rejects(Promotion.create({ code: 'welcome10', title: 't', discount: 5, type: 'fixed', scope: 'global' }), (e) => e.code === 11000); // case-insensitive duplicate
+  p.discount = 101; await assert.rejects(p.save(), /discount/);
+});
+
+test('ET-026 migration: dry run reports problems, --apply refuses while data conflicts exist, then fixes', async () => {
+  // legacy-shaped data written straight to the collections (bypassing the model rules)
+  await col('promotions').insertOne({ code: 'legacylow', title: 't', discount: 20, type: 'percentage', scope: 'global', isActive: true, usedCount: 0, maxUses: 0 });
+  await col('promotions').insertOne({ code: 'BADPCT', title: 't', discount: 250, type: 'percentage', scope: 'global', isActive: true, usedCount: 0, maxUses: 0 });
+  const dry = await runEt026Migration(false);
+  assert.equal(dry.applied, false);
+  assert.ok(dry.promotionCodesToUppercase >= 1);
+  assert.ok(dry.invalidPromotionDiscounts.some((x) => x.code === 'BADPCT'));
+  assert.equal((await col('promotions').findOne({ code: 'legacylow' })) !== null, true, 'dry run must not change data');
+
+  await col('promotions').insertOne({ code: 'WELCOME10 ', title: 't', discount: 1, type: 'fixed', scope: 'global' }); // collides with WELCOME10 after trim+upper
+  await assert.rejects(runEt026Migration(true), /resolved by hand/);
+  await col('promotions').deleteOne({ code: 'WELCOME10 ' });
+
+  const done = await runEt026Migration(true);
+  assert.equal(done.applied, true);
+  assert.ok(await col('promotions').findOne({ code: 'LEGACYLOW' }));
+  assert.equal(await col('promotions').findOne({ code: 'legacylow' }), null);
 });
 
 // ─── ET-013: admin second factor ────────────────────────────────────────────

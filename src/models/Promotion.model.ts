@@ -23,10 +23,19 @@ export interface IPromotion extends Document {
 
 const promotionSchema = new Schema<IPromotion>(
   {
-    code: { type: String, required: true, unique: true },
+    code: { type: String, required: true, unique: true, trim: true, uppercase: true },
     title: { type: String, required: true },
     subtitle: { type: String, default: '' },
-    discount: { type: Number, required: true },
+    discount: {
+      type: Number,
+      required: true,
+      validate: {
+        validator(this: any, v: number) {
+          return Number.isFinite(v) && v > 0 && (this.type !== 'percentage' || v <= 100);
+        },
+        message: 'discount must be greater than 0, and at most 100 for a percentage coupon',
+      },
+    },
     type: { type: String, enum: ['percentage', 'fixed'], required: true },
     maxUses: { type: Number, default: 0 },
     usedCount: { type: Number, default: 0 },

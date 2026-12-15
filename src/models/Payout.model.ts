@@ -54,4 +54,6 @@ const payoutSchema = new Schema<IPayout>(
   { timestamps: true }
 );
 
+payoutSchema.index({ ownerId: 1, status: 1 }); // owner balance / queued-payout lookups
+
 export const Payout = model<IPayout>('Payout', payoutSchema);

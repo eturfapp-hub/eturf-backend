@@ -51,5 +51,6 @@ const reviewSchema = new Schema<IReview>(
 );
 
 reviewSchema.index({ playerId: 1 });
+reviewSchema.index({ venueId: 1, createdAt: -1 }); // venue review list, newest first
 
 export const Review = model<IReview>('Review', reviewSchema);

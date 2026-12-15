@@ -78,5 +78,16 @@ const bookingSchema = new Schema<IBooking>(
 );
 
 bookingSchema.index({ paymentExpiry: 1 });
+bookingSchema.index({ venueId: 1, date: 1 });       // owner/venue calendar + overlap checks
+bookingSchema.index({ playerId: 1, createdAt: -1 }); // "my bookings" list
+// A slot can have at most one live booking. Cancelled/completed bookings free it up again.
+bookingSchema.index(
+  { slotId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { slotId: { $type: 'objectId' }, status: { $in: ['pending_payment', 'confirmed'] } },
+    name: 'slotId_active_unique',
+  }
+);
 
 export const Booking = model<IBooking>('Booking', bookingSchema);
