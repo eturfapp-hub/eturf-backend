@@ -246,8 +246,19 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
   return { booking, receiptEmailSent };
 }
 
-export async function cancelBooking(bookingId: string, cancelledBy: Types.ObjectId, reason?: string) {
-  const booking = await Booking.findById(bookingId);
+/**
+ * Cancels a booking. Fails closed: unless the caller is explicitly acting as an admin,
+ * the booking must belong to `cancelledBy` (a player can only cancel their own booking).
+ */
+export async function cancelBooking(
+  bookingId: string,
+  cancelledBy: Types.ObjectId,
+  reason?: string,
+  options: { asAdmin?: boolean } = {}
+) {
+  const booking = options.asAdmin
+    ? await Booking.findById(bookingId)
+    : await Booking.findOne({ _id: bookingId, playerId: cancelledBy });
   if (!booking) throw new NotFoundError('Booking not found');
   if (!['pending_payment', 'confirmed'].includes(booking.status)) {
     throw new ConflictError('INVALID_STATUS', 'Booking cannot be cancelled');

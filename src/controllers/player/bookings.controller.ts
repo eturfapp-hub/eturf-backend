@@ -20,6 +20,10 @@ const validateCouponSchema = z.object({
   code: z.string().trim().min(1),
 });
 
+const cancelSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
 const paySchema = z.object({
   paymentRef: z.string().optional(),
 });
@@ -71,7 +75,7 @@ export const payBooking = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const cancelMyBooking = asyncHandler(async (req: Request, res: Response) => {
-  const { reason } = req.body as { reason?: string };
+  const { reason } = cancelSchema.parse(req.body ?? {});
   const booking = await cancelBooking(req.params.bookingId, req.user!._id, reason);
   res.json(new ApiResponse(200, { booking }));
 });

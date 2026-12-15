@@ -1,6 +1,14 @@
 // Access-control tests for owner/staff venue and booking authorisation (ET-010, ET-011).
 // Runs with Node's built-in runner and stubbed Mongoose models: no database required.
 //   npm test
+// Dummy configuration so modules that import src/config/env can load (no real services are contacted).
+process.env.MONGODB_URI ??= 'mongodb://localhost:27017/test';
+process.env.CLOUDINARY_CLOUD_NAME ??= 'test';
+process.env.CLOUDINARY_API_KEY ??= 'test';
+process.env.CLOUDINARY_API_SECRET ??= 'test';
+process.env.JWT_SECRET = require('crypto').randomBytes(48).toString('hex');
+process.env.NODE_ENV = 'test';
+
 require('ts-node').register({ transpileOnly: true });
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -125,4 +133,34 @@ test('getEffectiveOwnerId: unassigned staff is rejected instead of resolving to 
   assignments = [{ staffId, venueId: venueOfA, status: 'active', permissions: [], invitedBy: ownerA }];
   assert.equal(await getEffectiveOwnerId(reqAs('staff', staffId), String(venueOfA)), String(ownerA));
   assert.equal(await getEffectiveOwnerId(reqAs('owner', ownerA)), String(ownerA));
+});
+
+// ─── ET-034: a player may only cancel their own booking ──────────────────────
+const { cancelBooking } = require('../src/services/booking.service');
+
+test('cancelBooking: another player cannot cancel my booking; admin path is explicit', async () => {
+  const playerA = oid();
+  const playerB = oid();
+  const b = { _id: oid(), playerId: playerA, status: 'cancelled' }; // already closed -> stops after the access check
+  const origFindOne = Booking.findOne;
+  const origFindById = Booking.findById;
+  let usedFindById = false;
+  Booking.findOne = async (q) => (String(q.playerId) === String(b.playerId) && String(q._id) === String(b._id) ? b : null);
+  Booking.findById = async (id) => {
+    usedFindById = true;
+    return String(id) === String(b._id) ? b : null;
+  };
+  try {
+    // other player: not found (404), never reaches status logic
+    assert.equal(await code(cancelBooking(String(b._id), playerB, 'x')), 404);
+    // owner of the booking: passes the access check, then hits the status rule (409)
+    assert.equal(await code(cancelBooking(String(b._id), playerA, 'x')), 409);
+    assert.equal(usedFindById, false, 'players must never use the unscoped lookup');
+    // admin: explicit opt-in uses the unscoped lookup
+    assert.equal(await code(cancelBooking(String(b._id), oid(), 'x', { asAdmin: true })), 409);
+    assert.equal(usedFindById, true);
+  } finally {
+    Booking.findOne = origFindOne;
+    Booking.findById = origFindById;
+  }
 });

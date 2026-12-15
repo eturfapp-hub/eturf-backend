@@ -51,7 +51,7 @@ export const markBookingCompleted = asyncHandler(async (req: Request, res: Respo
 
 export const cancelBookingAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { reason } = req.body as { reason?: string };
-  const booking = await cancelBooking(req.params.bookingId, req.user!._id, reason ?? 'Cancelled by admin');
+  const booking = await cancelBooking(req.params.bookingId, req.user!._id, reason ?? 'Cancelled by admin', { asAdmin: true });
   res.json(new ApiResponse(200, { booking }, 'Booking cancelled'));
 });
 
