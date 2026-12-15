@@ -13,7 +13,7 @@ export const OwnerApplicationSchema = z.object({
   ownerName: z.string().openapi({ example: 'Tanvir Ahmed' }),
   ownerPhone: z.string().openapi({ example: '+8801712345678' }),
   nidName: z.string().openapi({ example: 'Tanvir Ahmed' }),
-  nidNumber: z.string().openapi({ example: '1992269584739201' }),
+  nidNumber: z.string().openapi({ example: '19922695847392011' }),
   nidFrontPhoto: z.string().openapi({ example: 'https://res.cloudinary.com/eturf/image/upload/nid_front.jpg' }),
   nidBackPhoto: z.string().openapi({ example: 'https://res.cloudinary.com/eturf/image/upload/nid_back.jpg' }),
   groundName: z.string().openapi({ example: 'Banani Arena Turf' }),
@@ -44,7 +44,7 @@ export const OwnerApplicationSchema = z.object({
 });
 
 export const OwnerOnboardingSchema = z.object({
-  nidNumber: z.string().min(10).openapi({ example: '1992269584739201' }),
+  nidNumber: z.string().regex(/^(\d{10}|\d{13}|\d{17})$/).openapi({ example: '19922695847392011' }),
   tradeLicenseNumber: z.string().openapi({ example: 'TRAD/DNCC/012938/2025' }),
   businessName: z.string().openapi({ example: 'Dhaka Sports Management Ltd.' }),
   businessAddress: z.string().openapi({ example: 'House 4, Road 12, Banani, Dhaka' }),

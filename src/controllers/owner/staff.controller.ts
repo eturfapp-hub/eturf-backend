@@ -6,6 +6,7 @@ import { Venue } from '../../models/Venue.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { contactPhoneSchema, personNameSchema } from '../../utils/inputFormats';
 
 /**
  * GET /owner/staff/me: what the signed-in staff member may do, per venue (ET-052). The app uses it to show only
@@ -36,8 +37,8 @@ const permissionsEnum = z.enum([
 
 const inviteStaffSchema = z.object({
   email: z.string().email(),
-  name: z.string().min(2),
-  phone: z.string().optional(),
+  name: personNameSchema,
+  phone: contactPhoneSchema.or(z.literal('')).optional(),
   permissions: z.array(permissionsEnum).default([]),
 });
 

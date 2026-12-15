@@ -11,18 +11,19 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
 import { nanoid } from 'nanoid';
+import { bankAccountNumberSchema, mfsPhoneSchema, personNameSchema, routingNumberSchema } from '../../utils/inputFormats';
 
 const bankSchema = z.object({
-  bankName: z.string().min(2),
-  accountHolderName: z.string().min(2),
-  accountNumber: z.string().min(6),
-  routingNumber: z.string().optional(),
+  bankName: z.string().trim().min(2).max(80),
+  accountHolderName: personNameSchema,
+  accountNumber: bankAccountNumberSchema,
+  routingNumber: routingNumberSchema.optional(),
   branchName: z.string().optional(),
 });
 
 const mfsSchema = z.object({
   type: z.enum(['bkash', 'nagad', 'upay']),
-  mfsPhone: z.string().min(11),
+  mfsPhone: mfsPhoneSchema,
 });
 
 export const listPayoutMethods = asyncHandler(async (req: Request, res: Response) => {

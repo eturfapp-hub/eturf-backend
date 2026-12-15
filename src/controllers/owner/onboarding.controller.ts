@@ -5,10 +5,11 @@ import { User } from '../../models/User.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, ConflictError } from '../../utils/ApiError';
+import { nidNumberSchema } from '../../utils/inputFormats';
 
 const identitySchema = z.object({
   nidName: z.string().min(2),
-  nidNumber: z.string().min(10),
+  nidNumber: nidNumberSchema,
 });
 
 const addressDetailsSchema = z.object({
