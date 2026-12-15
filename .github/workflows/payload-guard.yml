@@ -1,0 +1,16 @@
+name: payload-guard
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Look for hidden payloads and launchers
+        run: node scripts/check-hidden-payload.cjs
