@@ -29,11 +29,23 @@ export const CalculatePayoutSchema = z
   .refine((v) => v.startDate <= v.endDate, { message: 'startDate must not be after endDate' });
 
 // Disbursement Schema
-export const ExecuteDisbursementSchema = z.object({
-  payoutIds: z.array(z.string()).min(1, 'payoutIds array cannot be empty').openapi({ example: ['66a8c9d0e1f2a3b4c5d6e7f8'] }),
-  disbursementGateway: z.enum(['bkash_merchant', 'nagad_b2c', 'beftn_bank']).openapi({ example: 'bkash_merchant' }),
-  note: z.string().optional().openapi({ example: 'July 2026 Monthly Settlement' }),
-});
+export const ExecuteDisbursementSchema = z
+  .object({
+    payments: z
+      .array(
+        z.object({
+          payoutId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid payout id').openapi({ example: '66a8c9d0e1f2a3b4c5d6e7f8' }),
+          // The real reference from the transfer you made outside the platform.
+          transactionRef: z.string().trim().min(4).max(64).openapi({ example: 'BKASH-9A7X21Q' }),
+        })
+      )
+      .min(1, 'payments cannot be empty')
+      .max(200),
+    disbursementGateway: z.enum(['manual', 'bkash_merchant', 'nagad_b2c', 'beftn_bank']).default('manual').openapi({ example: 'manual' }),
+    note: z.string().max(500).optional().openapi({ example: 'July 2026 Monthly Settlement' }),
+  })
+  .refine((v) => new Set(v.payments.map((p) => p.payoutId)).size === v.payments.length, { message: 'Duplicate payoutId in request' })
+  .refine((v) => new Set(v.payments.map((p) => p.transactionRef)).size === v.payments.length, { message: 'Duplicate transactionRef in request' });
 
 // Ad Campaign Schemas
 export const CreateAdSchema = z.object({

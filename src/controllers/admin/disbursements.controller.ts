@@ -6,55 +6,71 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
 import { ExecuteDisbursementSchema } from '../../schemas/admin.schema';
 import { nanoid } from 'nanoid';
+import { Types } from 'mongoose';
 
+/**
+ * Records that queued payouts were paid out. No payment gateway is integrated, so this
+ * does NOT move money: the admin transfers funds manually (bKash/Nagad/bank) and records
+ * the real transaction reference here. Only `queued` payouts can be settled, and each is
+ * claimed atomically, so a payout can never be recorded as disbursed twice.
+ */
 export const executeDisbursement = asyncHandler(async (req: Request, res: Response) => {
-  const { payoutIds, disbursementGateway, note } = ExecuteDisbursementSchema.parse(req.body);
+  const { payments, disbursementGateway, note } = ExecuteDisbursementSchema.parse(req.body);
 
-  const payouts = await Payout.find({ _id: { $in: payoutIds } });
-  if (payouts.length === 0) {
-    throw new ApiError(404, 'No matching payouts found for provided IDs');
-  }
-
-  let totalDisbursedAmount = 0;
-  const transactionVouchers = [];
   const now = new Date();
+  const settled: { payoutId: Types.ObjectId; transactionRef: string; amount: number }[] = [];
+  const rejected: { payoutId: string; reason: string }[] = [];
 
-  for (const payout of payouts) {
-    payout.status = 'disbursed';
-    payout.disbursedAt = now;
-    await payout.save();
-
-    totalDisbursedAmount += payout.netPayoutAmount;
-    transactionVouchers.push({
-      payoutId: payout._id,
-      trxId: `TRX-${disbursementGateway.toUpperCase().slice(0, 2)}-${nanoid(8).toUpperCase()}`,
-      status: 'success',
-      disbursedAt: now,
-    });
+  for (const { payoutId, transactionRef } of payments) {
+    const payout = await Payout.findOneAndUpdate(
+      { _id: payoutId, status: 'queued' },
+      { $set: { status: 'disbursed', disbursedAt: now } },
+      { new: true }
+    );
+    if (!payout) {
+      rejected.push({ payoutId, reason: 'Payout not found or not in queued status' });
+      continue;
+    }
+    settled.push({ payoutId: payout._id as Types.ObjectId, transactionRef, amount: payout.netPayoutAmount });
   }
 
-  const disbursementRef = `DISB-${nanoid(6).toUpperCase()}`;
+  if (settled.length === 0) {
+    throw new ApiError(409, 'No payouts were settled: none were in queued status', rejected);
+  }
 
-  await Disbursement.create({
-    disbursementRef,
-    payoutIds: payouts.map((p) => p._id),
-    disbursementGateway,
-    executedCount: payouts.length,
-    totalDisbursedAmount,
-    transactionVouchers,
-    note,
-    executedBy: req.user?._id,
-  });
+  const totalDisbursedAmount = settled.reduce((s, p) => s + p.amount, 0);
+  const transactionVouchers = settled.map((p) => ({
+    payoutId: p.payoutId,
+    trxId: p.transactionRef,
+    status: 'success',
+    disbursedAt: now,
+  }));
+
+  try {
+    await Disbursement.create({
+      disbursementRef: `DISB-${nanoid(6).toUpperCase()}`,
+      payoutIds: settled.map((p) => p.payoutId),
+      disbursementGateway,
+      executedCount: settled.length,
+      totalDisbursedAmount,
+      transactionVouchers,
+      note,
+      executedBy: req.user?._id,
+    });
+  } catch (err) {
+    // Keep the ledger consistent: put the payouts back in the queue so they can be retried.
+    await Payout.updateMany(
+      { _id: { $in: settled.map((p) => p.payoutId) }, status: 'disbursed', disbursedAt: now },
+      { $set: { status: 'queued' }, $unset: { disbursedAt: '' } }
+    );
+    throw err;
+  }
 
   res.json(
     new ApiResponse(
       200,
-      {
-        executedCount: payouts.length,
-        totalDisbursedAmount,
-        transactionVouchers,
-      },
-      'Batch disbursement completed successfully'
+      { executedCount: settled.length, totalDisbursedAmount, transactionVouchers, rejected },
+      rejected.length ? 'Disbursement recorded; some payouts were rejected' : 'Disbursement recorded'
     )
   );
 });
