@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # --ignore-scripts: never run dependency install scripts in CI
+      - run: npm ci --ignore-scripts
+      - name: Type-check
+        run: npx tsc --noEmit -p .
+      - name: Lint (errors fail the build; warnings are reported)
+        run: npx eslint src --ext .ts
+      - name: Unit tests
+        run: npm test
+      - name: Start MongoDB (single-node replica set, needed for transactions)
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval 'db.runCommand({ping:1})' && break; sleep 2; done
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true && break; sleep 2; done
+      - name: Integration tests (real MongoDB, HTTP + database)
+        env:
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+        run: npm run test:integration
+      - name: Dependency audit (fails on critical advisories only)
+        run: npm audit --audit-level=critical

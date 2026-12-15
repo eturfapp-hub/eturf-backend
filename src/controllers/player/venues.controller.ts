@@ -9,7 +9,7 @@ import { env } from '../../config/env';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
-import { dhakaDateStr, hasSlotStarted, upcomingSlotFilter } from '../../utils/dhakaTime';
+import { hasSlotStarted, upcomingSlotFilter } from '../../utils/dhakaTime';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;

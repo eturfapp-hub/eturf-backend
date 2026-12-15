@@ -6,7 +6,6 @@ import { ApiError } from '../utils/ApiError';
 import {
   decryptTotpSecret,
   isTotpConfigured,
-  totpStep,
   verifyTotp,
 } from './totp.service';
 

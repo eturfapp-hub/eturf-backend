@@ -13,7 +13,7 @@
     "migrate:et026": "ts-node --transpile-only src/scripts/migrateEt026Indexes.ts",
     "openapi:generate": "ts-node-dev --transpile-only src/scripts/generateOpenApiJson.ts",
     "test": "node --test \"tests/**/*.test.js\"",
-    "test:integration": "node --test tests/integration/realdb.integration.js"
+    "test:integration": "node --test tests/integration/realdb.integration.js tests/integration/http.integration.js"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
@@ -42,7 +42,12 @@
     "@types/multer": "^1.4.11",
     "@types/node": "^20.14.9",
     "@types/node-cron": "^3.0.11",
+    "@types/supertest": "^6.0.3",
     "@types/swagger-ui-express": "^4.1.8",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "supertest": "^7.3.2",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.5.2"
   },
