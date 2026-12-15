@@ -11,7 +11,8 @@ process.env.SMTP_PASS = '';
 require('ts-node').register({ transpileOnly: true });
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Types } = require('mongoose');
+const mongoose = require('mongoose');
+const { Types } = mongoose;
 const { Booking } = require('../src/models/Booking.model');
 const { Venue } = require('../src/models/Venue.model');
 const { User } = require('../src/models/User.model');
@@ -22,14 +23,21 @@ const c = require('../src/controllers/owner/payouts.controller');
 const owner = new Types.ObjectId();
 const arr = (v) => ({ lean: async () => v, select() { return this; }, distinct: async () => [new Types.ObjectId()] });
 
+// An aggregate result that also accepts .session(): the balance is now computed inside a transaction.
+const aggr = (v) => { const p = Promise.resolve(v); p.session = () => p; return p; };
+
 function setup({ eligible = 0, payouts = [], methods = [] }) {
   const created = [];
-  Venue.find = () => ({ distinct: async () => [new Types.ObjectId()], select() { return this; }, lean: async () => [{ name: 'Alpha' }] });
-  Booking.aggregate = async () => (eligible ? [{ _id: null, total: eligible }] : []);
+  // The payout request runs in a real transaction (proven against MongoDB in tests/integration/realdb.integration.js);
+  // here the transaction is a pass-through so the handler's own rules can be checked with stubs.
+  mongoose.startSession = async () => ({ withTransaction: async (fn) => fn(), endSession: async () => {} });
+  User.collection.updateOne = async () => ({});
+  Venue.find = () => ({ session() { return this; }, distinct: async () => [new Types.ObjectId()], select() { return this; }, lean: async () => [{ name: 'Alpha' }] });
+  Booking.aggregate = () => aggr(eligible ? [{ _id: null, total: eligible }] : []);
   Payout.find = (f = {}) => ({ sort() { return this; }, select() { return this; }, lean: async () => [...payouts, ...created].filter((p) => !f.status || p.status === f.status) });
   // totals are now summed in the database: emulate the $group by status over the same fixtures
-  Payout.aggregate = async () => { const m = new Map(); for (const p of [...payouts, ...created]) m.set(p.status, (m.get(p.status) ?? 0) + p.netPayoutAmount); return [...m].map(([_id, total]) => ({ _id, total })); };
-  Payout.create = async (d) => { const doc = { ...d, _id: new Types.ObjectId(), createdAt: new Date() }; created.push(doc); return doc; };
+  Payout.aggregate = () => aggr((() => { const m = new Map(); for (const p of [...payouts, ...created]) m.set(p.status, (m.get(p.status) ?? 0) + p.netPayoutAmount); return [...m].map(([_id, total]) => ({ _id, total })); })());
+  Payout.create = async (d) => { const doc = { ...(Array.isArray(d) ? d[0] : d), _id: new Types.ObjectId(), createdAt: new Date() }; created.push(doc); return Array.isArray(d) ? [doc] : doc; };
   Payout.deleteOne = async ({ _id }) => { const i = created.findIndex((x) => x._id === _id); if (i >= 0) created.splice(i, 1); };
   PayoutMethod.find = () => arr(methods);
   PayoutMethod.findOne = () => arr(methods[0]);

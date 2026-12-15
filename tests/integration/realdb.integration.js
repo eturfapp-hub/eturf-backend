@@ -125,6 +125,23 @@ test('owner balance and payout requests use the real aggregate and cannot overdr
   await assert.rejects(call(owner.requestPayout, { user: { _id: ownerId }, body: { amount: 1000, destination: '01999999999' } }));
 });
 
+test('owner payout requests: many overlapping requests can never add up to more than the balance', async () => {
+  for (let round = 0; round < 12; round++) {
+    const { ownerId, venueId } = await seedVenue();
+    await col('bookings').insertMany([bookingDoc(venueId), bookingDoc(venueId), bookingDoc(venueId, { status: 'confirmed' })]);
+    assert.equal((await call(owner.getPayoutBalance, { user: { _id: ownerId } })).availableBalance, 1800);
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 6 }, () => call(owner.requestPayout, { user: { _id: ownerId }, body: { amount: 500, destination: '01811111111' } }))
+    );
+    const ok = attempts.filter((r) => r.status === 'fulfilled').length;
+    const stored = await col('payouts').find({ ownerId, status: 'unpaid' }).toArray();
+    assert.equal(stored.length, ok, `round ${round}: stored requests must equal accepted requests`);
+    assert.ok(stored.reduce((s, p) => s + p.netPayoutAmount, 0) <= 1800, `round ${round}: overdrawn`);
+    assert.equal(ok, 3, `round ${round}: exactly 3 x 500 fit into 1800 (got ${ok})`);
+    for (const r of attempts.filter((x) => x.status === 'rejected')) assert.equal(r.reason.statusCode, 409, `round ${round}: a loser must get 409, got ${r.reason.statusCode ?? r.reason.message}`);
+  }
+});
+
 test('disbursement: two concurrent executions settle a queued payout once', async () => {
   const p = oid();
   await col('payouts').insertOne({ _id: p, payoutRef: `PAY-${p}`, ownerId: oid(), ownerName: 'O', venueName: 'V', period: 'x', totalBookings: 1, grossBookingValue: 1, platformCommission: 0, netPayoutAmount: 900, payoutMethod: { type: 'bkash', accountNumber: '018' }, status: 'queued' });

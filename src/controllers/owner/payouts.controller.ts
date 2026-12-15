@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import type { Types } from 'mongoose';
+import mongoose from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { PayoutMethod } from '../../models/PayoutMethod.model';
 import { Payout } from '../../models/Payout.model';
 import { Venue } from '../../models/Venue.model';
@@ -120,8 +121,8 @@ export const getPayoutSchedule = asyncHandler(async (req: Request, res: Response
  * Bookings already settled into a queued/disbursed payout carry a payoutId and are
  * excluded from `eligible`.
  */
-export async function computeOwnerBalance(ownerId: Types.ObjectId) {
-  const venueIds = await Venue.find({ ownerId }).distinct('_id');
+export async function computeOwnerBalance(ownerId: Types.ObjectId, session?: ClientSession) {
+  const venueIds = await Venue.find({ ownerId }).session(session ?? null).distinct('_id');
   const [eligibleAgg, payoutTotals] = await Promise.all([
     Booking.aggregate([
       {
@@ -135,9 +136,9 @@ export async function computeOwnerBalance(ownerId: Types.ObjectId) {
         },
       },
       { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
-    ]),
+    ]).session(session ?? null),
     // Summed in the database: the number of payouts an owner has grows forever, the 3 totals do not.
-    Payout.aggregate([{ $match: { ownerId } }, { $group: { _id: '$status', total: { $sum: '$netPayoutAmount' } } }]),
+    Payout.aggregate([{ $match: { ownerId } }, { $group: { _id: '$status', total: { $sum: '$netPayoutAmount' } } }]).session(session ?? null),
   ]);
   const eligible: number = eligibleAgg[0]?.total ?? 0;
   const totals = new Map<string, number>(payoutTotals.map((t: { _id: string; total: number }) => [t._id, t.total]));
@@ -202,16 +203,11 @@ export const requestPayout = asyncHandler(async (req: Request, res: Response) =>
   const method = methods.find((m) => body.destination === m.accountNumber || body.destination === m.mfsPhone);
   if (!method) throw new ApiError(400, 'Destination must be one of your verified payout methods');
 
-  const { availableBalance } = await computeOwnerBalance(ownerId);
-  if (body.amount > availableBalance) {
-    throw new ApiError(409, 'Requested amount exceeds your available balance', [], 'INSUFFICIENT_BALANCE');
-  }
-
   const user = await User.findById(ownerId).select('name phone').lean();
   const venues = await Venue.find({ ownerId }).select('name').lean();
   const payoutRef = `PO-${nanoid(8).toUpperCase()}`;
 
-  const newPayout = await Payout.create({
+  const payoutDoc = {
     payoutRef,
     ownerId,
     ownerName: user?.name || 'Owner',
@@ -226,23 +222,27 @@ export const requestPayout = asyncHandler(async (req: Request, res: Response) =>
       type: method.type,
       accountNumber: String(method.type === 'bank' ? method.accountNumber : method.mfsPhone || method.accountNumber),
     },
-    status: 'unpaid',
+    status: 'unpaid' as const,
     calculatedAt: new Date(),
-  });
+  };
 
-  // Concurrent requests could each pass the check above. Settle the race deterministically:
-  // requests are honoured oldest-first (by _id) while the running total fits the balance, so
-  // exactly the overshooting later request(s) back out and the owner can never be overdrawn.
-  const { eligible } = await computeOwnerBalance(ownerId);
-  const pending = await Payout.find({ ownerId, status: 'unpaid' }).sort({ _id: 1 }).select('netPayoutAmount').lean();
-  let running = 0;
-  for (const p of pending) {
-    running += p.netPayoutAmount;
-    if (String(p._id) === String(newPayout._id)) break;
-  }
-  if (running > eligible) {
-    await Payout.deleteOne({ _id: newPayout._id });
-    throw new ApiError(409, 'Requested amount exceeds your available balance', [], 'INSUFFICIENT_BALANCE');
+  // Check the balance and record the request in ONE transaction. The write to the owner's row first makes
+  // overlapping requests from the same owner conflict, so they run one after the other (the driver retries the
+  // loser) and each sees the previous request when it checks the balance. Without this, two requests that
+  // each fit the balance on their own could both be accepted and overdraw it.
+  let newPayout!: InstanceType<typeof Payout>;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await User.collection.updateOne({ _id: ownerId }, { $inc: { payoutRequestSeq: 1 } }, { session });
+      const { availableBalance } = await computeOwnerBalance(ownerId, session);
+      if (body.amount > availableBalance) {
+        throw new ApiError(409, 'Requested amount exceeds your available balance', [], 'INSUFFICIENT_BALANCE');
+      }
+      [newPayout] = await Payout.create([payoutDoc], { session });
+    });
+  } finally {
+    await session.endSession();
   }
 
   const transaction = {
