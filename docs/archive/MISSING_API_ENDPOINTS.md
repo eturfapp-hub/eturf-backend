@@ -1,5 +1,7 @@
 # eTurf Admin API — Missing Endpoints Specification
 
+> **ARCHIVED (ET-079, 2026-12-15) — HISTORICAL.** This was the spec for admin endpoints that were missing when it was written. All of them now exist in `src/routes/admin/*`, and some details differ (it mentions a `manager` role that does not exist; roles are `player`, `owner`, `staff`, `admin`). Do not use it as a contract. The current routes are in `../API_REFERENCE.md` (generated) and `../../contract/routes.json`.
+
 This document provides the complete API contracts for the administrative endpoints required by the **Eturf Admin BD Portal** (`stadia-white-admin-portal`) that were missing from the core backend documentation (`API_DOCUMENTATION.md`).
 
 All endpoints in this specification follow the standard **eTurf API conventions**:

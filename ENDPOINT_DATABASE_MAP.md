@@ -1,5 +1,7 @@
 # eTurf API Endpoints & Database Mapping
 
+> **Status (ET-079, 2026-12-15): PARTIALLY ACCURATE.** The model sections and ER diagram were checked against `src/models` and the background-job section was corrected, but individual endpoint rows in section 3 predate several changes (money in whole taka, sessions and refresh tokens, admin second factor, opt-in staff invitations, venue scoping for staff, the `PlatformConfig` and `AuditLog` additions). **For the route list use the generated `docs/API_REFERENCE.md` and `contract/routes.json`.** Fields added since this map was written: `User.adminTotp` (encrypted TOTP secret, last used step, failed attempts, lock), `Otp` hashed code and attempt counters, `Slot` and `AuditLog` compound indexes, and the `Session` collection (section 2.26).
+
 This document provides a comprehensive mapping of all Express REST API endpoints in the eTurf backend to their corresponding database models and collections, along with full schema details and an Entity-Relationship (ER) model.
 
 ---
@@ -366,6 +368,11 @@ System health telemetry and infrastructure incidents tracker.
 
 ---
 
+### 2.26 Session Model (`Session`)
+Server-side login session (ET-037). `userId`, `deviceId`, `refreshHash` and `prevRefreshHash` (SHA-256 only, never the token), `rotatedAt`, `expiresAt` (TTL index deletes expired sessions), `revokedAt`, `lastUsedAt`. The access token carries the session id as `sid`; revoking the session invalidates it at once.
+
+---
+
 ## 3. Endpoints to Database Mapping Matrix
 
 ### 3.1 Authentication endpoints (`/api/v1/auth`)
@@ -650,14 +657,16 @@ Besides API endpoints, background worker cron tasks running in the server contex
   * **Update**: Sets `Booking` status to `'cancelled'` and `cancelReason` to `"Payment timeout (15 mins)"`.
   * **Update**: Releases locked `Slot` records, changing their status back to `'available'` and removing `reservedBy` / `reservedUntil`.
 
-### 4.2 Slot Cleanup Job (`slot-cleanup.job.ts`)
-* **Trigger**: Runs every 5 minutes.
-* **Logic**: Finds temporary `Slot` reservations (`status == 'reserved'`) where `reservedUntil` has expired.
+### 4.2 Auto Slot Generator (`auto-slot-generator.job.ts`)
+* **Trigger**: Runs daily at 01:00 Asia/Dhaka.
+* **Logic**: Tops up future availability for active venues unless `autoGenerateSlots` is `false`.
 * **Database Operations**:
-  * **Update**: Resets `Slot` status to `'available'`, purging reservation flags.
+  * **Insert**: New `Slot` documents (skipping ones that already exist).
+* The former hourly `slot-cleanup` job was removed in ET-048: the payment-expiry job already releases expired reservations. Slots are no longer generated on every server boot.
 
 ### 4.3 Weekly Stats Job (`weekly-stats.job.ts`)
-* **Trigger**: Runs weekly.
-* **Logic**: Computes platform performance.
+* **Trigger**: Mondays at 09:00 Asia/Dhaka.
+* **Logic**: Sums confirmed-booking revenue per venue with one aggregate query.
 * **Database Operations**:
-  * **Read**: Scans `Booking` and `Venue` details to calculate aggregate operational metrics.
+  * **Read**: Aggregates `Booking` totals per venue.
+  * **Update**: Sets `Venue.totalRevenue` with one `bulkWrite`.

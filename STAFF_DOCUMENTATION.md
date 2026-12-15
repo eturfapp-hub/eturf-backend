@@ -1,278 +1,77 @@
-# eTurf Staff Role & Permission Delegation Documentation
+# Staff Role and Venue-Scoped Permissions
 
-> **Scope and verification note:** Staff mobile functionality is excluded from the initial launch; existing backend support is to be preserved. This document is a design reference, not a verified current route/permission contract. Check the route and permission source before relying on its examples, and see the [Eturf Project Overview](../PROJECT_OVERVIEW.md).
+> Rewritten from the source on 2026-12-15 (ET-079). Staff are part of the launch (decision D-03); staff financial visibility is limited to `view_financials` (decision D-10). Every route and permission below was checked against `src/routes/owner/*`, `src/middleware/role.ts` and `src/models/StaffAssignment.model.ts`. The generated `docs/API_REFERENCE.md` is the authoritative route list.
 
-This document serves as the complete technical and architectural guide for the **Staff** role, the **Owner–Staff Relationship**, and the **Venue-Scoped Dynamic Permission Delegation System** in the eTurf backend.
+## 1. Model
 
----
+A **staff** member is a user (`role: 'staff'`) that an owner has assigned to one or more of the owner's venues. Permissions are **per venue**, stored in a `StaffAssignment` document, never on the user:
 
-## 1. Executive Summary & Core Philosophy
-
-In eTurf, a **Staff** member is an employee assigned by a **Turf/Venue Owner** to manage specific turf venues. Staff members are not global platform administrators — their permissions and venue access are strictly scoped per venue via dedicated **StaffAssignment** records.
-
-### Key Principles
-1. **Venue-Scoped Access**: Staff members do not hold global permissions on their `User` profile. Instead, permissions are assigned per venue inside the `StaffAssignment` collection (`staffId`, `venueId`, `permissions[]`, `status`).
-2. **Multi-Venue Delegation**: A single staff member can work for multiple venues across different owners in the future. Access is granted and revoked independently per venue.
-3. **Dynamic DB Permission Checks**: Permission middleware (`requirePermission`) looks up the `StaffAssignment` document for the target `venueId` dynamically on each request.
-4. **Seamless Owner Scoping**: All owner-side controllers resolve effective ownership via `await getEffectiveOwnerId(req, venueId)`, allowing staff members to manage their assigned venue data without modifying controller logic.
-5. **Instant Revocation & Role Cleanliness**: Revoking a staff assignment immediately disables access for that venue. If a staff user has no remaining active assignments, their role automatically resets to `player`.
-
----
-
-## 2. Owner vs. Staff Capability Matrix
-
-| Feature / Action | Owner | Staff (Default) | Staff (With Delegated Permission) | Required Permission Token |
-|---|:---:|:---:|:---:|---|
-| **View Dashboard & KPIs** | ✅ | ✅ | ✅ | None (Base Staff Access) |
-| **View Bookings & Receipts** | ✅ | ✅ | ✅ | None (Base Staff Access) |
-| **Create Manual Walk-in Bookings** | ✅ | ✅ | ✅ | None (Base Staff Access) |
-| **View Slots & Generate Bulk Slots** | ✅ | ✅ | ✅ | None (Base Staff Access) |
-| **View Venues & Pitches** | ✅ | ✅ | ✅ | None (Base Staff Access) |
-| **Edit Venue Profile & Upload Photos** | ✅ | ❌ | ✅ | `manage_profile` |
-| **Create, Update, or Remove Pitches** | ✅ | ❌ | ✅ | `manage_pitches` |
-| **Request Rate/Price Adjustments** | ✅ | ❌ | ✅ | `request_pricing` |
-| **View Financial Reports & Payouts** | ✅ | ❌ | ✅ | `view_financials` |
-| **Create New Venue Ground** | ✅ | ❌ | ❌ | Owner-Only |
-| **Manage Payout Methods (Bank/MFS)** | ✅ | ❌ | ❌ | Owner-Only |
-| **Invite / Manage / Revoke Staff** | ✅ | ❌ | ❌ | Owner-Only |
-
----
-
-## 3. Delegated Permission Tokens
-
-Owners can assign any combination of the following 4 permission tokens to a staff member for a specific venue:
-
-| Permission Token | Description & Scope | Associated Endpoints |
-|---|---|---|
-| `manage_profile` | Edit venue details (description, address, amenities) and upload venue cover/gallery photos. | `PUT /owner/grounds/:venueId`<br>`POST /owner/grounds/:venueId/photos` |
-| `manage_pitches` | Add new playing fields/pitches to a venue, update pitch attributes, or deactivate/delete pitches. | `POST /owner/grounds/:venueId/pitches`<br>`PUT /owner/grounds/:venueId/pitches/:pitchId`<br>`DELETE /owner/grounds/:venueId/pitches/:pitchId` |
-| `request_pricing` | Submit hourly day/night rate change requests to platform administrators for approval. | `POST /owner/grounds/:venueId/pricing-requests` |
-| `view_financials` | Access detailed earnings reports, settlement schedules, and transaction lists. | `GET /owner/reports/summary`<br>`GET /owner/reports/weekly`<br>`GET /owner/reports/transactions`<br>`GET /owner/payouts/*` |
-
----
-
-## 4. Architecture & Data Flow
-
-### StaffAssignment Model (`src/models/StaffAssignment.model.ts`)
-Permissions are stored per venue inside `StaffAssignment`, **not** on the `User` model:
-
-```typescript
-export type StaffPermission =
-  | 'manage_profile'
-  | 'manage_pitches'
-  | 'request_pricing'
-  | 'view_financials';
-
-export type StaffAssignmentStatus = 'invited' | 'active' | 'suspended' | 'removed';
-
-export interface IStaffAssignment extends Document {
-  staffId: Types.ObjectId;      // References User
-  venueId: Types.ObjectId;      // References Venue
-  invitedBy: Types.ObjectId;    // References Owner User
-  permissions: StaffPermission[];
-  status: StaffAssignmentStatus;
-  joinedAt?: Date;
-  removedAt?: Date;
-}
+```ts
+type StaffPermission =
+  | 'manage_profile' | 'manage_pitches' | 'request_pricing'
+  | 'view_financials' | 'manage_reviews' | 'manage_promotions';
+type StaffAssignmentStatus = 'invited' | 'active' | 'suspended' | 'removed';
+// StaffAssignment: staffId, venueId, invitedBy (owner), permissions[], status, joinedAt?, removedAt?
 ```
 
-### Clean Identity User Model (`src/models/User.model.ts`)
-The `User` model strictly contains identity, profile, and account status fields:
-```typescript
-export interface IUser extends Document {
-  name: string;
-  email?: string;
-  phone?: string;
-  role: 'player' | 'owner' | 'staff' | 'admin';
-  status: 'active' | 'blocked' | 'suspended' | 'pending' | 'deleted';
-  avatar?: { publicId: string; url: string };
-  // ... no business-specific employerId or permissions fields ...
-}
-```
+Rules enforced by the code:
 
-### Effective Owner Scoping (`getEffectiveOwnerId`)
-```typescript
-export async function getEffectiveOwnerId(req: Request, venueId?: string): Promise<string> {
-  if (!req.user) return '';
-  const { role, _id } = req.user;
+1. **Opt-in invitations (ET-040).** An invitation creates an `invited` assignment. It does nothing until the invitee accepts it (`POST /profile/staff-invitations/:assignmentId/accept`; list with `GET /profile/staff-invitations`; decline with `.../decline`). Accepting makes the assignment `active` and the user a staff member.
+2. **Active only.** Staff access needs an `active` assignment for the specific venue. `suspended`, `invited` and `removed` give no access.
+3. **Scoping (ET-052).** Booking lists, the dashboard, the venue list and pricing requests cover only the staff member's active venues. Foreign venue ids return 404.
+4. **Instant revocation.** Removing an assignment ends access at once. If the user has no other active or pending assignment, their role goes back to `player`.
+5. **Server-side only.** Hiding a button in the app is not security. The server checks every request.
 
-  if (role === 'staff' && venueId) {
-    const assignment = await StaffAssignment.findOne({ staffId: _id, venueId, status: 'active' }).lean();
-    if (assignment?.invitedBy) return assignment.invitedBy.toString();
-  }
-  return _id.toString();
-}
-```
+## 2. Capability matrix
 
-### Dynamic Guard Middleware (`requirePermission`)
-```typescript
-export function requirePermission(requiredPerm: StaffPermission, venueIdParam = 'venueId') {
-  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
-    if (!req.user) return next(new ApiError(401, 'Unauthenticated'));
-    const { role, _id } = req.user;
+| Action | Owner | Staff, base access | Needs permission |
+|---|:---:|:---:|---|
+| View dashboard, bookings, slots, venues and pitches (own assigned venues) | yes | yes | none |
+| Create manual walk-in bookings, update booking status | yes | yes | none |
+| Generate and manage slots | yes | yes | none |
+| Edit venue profile, photos, cover image | yes | no | `manage_profile` |
+| Create, edit, delete pitches | yes | no | `manage_pitches` |
+| Request a price change | yes | no | `request_pricing` |
+| Read revenue reports for the venue | yes | no | `view_financials` |
+| Read and respond to reviews | yes | no | `manage_reviews` |
+| Manage venue coupons | yes | no | `manage_promotions` (see 3) |
+| See revenue and commission fields on bookings and the dashboard | yes | no | `view_financials` (otherwise removed or `null`) |
+| Create a venue, payouts, payout methods, security, tax and business settings, manage staff | yes | **never** | owner and admin only |
 
-    if (role === 'admin' || role === 'owner') return next();
+## 3. Permission tokens
 
-    if (role === 'staff') {
-      const venueId = req.params[venueIdParam];
-      const assignment = await StaffAssignment.findOne({ staffId: _id, venueId, status: 'active' }).lean();
-      if (assignment?.permissions.includes(requiredPerm)) return next();
-      return next(new ApiError(403, `Access denied. Requires delegated permission: '${requiredPerm}'`));
-    }
-    next(new ApiError(403, 'Access denied'));
-  };
-}
-```
+| Token | Enforced on |
+|---|---|
+| `manage_profile` | `PUT /owner/grounds/:venueId`, `POST` and `DELETE /owner/grounds/:venueId/photos`, `PATCH /owner/grounds/:venueId/cover-image` |
+| `manage_pitches` | `POST /owner/grounds/:venueId/pitches`, `PUT` and `DELETE .../pitches/:pitchId` |
+| `request_pricing` | `POST /owner/grounds/:venueId/pricing-requests` |
+| `view_financials` | the four `/owner/reports/*` endpoints, for venues where the staff member holds it. **Payout routes stay owner-only** |
+| `manage_reviews` | `GET /owner/reviews/:venueId`, `POST /owner/reviews/:venueId/:reviewId/respond` |
+| `manage_promotions` | venue-scoped coupons in `src/controllers/owner/coupons.controller.ts` |
 
----
+**Known gap:** `manage_promotions` exists in the model and is checked by the coupon code, but the invite and permission-update schemas (`permissionsEnum` in `src/controllers/owner/staff.controller.ts`) do not accept it, so an owner cannot grant it today. This is waiting for a product decision on whether staff should manage coupons.
 
-## 5. Staff Management API Reference (`/api/v1/owner/venues/:venueId/staff`)
+## 4. Guards
 
-All endpoints under `/api/v1/owner/venues/:venueId/staff` require `verifyAuthToken` and `requireRole('owner', 'admin')`.
+- `requireRole('owner','staff','admin')` and friends: 403 `Requires role: ...`.
+- `requirePermission(token)` (`src/middleware/role.ts`): admins and owners pass; staff need an active assignment for `req.params.venueId` that includes the token, otherwise 403 `You do not have an active assignment for this venue` or `Access denied. Requires delegated permission: '<token>'`.
+- Handlers that take no venue id resolve the staff member's scope from their active assignments (`getEffectiveOwnerId` and the scope helpers), never from the request body.
 
-### 5.1 List Available Permission Tokens
-- **HTTP Method**: `GET`
-- **Path**: `/api/v1/owner/staff/permissions`
-- **Auth**: Required (`owner`, `admin`)
-- **Response** `200 OK`:
-```json
-{
-  "statusCode": 200,
-  "data": {
-    "permissions": [
-      {
-        "key": "manage_profile",
-        "label": "Manage Venue Profile",
-        "description": "Edit venue details, description, address, and upload photos."
-      },
-      {
-        "key": "manage_pitches",
-        "label": "Manage Pitches",
-        "description": "Create, update, or deactivate playing fields."
-      },
-      {
-        "key": "request_pricing",
-        "label": "Request Pricing Changes",
-        "description": "Submit hourly rate adjustment requests for admin approval."
-      },
-      {
-        "key": "view_financials",
-        "label": "View Financials",
-        "description": "View payout methods, settlement schedule, and earnings reports."
-      }
-    ]
-  },
-  "message": "Success",
-  "success": true
-}
-```
+`tests/integration/staff.integration.js` and `tests/integration/authz.integration.js` cover the cross-owner, removed-staff and missing-permission cases.
 
----
+## 5. Staff management API (owner and admin)
 
-### 5.2 List Hired Staff Members for Venue
-- **HTTP Method**: `GET`
-- **Path**: `/api/v1/owner/venues/:venueId/staff`
-- **Auth**: Required (`owner`, `admin`)
-- **Response** `200 OK`:
-```json
-{
-  "statusCode": 200,
-  "data": {
-    "staff": [
-      {
-        "assignmentId": "6a50c35858ec1996d1327988",
-        "status": "active",
-        "permissions": ["manage_profile", "manage_pitches"],
-        "joinedAt": "2026-07-28T10:00:00.000Z",
-        "staff": {
-          "_id": "6a50c35858ec1996d1327960",
-          "name": "Arif Hossain",
-          "email": "arif@example.com",
-          "phone": "01712345678"
-        }
-      }
-    ],
-    "total": 1
-  },
-  "message": "Success",
-  "success": true
-}
-```
+Mounted at `/api/v1/owner/staff`. Three equivalent path styles exist for compatibility: `/api/v1/owner/staff/...`, `/api/v1/owner/staff/venues/:venueId/...` and `/api/v1/owner/staff/:venueId/staff/...`. There is **no** `/api/v1/owner/venues/:venueId/staff` route. All except `/me` require `owner` or `admin`.
 
----
+| Method and path | Purpose |
+|---|---|
+| `GET /permissions` | The grantable permission tokens with labels (five: `manage_promotions` is not listed, see section 3) |
+| `GET /me` | For staff (or owner): the caller's active assignments `{ assignments: [{ venueId, venueName, permissions }] }` |
+| `GET /` or `GET /venues/:venueId` | List staff with status `invited`, `active` or `suspended`; each row has `assignmentId`, `status`, `permissions`, `joinedAt`, `staff` and the response has `total` |
+| `POST /` or `POST /venues/:venueId` | Invite `{ email, name, phone?, permissions[] }`. Without a venue id the owner's oldest venue is used. 201 on success; 409 if the person already has an assignment for the venue or cannot be staff |
+| `GET /:staffId` | One staff member (only if assigned to the caller's venues) |
+| `PUT /:staffId/permissions` | Replace the permission list `{ permissions[] }` |
+| `PUT /:staffId/status` | Suspend or reactivate. 409 `INVITATION_PENDING` for someone who has not accepted; 409 `STAFF_REMOVED` for a removed assignment. Owners cannot accept on a person's behalf |
+| `DELETE /:staffId` | Revoke access; the user returns to `player` if no other active or pending assignment remains |
 
-### 5.3 Invite / Assign Staff Member to Venue
-- **HTTP Method**: `POST`
-- **Path**: `/api/v1/owner/venues/:venueId/staff`
-- **Auth**: Required (`owner`, `admin`)
-- **Request Body**:
-```json
-{
-  "email": "arif@example.com",
-  "name": "Arif Hossain",
-  "phone": "01712345678",
-  "permissions": ["manage_profile", "manage_pitches"]
-}
-```
-- **Response** `201 Created`:
-```json
-{
-  "statusCode": 201,
-  "data": {
-    "staff": {
-      "_id": "6a50c35858ec1996d1327960",
-      "name": "Arif Hossain",
-      "email": "arif@example.com",
-      "phone": "01712345678",
-      "role": "staff"
-    },
-    "venueId": "6a50c35858ec1996d1327900",
-    "permissions": ["manage_profile", "manage_pitches"]
-  },
-  "message": "Staff member invited. They can log in using OTP with their email.",
-  "success": true
-}
-```
-
----
-
-### 5.4 Update Staff Delegated Permissions
-- **HTTP Method**: `PUT`
-- **Path**: `/api/v1/owner/venues/:venueId/staff/:staffId/permissions`
-- **Auth**: Required (`owner`, `admin`)
-- **Request Body**:
-```json
-{
-  "permissions": ["manage_profile", "request_pricing", "view_financials"]
-}
-```
-
----
-
-### 5.5 Update Staff Assignment Status
-- **HTTP Method**: `PUT`
-- **Path**: `/api/v1/owner/venues/:venueId/staff/:staffId/status`
-- **Auth**: Required (`owner`, `admin`)
-- **Request Body**:
-```json
-{
-  "status": "active"
-}
-```
-
----
-
-### 5.6 Revoke Staff Access for Venue
-- **HTTP Method**: `DELETE`
-- **Path**: `/api/v1/owner/venues/:venueId/staff/:staffId`
-- **Auth**: Required (`owner`, `admin`)
-- **Response** `200 OK`:
-```json
-{
-  "statusCode": 200,
-  "data": null,
-  "message": "Staff access revoked for this venue.",
-  "success": true
-}
-```
-*Note: If the staff member has no other active venue assignments, their role is automatically reset to `player`.*
+Request and response bodies use the standard envelope (see `docs/error-codes.md`). Every mutation here writes an audit log entry.
