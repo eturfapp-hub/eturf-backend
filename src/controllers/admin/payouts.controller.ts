@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
 import { Payout } from '../../models/Payout.model';
+import { Types } from 'mongoose';
 import { Booking } from '../../models/Booking.model';
 import { User } from '../../models/User.model';
 import { PayoutMethod } from '../../models/PayoutMethod.model';
-import { PlatformConfig } from '../../models/PlatformConfig.model';
+import { Venue } from '../../models/Venue.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { CalculatePayoutSchema } from '../../schemas/admin.schema';
@@ -35,90 +36,108 @@ export const listPayoutsAdmin = asyncHandler(async (req: Request, res: Response)
   );
 });
 
+/**
+ * Generates one queued payout per owner for completed, paid, online bookings whose
+ * play date falls in [startDate, endDate] and that have not been settled before.
+ *
+ * - The owner is the venue's owner (never the booking player).
+ * - Amounts come from the per-booking amounts stored at booking time (ownerPayout /
+ *   platformFee), not from a re-derived commission rate.
+ * - Bookings are claimed atomically via Booking.payoutId, so re-running or running
+ *   concurrently can never settle the same booking twice.
+ * - Owners without a verified default payout method are skipped and reported; nothing
+ *   is invented for missing phone/account details.
+ */
 export const calculatePayouts = asyncHandler(async (req: Request, res: Response) => {
   const { startDate, endDate } = CalculatePayoutSchema.parse(req.body);
 
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  end.setHours(23, 59, 59, 999);
+  const eligible = {
+    status: 'completed',
+    paymentStatus: 'paid',
+    isManual: { $ne: true },
+    paymentMethod: { $ne: 'cash' },
+    payoutId: { $exists: false },
+    date: { $gte: startDate, $lte: endDate },
+  };
 
-  // Fetch platform config for commission rate
-  const config = await PlatformConfig.findOne().lean();
-  const commissionRate = config?.commissionRate ?? 0.15;
-
-  // Find all confirmed/completed bookings within range
-  const bookings = await Booking.find({
-    status: { $in: ['confirmed', 'completed'] },
-    createdAt: { $gte: start, $lte: end },
-  }).lean();
-
-  if (bookings.length === 0) {
+  const venueIds: Types.ObjectId[] = await Booking.distinct('venueId', eligible);
+  if (venueIds.length === 0) {
     return res.status(201).json(
       new ApiResponse(
         201,
-        { generatedPayouts: 0, totalNetPayout: 0 },
+        { generatedPayouts: 0, totalNetPayout: 0, skippedOwners: [] },
         'No eligible bookings found for settlement calculation'
       )
     );
   }
 
-  // Aggregate by ownerId / venueName
-  const ownerBookingsMap = new Map<string, typeof bookings>();
-
-  for (const booking of bookings) {
-    // Look up owner of the venue or slot if available
-    // We group by venueId snapshot or venue owner
-    const key = String(booking.venueId);
-    if (!ownerBookingsMap.has(key)) {
-      ownerBookingsMap.set(key, []);
-    }
-    ownerBookingsMap.get(key)!.push(booking);
+  const venues = await Venue.find({ _id: { $in: venueIds } }).select('_id ownerId').lean();
+  const venueOwner = new Map(venues.map((v) => [String(v._id), String(v.ownerId)]));
+  const ownerVenueIds = new Map<string, Types.ObjectId[]>();
+  for (const vid of venueIds) {
+    const owner = venueOwner.get(String(vid));
+    if (!owner) continue; // venue no longer exists: leave bookings unsettled for manual review
+    ownerVenueIds.set(owner, [...(ownerVenueIds.get(owner) ?? []), vid]);
   }
 
   let generatedPayouts = 0;
   let totalNetPayout = 0;
+  const skippedOwners: { ownerId: string; reason: string }[] = [];
 
-  for (const [venueId, vBookings] of ownerBookingsMap.entries()) {
-    const sample = vBookings[0];
-    // Find owner from venue or player
-    const ownerUser = await User.findById(sample.playerId).lean();
-    const totalValue = vBookings.reduce((sum, b) => sum + (b.totalAmount || 0), 0);
-    const commission = Math.round(totalValue * commissionRate);
-    const netPayout = totalValue - commission;
+  for (const [ownerId, vIds] of ownerVenueIds.entries()) {
+    const [ownerUser, method] = await Promise.all([
+      User.findById(ownerId).select('name phone').lean(),
+      PayoutMethod.findOne({
+        ownerId,
+        isDefault: true,
+        isActive: true,
+        verificationStatus: 'verified',
+      }).lean(),
+    ]);
+    const account = method && (method.type === 'bank' ? method.accountNumber : method.mfsPhone || method.accountNumber);
+    if (!ownerUser || !method || !account) {
+      skippedOwners.push({ ownerId, reason: 'No verified default payout method' });
+      continue;
+    }
 
-    const payoutRef = `PAY-${startDate.replace(/-/g, '').slice(0, 6)}-${nanoid(4).toUpperCase()}`;
+    // Atomically claim this owner's eligible bookings.
+    const payoutId = new Types.ObjectId();
+    const claim = await Booking.updateMany({ ...eligible, venueId: { $in: vIds } }, { $set: { payoutId } });
+    if (claim.modifiedCount === 0) continue;
 
-    // Get default payout method for owner if exists
-    const payoutMethodDoc = await PayoutMethod.findOne({ ownerId: sample.playerId, isDefault: true }).lean();
+    try {
+      const claimed = await Booking.find({ payoutId }).select('totalAmount platformFee ownerPayout venueName').lean();
+      const gross = claimed.reduce((s, b) => s + (b.totalAmount || 0), 0);
+      const commission = claimed.reduce((s, b) => s + (b.platformFee || 0), 0);
+      const net = claimed.reduce((s, b) => s + (b.ownerPayout || 0), 0);
+      const names = [...new Set(claimed.map((b) => b.venueName).filter(Boolean))];
 
-    await Payout.create({
-      payoutRef,
-      ownerId: sample.playerId,
-      ownerName: ownerUser?.name || 'Venue Owner',
-      ownerPhone: ownerUser?.phone || '01700000000',
-      venueName: sample.venueName || 'Turf Complex',
-      period: `${startDate} to ${endDate}`,
-      totalBookings: vBookings.length,
-      grossBookingValue: totalValue,
-      platformCommission: commission,
-      netPayoutAmount: netPayout,
-      payoutMethod: {
-        type: payoutMethodDoc?.type || 'bkash',
-        accountNumber: payoutMethodDoc?.mfsPhone || payoutMethodDoc?.accountNumber || '01711223344',
-      },
-      status: 'queued',
-      calculatedAt: new Date(),
-    });
-
-    generatedPayouts++;
-    totalNetPayout += netPayout;
+      await Payout.create({
+        _id: payoutId,
+        payoutRef: `PAY-${startDate.replace(/-/g, '').slice(0, 6)}-${nanoid(6).toUpperCase()}`,
+        ownerId,
+        ownerName: ownerUser.name,
+        ownerPhone: ownerUser.phone || undefined,
+        venueName: names.length === 1 ? names[0] : `${names.length} venues`,
+        period: `${startDate} to ${endDate}`,
+        totalBookings: claimed.length,
+        grossBookingValue: gross,
+        platformCommission: commission,
+        netPayoutAmount: net,
+        payoutMethod: { type: method.type, accountNumber: String(account) },
+        status: 'queued',
+        calculatedAt: new Date(),
+      });
+      generatedPayouts++;
+      totalNetPayout += net;
+    } catch (err) {
+      // Release the claim so the bookings can be settled by a later run.
+      await Booking.updateMany({ payoutId }, { $unset: { payoutId: '' } });
+      throw err;
+    }
   }
 
   res.status(201).json(
-    new ApiResponse(
-      201,
-      { generatedPayouts, totalNetPayout },
-      'Payout calculations completed for target window'
-    )
+    new ApiResponse(201, { generatedPayouts, totalNetPayout, skippedOwners }, 'Payout calculations completed for target window')
   );
 });

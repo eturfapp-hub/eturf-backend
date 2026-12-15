@@ -11,7 +11,7 @@ export interface IPayout extends Document {
   payoutRef: string;
   ownerId: Types.ObjectId;
   ownerName: string;
-  ownerPhone: string;
+  ownerPhone?: string;
   venueName: string;
   period: string;
   totalBookings: number;
@@ -31,7 +31,7 @@ const payoutSchema = new Schema<IPayout>(
     payoutRef: { type: String, required: true, unique: true, index: true },
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     ownerName: { type: String, required: true },
-    ownerPhone: { type: String, required: true },
+    ownerPhone: { type: String },
     venueName: { type: String, required: true },
     period: { type: String, required: true },
     totalBookings: { type: Number, required: true, default: 0 },

@@ -20,10 +20,13 @@ export const RejectRefundSchema = z.object({
 });
 
 // Payout Calculation Schema
-export const CalculatePayoutSchema = z.object({
-  startDate: z.string().openapi({ example: '2026-07-01' }),
-  endDate: z.string().openapi({ example: '2026-07-31' }),
-});
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+export const CalculatePayoutSchema = z
+  .object({
+    startDate: isoDate.openapi({ example: '2026-07-01' }),
+    endDate: isoDate.openapi({ example: '2026-07-31' }),
+  })
+  .refine((v) => v.startDate <= v.endDate, { message: 'startDate must not be after endDate' });
 
 // Disbursement Schema
 export const ExecuteDisbursementSchema = z.object({
