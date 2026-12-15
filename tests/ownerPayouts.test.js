@@ -27,6 +27,8 @@ function setup({ eligible = 0, payouts = [], methods = [] }) {
   Venue.find = () => ({ distinct: async () => [new Types.ObjectId()], select() { return this; }, lean: async () => [{ name: 'Alpha' }] });
   Booking.aggregate = async () => (eligible ? [{ _id: null, total: eligible }] : []);
   Payout.find = (f = {}) => ({ sort() { return this; }, select() { return this; }, lean: async () => [...payouts, ...created].filter((p) => !f.status || p.status === f.status) });
+  // totals are now summed in the database: emulate the $group by status over the same fixtures
+  Payout.aggregate = async () => { const m = new Map(); for (const p of [...payouts, ...created]) m.set(p.status, (m.get(p.status) ?? 0) + p.netPayoutAmount); return [...m].map(([_id, total]) => ({ _id, total })); };
   Payout.create = async (d) => { const doc = { ...d, _id: new Types.ObjectId(), createdAt: new Date() }; created.push(doc); return doc; };
   Payout.deleteOne = async ({ _id }) => { const i = created.findIndex((x) => x._id === _id); if (i >= 0) created.splice(i, 1); };
   PayoutMethod.find = () => arr(methods);
