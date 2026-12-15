@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
 import { Booking } from '../../models/Booking.model';
-import { Venue } from '../../models/Venue.model';
 import { Slot } from '../../models/Slot.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { getVenueScope, redactBookingFinancials } from '../../utils/authHelpers';
 import { addDaysToDateStr, dhakaDateStr } from '../../utils/dhakaTime';
 
 
@@ -13,10 +12,13 @@ function daysAgoStr(n: number): string {
 }
 
 export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
-  // getEffectiveOwnerId is now async — resolves via StaffAssignment for staff users
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id name').lean();
-  const venueIds = myVenues.map((v) => v._id);
+  // Owners see all their venues; staff only the venues they are assigned to, and revenue only where they hold
+  // 'view_financials' (ET-052 / D-10). Without it the revenue figures are null, never zero, so a screen cannot show "0".
+  const scope = await getVenueScope(req, '_id name');
+  const myVenues = scope.venues;
+  const venueIds = scope.venueIds;
+  const financialVenueIds = scope.financialVenueIds;
+  const seesRevenue = !scope.isStaff || financialVenueIds.length > 0;
 
   const todayDate = dhakaDateStr();
   const weekStartDate = daysAgoStr(7);
@@ -36,7 +38,7 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
       Booking.aggregate([
         {
           $match: {
-            venueId: { $in: venueIds },
+            venueId: { $in: financialVenueIds },
             date: todayDate,
             status: 'completed',
             category: { $ne: 'maintenance' },
@@ -47,7 +49,7 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
       Booking.aggregate([
         {
           $match: {
-            venueId: { $in: venueIds },
+            venueId: { $in: financialVenueIds },
             date: { $gte: weekStartDate },
             status: 'completed',
             category: { $ne: 'maintenance' },
@@ -62,17 +64,17 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
   const occupancyRate = totalSlots > 0 ? parseFloat(((bookedSlots / totalSlots) * 100).toFixed(1)) : 0;
 
   res.json(new ApiResponse(200, {
-    today: { bookings: todayBookings, revenue: todayRevenue },
-    week: { bookings: weekBookings, revenue: weekRevenue },
+    today: { bookings: todayBookings, revenue: seesRevenue ? todayRevenue : null },
+    week: { bookings: weekBookings, revenue: seesRevenue ? weekRevenue : null },
+    canViewFinancials: seesRevenue,
     occupancyRate,
     totalVenues: myVenues.length,
   }));
 });
 
 export const getRecentBookings = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
-  const venueIds = myVenues.map((v) => v._id);
+  const scope = await getVenueScope(req);
+  const venueIds = scope.venueIds;
 
   const bookings = await Booking.find({
     venueId: { $in: venueIds },
@@ -83,5 +85,5 @@ export const getRecentBookings = asyncHandler(async (req: Request, res: Response
     .limit(5)
     .lean();
 
-  res.json(new ApiResponse(200, { bookings }));
+  res.json(new ApiResponse(200, { bookings: bookings.map((b) => redactBookingFinancials(b, scope)) }));
 });

@@ -7,6 +7,23 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError } from '../../utils/ApiError';
 
+/**
+ * GET /owner/staff/me: what the signed-in staff member may do, per venue (ET-052). The app uses it to show only
+ * the sections the role allows. It is a convenience for the UI, never the enforcement: every endpoint still checks
+ * the assignment itself. Owners and admins get an empty list (they are not assigned to anything).
+ */
+export const getMyStaffAccess = asyncHandler(async (req: Request, res: Response) => {
+  if (req.user!.role !== 'staff') {
+    res.json(new ApiResponse(200, { assignments: [] }));
+    return;
+  }
+  const rows = await StaffAssignment.find({ staffId: req.user!._id, status: 'active' }).populate('venueId', 'name').lean();
+  const assignments = rows
+    .filter((a: any) => a.venueId)
+    .map((a: any) => ({ venueId: a.venueId._id, venueName: a.venueId.name, permissions: a.permissions ?? [] }));
+  res.json(new ApiResponse(200, { assignments }));
+});
+
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 const permissionsEnum = z.enum([

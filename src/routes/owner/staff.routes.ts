@@ -9,6 +9,7 @@ import {
   updateStaffPermissions,
   updateStaffStatus,
   revokeStaff,
+  getMyStaffAccess,
 } from '../../controllers/owner/staff.controller';
 
 const router = Router();
@@ -18,6 +19,9 @@ router.use(verifyAuthToken);
 
 // Global: list available permission tokens (no venueId needed)
 router.get('/permissions', requireRole('owner', 'admin'), listAvailablePermissions);
+
+// The signed-in staff member's own access (before the /:staffId routes so 'me' is not read as an id)
+router.get('/me', requireRole('owner', 'staff', 'admin'), getMyStaffAccess);
 
 // Direct owner-level staff management routes (e.g. /api/v1/owner/staff)
 router.get('/', requireRole('owner', 'admin'), listStaff);

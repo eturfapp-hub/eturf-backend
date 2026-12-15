@@ -75,6 +75,56 @@ export async function getFinancialVenues(req: Request, select = '_id') {
 }
 
 /**
+ * The venues the caller works with, for list/summary endpoints that have no venue id in the URL (ET-052, D-03).
+ *
+ * - owner / admin: the venues they own.
+ * - staff: only venues with an ACTIVE assignment. A staff member with no active assignment gets an empty list
+ *   (not an error and, above all, never the owner's venues).
+ *
+ * `financialVenueIds` are the venues whose money figures the caller may see: all of an owner's venues, and for
+ * staff only those where the assignment carries 'view_financials' (D-10).
+ */
+export async function getVenueScope(req: Request, select = '_id') {
+  if (!req.user) throw new ApiError(401, 'Unauthenticated');
+  const { role, _id } = req.user;
+
+  if (role === 'owner' || role === 'admin') {
+    const venues = await Venue.find({ ownerId: _id }).select(select).lean();
+    return { venues, venueIds: venues.map((v) => v._id), financialVenueIds: venues.map((v) => v._id), isStaff: false };
+  }
+  if (role === 'staff') {
+    const assignments = await StaffAssignment.find({ staffId: _id, status: 'active' }).select('venueId permissions').lean();
+    const venues = await Venue.find({ _id: { $in: assignments.map((a) => a.venueId) } }).select(select).lean();
+    const financial = new Set(assignments.filter((a) => a.permissions.includes('view_financials')).map((a) => String(a.venueId)));
+    return {
+      venues,
+      venueIds: venues.map((v) => v._id),
+      financialVenueIds: venues.map((v) => v._id).filter((id) => financial.has(String(id))),
+      isStaff: true,
+    };
+  }
+  throw new ApiError(403, 'Access denied');
+}
+
+/** Money fields a staff member without 'view_financials' on the booking's venue must not receive. */
+const BOOKING_FINANCIAL_FIELDS = ['platformFee', 'ownerPayout', 'taxesFees'] as const;
+
+/** Returns a copy of the booking without the platform/owner money split when the caller is staff without view_financials for that venue. */
+export function redactBookingFinancials<T extends Record<string, any>>(
+  booking: T,
+  scope: { isStaff: boolean; financialVenueIds: unknown[] }
+): T {
+  if (!scope.isStaff || !booking) return booking;
+  const venueId = String((booking as any).venueId?._id ?? (booking as any).venueId);
+  if (scope.financialVenueIds.some((id) => String(id) === venueId)) return booking;
+  // Mongoose documents are converted to plain objects first so the copy keeps their fields.
+  const plain: Record<string, any> = typeof (booking as any).toObject === 'function' ? (booking as any).toObject() : booking;
+  const copy: Record<string, any> = { ...plain };
+  for (const f of BOOKING_FINANCIAL_FIELDS) delete copy[f];
+  return copy as T;
+}
+
+/**
  * Retrieves the StaffAssignment for a specific staff member and venue.
  * Returns null if no active assignment exists.
  */

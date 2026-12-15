@@ -4,13 +4,12 @@ import { takaSchema } from '../../utils/money';
 import mongoose, { Types } from 'mongoose';
 import { Booking } from '../../models/Booking.model';
 import { Slot } from '../../models/Slot.model';
-import { Venue } from '../../models/Venue.model';
 import { Pitch } from '../../models/Pitch.model';
 import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
-import { getEffectiveOwnerId, assertVenueAccess, assertBookingAccess } from '../../utils/authHelpers';
+import { assertVenueAccess, assertBookingAccess, getVenueScope, redactBookingFinancials } from '../../utils/authHelpers';
 import { searchRegex } from '../../utils/queryParams';
 
 
@@ -38,9 +37,9 @@ function generateRef(): string {
 export const listOwnerBookings = asyncHandler(async (req: Request, res: Response) => {
   const { search, status, page = '1', limit = '20', date, startDate, endDate } = req.query as Record<string, string>;
 
-  const effectiveOwnerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId: effectiveOwnerId }).select('_id').lean();
-  const venueIds = myVenues.map((v) => v._id);
+  // Owners see their venues; staff only the venues they are assigned to (ET-052).
+  const scope = await getVenueScope(req);
+  const venueIds = scope.venueIds;
 
   const filter: Record<string, any> = { venueId: { $in: venueIds } };
   if (status) filter.status = status;
@@ -68,7 +67,7 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
     Booking.countDocuments(filter),
   ]);
 
-  res.json(new ApiResponse(200, { bookings, total, page: parseInt(page), limit: parseInt(limit) }));
+  res.json(new ApiResponse(200, { bookings: bookings.map((b) => redactBookingFinancials(b, scope)), total, page: parseInt(page), limit: parseInt(limit) }));
 });
 
 export const createManualBooking = asyncHandler(async (req: Request, res: Response) => {
@@ -215,7 +214,7 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
   }
 
   if (!booking) throw new ApiError(500, 'Booking was not created');
-  res.status(201).json(new ApiResponse(201, { booking }));
+  res.status(201).json(new ApiResponse(201, { booking: redactBookingFinancials(booking, await getVenueScope(req)) }));
 });
 
 export const getBookingReceipt = asyncHandler(async (req: Request, res: Response) => {
@@ -223,7 +222,7 @@ export const getBookingReceipt = asyncHandler(async (req: Request, res: Response
   const access = await assertBookingAccess(req, req.params.bookingId);
   const booking = await Booking.findById(access._id).populate('playerId', 'name email phone avatarUrl').lean();
   if (!booking) throw new NotFoundError('Booking not found');
-  res.json(new ApiResponse(200, { booking }));
+  res.json(new ApiResponse(200, { booking: redactBookingFinancials(booking, await getVenueScope(req)) }));
 });
 
 const notifySchema = z.object({
@@ -312,5 +311,5 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
     );
   }
 
-  res.json(new ApiResponse(200, { booking }, 'Booking status updated successfully'));
+  res.json(new ApiResponse(200, { booking: redactBookingFinancials(booking, await getVenueScope(req)) }, 'Booking status updated successfully'));
 });
