@@ -3,6 +3,16 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Secrets that appear in docs/examples must never be accepted as real signing keys.
+const KNOWN_PLACEHOLDER_SECRETS = [
+  'change_me_in_production',
+  'changeme',
+  'change_me',
+  'secret',
+  'your-secret',
+  'your_jwt_secret',
+];
+
 const envSchema = z.object({
   PORT: z.string().default('4000'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -15,7 +25,10 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1, 'CLOUDINARY_API_SECRET is required'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
   API_BACKEND_URL: z.string().default('http://localhost:4000'),
-  JWT_SECRET: z.string().default('change_me_in_production'),
+  JWT_SECRET: z
+    .string({ required_error: 'JWT_SECRET is required' })
+    .min(32, 'JWT_SECRET must be at least 32 characters (generate: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))")')
+    .refine((v) => !KNOWN_PLACEHOLDER_SECRETS.includes(v.trim().toLowerCase()), 'JWT_SECRET must not be a placeholder value'),
   SMTP_HOST: z.string().default('smtp.gmail.com'),
   SMTP_PORT: z.string().default('587'),
   SMTP_USER: z.string().optional(),
@@ -25,33 +38,17 @@ const envSchema = z.object({
 
 const parsed = envSchema.safeParse(process.env);
 
+// Fail closed: never run with defaults/fallbacks when configuration is invalid
+// (a silent fallback here previously allowed a public JWT secret in production).
 if (!parsed.success) {
   console.error('❌ Invalid environment variables:');
   console.error(parsed.error.flatten().fieldErrors);
   if (process.env.VERCEL !== '1') {
     process.exit(1);
   }
+  throw new Error('Invalid environment configuration');
 }
 
 export type Env = z.infer<typeof envSchema>;
 
-export const env: Env = parsed.success
-  ? parsed.data
-  : {
-      PORT: process.env.PORT || '4000',
-      NODE_ENV: (process.env.NODE_ENV as any) || 'production',
-      MONGODB_URI: process.env.MONGODB_URI || '',
-      FIREBASE_SERVICE_ACCOUNT_PATH: process.env.FIREBASE_SERVICE_ACCOUNT_PATH,
-      FIREBASE_SERVICE_ACCOUNT_BASE64: process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
-      CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || '',
-      CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY || '',
-      CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET || '',
-      FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
-      API_BACKEND_URL: process.env.API_BACKEND_URL || 'http://localhost:4000',
-      JWT_SECRET: process.env.JWT_SECRET || 'change_me_in_production',
-      SMTP_HOST: process.env.SMTP_HOST || 'smtp.gmail.com',
-      SMTP_PORT: process.env.SMTP_PORT || '587',
-      SMTP_USER: process.env.SMTP_USER,
-      SMTP_PASS: process.env.SMTP_PASS,
-      SMTP_FROM: process.env.SMTP_FROM,
-    };
+export const env: Env = parsed.data;
