@@ -74,25 +74,43 @@ interface CreateBookingInput {
   couponCode?: string;
 }
 
+/**
+ * Gives one use of a coupon back. A booking holds a coupon use while it is pending or confirmed, so
+ * every way a booking ends (cancel, expiry) must return it, otherwise abandoned bookings slowly use
+ * up a limited coupon. Call inside the same transaction that cancels the booking.
+ */
+export async function releaseCouponUse(code: string | undefined | null, session: mongoose.ClientSession): Promise<void> {
+  if (!code) return;
+  await Promotion.updateOne({ code: code.trim().toUpperCase(), usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
+}
+
+/**
+ * Every state change below runs in one MongoDB transaction through `mongoose.connection.transaction`,
+ * which also retries it when it loses a write conflict to a concurrent request. Two taps on "pay", a
+ * cancel racing a payment, or the expiry job racing either therefore resolve to exactly one winner.
+ * The callbacks can run more than once, so sockets, notifications and emails happen only after commit.
+ */
 export async function createBooking(input: CreateBookingInput) {
   const config = await PlatformConfig.findOne().lean();
   const expiryMinutes = config?.paymentExpiryMinutes ?? 15;
   const commissionRate = config?.commissionRate ?? 0.15;
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
-  try {
+  const { booking, venueId, slotId, slotDate } = await mongoose.connection.transaction(async (session) => {
     const slot = await Slot.findOne({ _id: input.slotId, status: 'available' }).session(session);
     if (!slot) throw new ConflictError('SLOT_NOT_AVAILABLE', 'Slot is no longer available');
     if (hasSlotStarted(slot)) throw new ConflictError('SLOT_IN_PAST', 'This slot has already started');
 
     const [venue, pitch] = await Promise.all([
-      Venue.findById(slot.venueId).lean(),
-      Pitch.findById(slot.pitchId).lean(),
+      Venue.findById(slot.venueId).session(session).lean(),
+      Pitch.findById(slot.pitchId).session(session).lean(),
     ]);
     if (!venue) throw new NotFoundError('Venue not found');
     if (!pitch) throw new NotFoundError('Pitch not found');
+    // Slots outlive a suspension or deactivation, so the slot alone does not prove the venue can take bookings.
+    if (venue.status !== 'active' || !venue.isApproved) {
+      throw new ConflictError('VENUE_UNAVAILABLE', 'This venue is not accepting bookings right now');
+    }
+    if (pitch.isActive === false) throw new ConflictError('PITCH_UNAVAILABLE', 'This pitch is not accepting bookings right now');
 
     const reservedUntil = new Date(Date.now() + expiryMinutes * 60 * 1000);
     slot.status = 'reserved';
@@ -127,7 +145,7 @@ export async function createBooking(input: CreateBookingInput) {
     // Whole taka: the fee is rounded once and the owner's share is the remainder, so the parts add up exactly.
     const { platformFee, ownerPayout } = splitCommission(priceAfterDiscount, commissionRate);
 
-    const [booking] = await Booking.create(
+    const [created] = await Booking.create(
       [
         {
           bookingRef: generateRef(),
@@ -156,51 +174,44 @@ export async function createBooking(input: CreateBookingInput) {
       { session }
     );
 
-    slot.bookingId = booking._id as Types.ObjectId;
+    slot.bookingId = created._id as Types.ObjectId;
     await slot.save({ session });
 
-    await session.commitTransaction();
+    return { booking: created, venueId: venue._id.toString(), slotId: slot._id.toString(), slotDate: slot.date };
+  });
 
-    emitSlotUpdate(venue._id.toString(), slot._id.toString(), 'reserved', slot.date);
-
-    return booking;
-  } catch (err) {
-    await session.abortTransaction().catch(() => {});
-    // Two players racing for the same slot: the loser's transaction aborts with a write conflict.
-    // That is a normal 'someone else got it' outcome, not a server error.
-    const e = err as { code?: number; hasErrorLabel?: (l: string) => boolean };
-    if (e?.code === 112 || e?.hasErrorLabel?.('TransientTransactionError')) {
-      throw new ConflictError('SLOT_NOT_AVAILABLE', 'Slot is no longer available');
-    }
-    throw err;
-  } finally {
-    session.endSession();
-  }
+  emitSlotUpdate(venueId, slotId, 'reserved', slotDate);
+  return booking;
 }
 
 export async function confirmPayment(bookingId: string, playerId: Types.ObjectId, paymentRef?: string) {
-  const booking = await Booking.findOne({ _id: bookingId, playerId });
-  if (!booking) throw new NotFoundError('Booking not found');
-  if (booking.status !== 'pending_payment') {
-    throw new ConflictError('INVALID_STATUS', 'Booking is not awaiting payment');
-  }
-  if (booking.paymentExpiry && booking.paymentExpiry < new Date()) {
-    throw new ConflictError('PAYMENT_EXPIRED', 'Payment window has expired');
-  }
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const found = await Booking.findOne({ _id: bookingId, playerId }).session(session);
+    if (!found) throw new NotFoundError('Booking not found');
+    if (found.status !== 'pending_payment') {
+      throw new ConflictError('INVALID_STATUS', 'Booking is not awaiting payment');
+    }
+    if (found.paymentExpiry && found.paymentExpiry < new Date()) {
+      throw new ConflictError('PAYMENT_EXPIRED', 'Payment window has expired');
+    }
 
-  booking.status = 'confirmed';
-  booking.paymentStatus = 'paid';
-  if (paymentRef) booking.paymentRef = paymentRef;
-  await booking.save();
+    // The slot must still be the one this booking is holding; never confirm a booking whose slot is not ours.
+    const held = await Slot.updateOne(
+      { _id: found.slotId, bookingId: found._id },
+      { $set: { status: 'booked', reservedUntil: null, reservedBy: null } },
+      { session }
+    );
+    if (held.matchedCount !== 1) throw new ConflictError('SLOT_NOT_HELD', 'The reserved slot is no longer held for this booking');
 
-  await Slot.findByIdAndUpdate(booking.slotId, {
-    status: 'booked',
-    reservedUntil: null,
-    reservedBy: null,
+    found.status = 'confirmed';
+    found.paymentStatus = 'paid';
+    if (paymentRef) found.paymentRef = paymentRef;
+    await found.save({ session });
+
+    // Update cached booking count on User (totalBookings is a cached stat only)
+    await User.updateOne({ _id: playerId }, { $inc: { totalBookings: 1 } }, { session });
+    return found;
   });
-
-  // Update cached booking count on User (totalBookings is a cached stat only)
-  await User.findByIdAndUpdate(playerId, { $inc: { totalBookings: 1 } });
 
   let receiptEmailSent = false;
   const player = await User.findById(playerId).select('email name').lean().catch((error) => {
@@ -265,28 +276,34 @@ export async function cancelBooking(
   reason?: string,
   options: { asAdmin?: boolean } = {}
 ) {
-  const booking = options.asAdmin
-    ? await Booking.findById(bookingId)
-    : await Booking.findOne({ _id: bookingId, playerId: cancelledBy });
-  if (!booking) throw new NotFoundError('Booking not found');
-  if (!['pending_payment', 'confirmed'].includes(booking.status)) {
-    throw new ConflictError('INVALID_STATUS', 'Booking cannot be cancelled');
-  }
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const found = options.asAdmin
+      ? await Booking.findById(bookingId).session(session)
+      : await Booking.findOne({ _id: bookingId, playerId: cancelledBy }).session(session);
+    if (!found) throw new NotFoundError('Booking not found');
+    if (!['pending_payment', 'confirmed'].includes(found.status)) {
+      throw new ConflictError('INVALID_STATUS', 'Booking cannot be cancelled');
+    }
 
-  booking.status = 'cancelled';
-  booking.cancelledBy = cancelledBy.toString();
-  booking.cancelReason = reason ?? '';
-  booking.paymentStatus = booking.paymentStatus === 'paid' ? 'refunded' : 'unpaid';
-  await booking.save();
+    found.status = 'cancelled';
+    found.cancelledBy = cancelledBy.toString();
+    found.cancelReason = reason ?? '';
+    found.paymentStatus = found.paymentStatus === 'paid' ? 'refunded' : 'unpaid';
+    await found.save({ session });
+
+    // Only free the slot if it is still held by THIS booking, never one that has since been rebooked.
+    if (found.slotId) {
+      await Slot.updateOne(
+        { _id: found.slotId, bookingId: found._id },
+        { $set: { status: 'available', bookingId: null, reservedBy: null, reservedUntil: null } },
+        { session }
+      );
+    }
+    await releaseCouponUse(found.couponCode, session);
+    return found;
+  });
 
   if (booking.slotId) {
-    await Slot.findByIdAndUpdate(booking.slotId, {
-      status: 'available',
-      bookingId: null,
-      reservedBy: null,
-      reservedUntil: null,
-    });
-
     emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'available', booking.date);
   }
 

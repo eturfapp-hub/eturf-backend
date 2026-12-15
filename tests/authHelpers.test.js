@@ -146,11 +146,15 @@ test('cancelBooking: another player cannot cancel my booking; admin path is expl
   const b = { _id: oid(), playerId: playerA, status: 'cancelled' }; // already closed -> stops after the access check
   const origFindOne = Booking.findOne;
   const origFindById = Booking.findById;
+  const origTransaction = require('mongoose').connection.transaction;
   let usedFindById = false;
-  Booking.findOne = async (q) => (String(q.playerId) === String(b.playerId) && String(q._id) === String(b._id) ? b : null);
-  Booking.findById = async (id) => {
+  // cancelBooking runs in a transaction and reads with .session(); the real behaviour is covered by tests/integration/booking.integration.js.
+  const reads = (v) => ({ session: () => Promise.resolve(v) });
+  require('mongoose').connection.transaction = (fn) => fn({});
+  Booking.findOne = (q) => reads(String(q.playerId) === String(b.playerId) && String(q._id) === String(b._id) ? b : null);
+  Booking.findById = (id) => {
     usedFindById = true;
-    return String(id) === String(b._id) ? b : null;
+    return reads(String(id) === String(b._id) ? b : null);
   };
   try {
     // other player: not found (404), never reaches status logic
@@ -164,5 +168,6 @@ test('cancelBooking: another player cannot cancel my booking; admin path is expl
   } finally {
     Booking.findOne = origFindOne;
     Booking.findById = origFindById;
+    require('mongoose').connection.transaction = origTransaction;
   }
 });

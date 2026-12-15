@@ -6,6 +6,7 @@ import { Booking } from '../../models/Booking.model';
 import { Slot } from '../../models/Slot.model';
 import { Pitch } from '../../models/Pitch.model';
 import { sendNotification } from '../../services/notification.service';
+import { releaseCouponUse } from '../../services/booking.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
@@ -260,56 +261,52 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
   const { bookingId } = req.params;
   const { status, paymentStatus } = updateStatusSchema.parse(req.body ?? {});
 
-  const booking = await assertBookingAccess(req, bookingId);
+  // Access is decided on the booking as loaded here; the change itself is re-read and applied in one transaction.
+  const initial = await assertBookingAccess(req, bookingId);
 
-  // Terminal states cannot be revived or rewritten (e.g. a cancelled booking re-confirmed).
-  if (booking.status === 'cancelled') {
-    throw new ConflictError('BOOKING_CLOSED', 'A cancelled booking cannot be modified');
-  }
-  if (booking.status === 'completed' && status && status !== 'completed') {
-    throw new ConflictError('BOOKING_CLOSED', 'A completed booking cannot change status');
-  }
-  if (booking.paymentStatus === 'refunded' && paymentStatus) {
-    throw new ConflictError('BOOKING_REFUNDED', 'The payment status of a refunded booking cannot be changed');
-  }
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const b = await Booking.findById(initial._id).session(session);
+    if (!b) throw new NotFoundError('Booking not found');
 
-  if (booking.category === 'maintenance') {
-    if (status === 'completed' || paymentStatus === 'paid') {
-      throw new ApiError(400, 'Maintenance block cannot be paid or marked as completed');
+    // Terminal states cannot be revived or rewritten (e.g. a cancelled booking re-confirmed).
+    if (b.status === 'cancelled') {
+      throw new ConflictError('BOOKING_CLOSED', 'A cancelled booking cannot be modified');
     }
-  }
+    if (b.status === 'completed' && status && status !== 'completed') {
+      throw new ConflictError('BOOKING_CLOSED', 'A completed booking cannot change status');
+    }
+    if (b.paymentStatus === 'refunded' && paymentStatus) {
+      throw new ConflictError('BOOKING_REFUNDED', 'The payment status of a refunded booking cannot be changed');
+    }
 
-  if (status) booking.status = status;
-  if (paymentStatus) booking.paymentStatus = paymentStatus;
-  await booking.save();
-
-  if (status === 'completed' || status === 'confirmed') {
-    await Slot.updateMany(
-      { $or: [{ bookingId: booking._id }, ...(booking.slotId ? [{ _id: booking.slotId }] : [])] },
-      { status: 'booked' }
-    );
-  } else if (status === 'cancelled') {
-    await Slot.updateMany(
-      {
-        $or: [
-          { bookingId: booking._id },
-          ...(booking.slotId ? [{ _id: booking.slotId }] : []),
-          {
-            venueId: booking.venueId,
-            date: booking.date,
-            startTime: { $gte: booking.startTime },
-            endTime: { $lte: booking.endTime },
-          },
-        ],
-      },
-      {
-        status: 'available',
-        bookingId: null,
-        reservedBy: null,
-        reservedUntil: null,
+    if (b.category === 'maintenance') {
+      if (status === 'completed' || paymentStatus === 'paid') {
+        throw new ApiError(400, 'Maintenance block cannot be paid or marked as completed');
       }
-    );
-  }
+    }
+
+    const heldCoupon = ['pending_payment', 'confirmed'].includes(b.status) ? b.couponCode : undefined;
+    if (status) b.status = status;
+    if (paymentStatus) b.paymentStatus = paymentStatus;
+    await b.save({ session });
+
+    // Only slots that belong to THIS booking are touched. (A slot with no booking recorded is adopted
+    // only when it is this booking's own slot.) Never match on venue/date/time alone: that also catches
+    // other pitches' bookings at the same hour and would reopen slots that are paid for.
+    const ownSlots = {
+      $or: [
+        { bookingId: b._id },
+        ...(b.slotId ? [{ _id: b.slotId, bookingId: { $in: [null, b._id] } }] : []),
+      ],
+    };
+    if (status === 'completed' || status === 'confirmed') {
+      await Slot.updateMany(ownSlots, { status: 'booked' }, { session });
+    } else if (status === 'cancelled') {
+      await Slot.updateMany(ownSlots, { status: 'available', bookingId: null, reservedBy: null, reservedUntil: null }, { session });
+      await releaseCouponUse(heldCoupon, session);
+    }
+    return b;
+  });
 
   res.json(new ApiResponse(200, { booking: redactBookingFinancials(booking, await getVenueScope(req)) }, 'Booking status updated successfully'));
 });
