@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { verifyAuthToken } from '../../middleware/auth';
+import { makeLimiter, userOrIpKey } from '../../middleware/rateLimiters';
 import { upload, uploadToCloudinary } from '../../middleware/multer.middleware';
 import {
   getProfile,
@@ -35,9 +36,12 @@ router.use(verifyAuthToken);
 
 router.get('/', getProfile);
 router.put('/', updateProfile);
-router.post('/avatar', upload.single('avatar'), uploadToCloudinary('avatars'), uploadAvatar);
+const uploads = makeLimiter('profile-upload', { windowMs: 60 * 60 * 1000, max: 20, keyGenerator: userOrIpKey });
+const phoneOtpRequests = makeLimiter('phone-update-otp', { windowMs: 60 * 60 * 1000, max: 5, keyGenerator: userOrIpKey });
 
-router.post('/phone/request-otp', requestPhoneUpdateOtp);
+router.post('/avatar', uploads, upload.single('avatar'), uploadToCloudinary('avatars'), uploadAvatar);
+
+router.post('/phone/request-otp', phoneOtpRequests, requestPhoneUpdateOtp);
 router.put('/phone/confirm', confirmPhoneUpdate);
 
 router.get('/security', getSecuritySettings);

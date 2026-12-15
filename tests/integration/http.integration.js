@@ -272,3 +272,36 @@ test('ET-037: owner "sign out all devices" revokes every session of that user, n
   assert.equal((await request(app).get('/api/v1/owner/security/devices').set(auth(second))).status, 401);
   assert.equal((await request(app).get('/api/v1/owner/security/devices').set(auth(other.token))).status, 200);
 });
+
+// ---------------------------------------------------------------------------------------------
+// ET-030 / ET-031: headers, CORS, per-route limiters on the real app
+// ---------------------------------------------------------------------------------------------
+test('ET-031: every response carries a strict CSP; browser origins outside the allow-list get no CORS headers', async () => {
+  const res = await request(app).get('/health');
+  assert.match(res.headers['content-security-policy'], /default-src 'none'/);
+  assert.match(res.headers['content-security-policy'], /frame-ancestors 'none'/);
+  const evil = await request(app).options('/api/v1/venues').set('Origin', 'https://evil.example').set('Access-Control-Request-Method', 'GET');
+  assert.equal(evil.headers['access-control-allow-origin'], undefined);
+  const evilGet = await request(app).get('/health').set('Origin', 'https://evil.example');
+  assert.equal(evilGet.status, 200); // not a 500: the browser, not the server, enforces CORS
+  assert.equal(evilGet.headers['access-control-allow-origin'], undefined);
+  const ok = await request(app).get('/health').set('Origin', 'http://localhost:3000');
+  assert.equal(ok.headers['access-control-allow-origin'], 'http://localhost:3000');
+});
+
+test('ET-031: docs page pins the Scalar bundle with an integrity hash and its own CSP', async () => {
+  const res = await request(app).get('/docs');
+  assert.equal(res.status, 200);
+  assert.match(res.text, /@scalar\/api-reference@\d+\.\d+\.\d+\/dist\/browser\/standalone\.js/);
+  assert.match(res.text, /integrity="sha384-/);
+  assert.match(res.headers['content-security-policy'], /cdn\.jsdelivr\.net/);
+});
+
+test('ET-030: booking creation is limited per signed-in user (10/min) and users are limited separately', async () => {
+  const a = await loginPlayer('rl-a@example.test'); const b = await loginPlayer('rl-b@example.test');
+  const codes = [];
+  for (let i = 0; i < 11; i++) codes.push((await request(app).post('/api/v1/bookings').set(auth(a.token)).send({})).status);
+  assert.equal(codes.filter((c) => c === 429).length, 1, JSON.stringify(codes));
+  assert.equal(codes[10], 429);
+  assert.notEqual((await request(app).post('/api/v1/bookings').set(auth(b.token)).send({})).status, 429);
+});

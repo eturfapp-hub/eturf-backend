@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { verifyAuthToken } from '../../middleware/auth';
+import { makeLimiter, userOrIpKey } from '../../middleware/rateLimiters';
 import { requireRole, requirePermission } from '../../middleware/role';
 import { uploadManyToCloudinary } from '../../middleware/multer.middleware';
 import {
@@ -32,7 +33,9 @@ router.post('/', requireRole('owner', 'admin'), createVenue);
 
 // Venue profile editing - requires 'manage_profile' permission for staff
 router.put('/:venueId', requirePermission('manage_profile'), updateVenue);
-router.post('/:venueId/photos', requirePermission('manage_profile'), uploadManyToCloudinary('venues', 'photos', 6), uploadVenuePhotos);
+const photoUploads = makeLimiter('venue-photo-upload', { windowMs: 60 * 60 * 1000, max: 60, keyGenerator: userOrIpKey });
+
+router.post('/:venueId/photos', requirePermission('manage_profile'), photoUploads, uploadManyToCloudinary('venues', 'photos', 6), uploadVenuePhotos);
 router.delete('/:venueId/photos', requirePermission('manage_profile'), deleteVenuePhoto);
 router.patch('/:venueId/cover-image', requirePermission('manage_profile'), setVenueCoverImage);
 

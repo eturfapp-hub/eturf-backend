@@ -1,5 +1,6 @@
 import { Express, Request, Response } from 'express';
 import { generateOpenApiDocument } from './openapi';
+import { DOCS_CSP, SCALAR_VERSION, SCALAR_SRI } from '../config/cors';
 
 export function setupSwagger(app: Express): void {
   const openApiDocument = generateOpenApiDocument();
@@ -12,6 +13,7 @@ export function setupSwagger(app: Express): void {
 
   // Serve modern interactive OpenAPI Scalar UI at /docs and /api-docs
   app.get(['/docs', '/api-docs'], (_req: Request, res: Response) => {
+    res.setHeader('Content-Security-Policy', DOCS_CSP);
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -39,7 +41,9 @@ export function setupSwagger(app: Express): void {
         "title": "Eturf BD API Documentation"
       }
     }'
-    src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+    src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}/dist/browser/standalone.js"
+    integrity="${SCALAR_SRI}"
+    crossorigin="anonymous"></script>
 </body>
 </html>`;
     res.setHeader('Content-Type', 'text/html');

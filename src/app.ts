@@ -11,6 +11,7 @@ import { verifyCloudinaryConfig } from './config/cloudinary';
 import { initSocket } from './socket/slot.socket';
 import { errorHandler } from './middleware/errorHandler';
 import { sanitizeInput } from './utils/queryParams';
+import { buildAllowedOrigins, isOriginAllowed, shouldServeDocs, API_CSP } from './config/cors';
 
 import authRoutes from './routes/auth.routes';
 import venueRoutes from './routes/player/venues.routes';
@@ -58,30 +59,29 @@ const app = express();
 const httpServer = http.createServer(app);
 
 const io = new SocketIOServer(httpServer, {
-  cors: { origin: env.FRONTEND_URL, methods: ['GET', 'POST'] },
+  cors: { origin: (origin, cb) => cb(null, env.NODE_ENV === 'development' || isOriginAllowed(origin, allowedOrigins)), methods: ['GET', 'POST'] },
 });
 initSocket(io);
 
-const allowedOrigins = [
-  env.FRONTEND_URL,
-  env.API_BACKEND_URL,
-  `http://localhost:${env.PORT}`,
-  'http://localhost:3000',
-  'http://localhost:4000',
-  'http://localhost:5000',
-  'https://eturf-backend.onrender.com',
-];
+// Env-driven allow-list (ET-031): production allows only the configured origins, never localhost or '*'.
+const allowedOrigins = buildAllowedOrigins({
+  nodeEnv: env.NODE_ENV,
+  frontendUrl: env.FRONTEND_URL,
+  apiBackendUrl: env.API_BACKEND_URL,
+  corsOrigins: env.CORS_ORIGINS,
+  port: env.PORT,
+});
 
 app.use(helmet({ contentSecurityPolicy: false }));
+// A JSON API never needs to load or be framed by anything: strict CSP by default (the docs page overrides it).
+app.use((_req, res, next) => {
+  res.setHeader('Content-Security-Policy', API_CSP);
+  next();
+});
 app.use(
   cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || env.NODE_ENV === 'development') {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
-      }
-    },
+    // Disallowed browser origins simply get no CORS headers (the browser blocks the call); no 500s.
+    origin: (origin, callback) => callback(null, env.NODE_ENV === 'development' || isOriginAllowed(origin, allowedOrigins)),
     credentials: true,
   })
 );
@@ -90,12 +90,18 @@ app.use(express.urlencoded({ extended: true }));
 // ET-038: reject Mongo operator injection, normalise repeated params, clamp page/limit.
 app.use('/api', sanitizeInput);
 
-// Setup Swagger UI Documentation at /docs
-setupSwagger(app);
+// Interactive docs: development aid, off in production unless ENABLE_API_DOCS=true (ET-031).
+if (shouldServeDocs(env.NODE_ENV, env.ENABLE_API_DOCS)) setupSwagger(app);
 
 // Only trust X-Forwarded-For when explicitly configured; otherwise clients could spoof their IP
 // to evade rate limits, and behind a proxy every client would share the proxy's IP.
 if (env.TRUST_PROXY) app.set('trust proxy', Number(env.TRUST_PROXY));
+else if (env.NODE_ENV === 'production') {
+  console.warn('[security] TRUST_PROXY is not set: behind a load balancer every client shares the proxy IP for rate limiting. Set it to the number of proxy hops.');
+}
+if (env.NODE_ENV === 'production' && allowedOrigins.size === 0) {
+  console.warn('[security] No browser origins configured (FRONTEND_URL / CORS_ORIGINS): browser clients will be blocked by CORS.');
+}
 
 const limiter = rateLimit({ windowMs: 60 * 1000, max: 100, standardHeaders: true });
 app.use('/api', limiter);

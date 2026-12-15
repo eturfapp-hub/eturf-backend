@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { makeLimiter } from '../middleware/rateLimiters';
 import { verifyAuthToken } from '../middleware/auth';
 import { validateRequest } from '../validators/validateRequest';
 import {
@@ -33,23 +33,22 @@ const identifierOf = (req: { body?: any }): string => {
   const raw = typeof b.email === 'string' ? b.email : typeof b.phoneNumber === 'string' ? `${b.countryCode ?? ''}${b.phoneNumber}` : 'unknown';
   return raw.toLowerCase().replace(/\s+/g, '').slice(0, 120);
 };
-const tooMany = { statusCode: 429, success: false, message: 'Too many requests. Please try again later.' };
 
 // 10 code requests per hour per email/phone, 20 per 15 minutes per client IP
-const otpSendPerIdentifier = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyGenerator: (req) => `id:${identifierOf(req)}`, standardHeaders: true, legacyHeaders: false, message: tooMany });
-const otpSendPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: tooMany });
+const otpSendPerIdentifier = makeLimiter('otp-send-id', { windowMs: 60 * 60 * 1000, max: 10, keyGenerator: (req) => `id:${identifierOf(req)}` });
+const otpSendPerIp = makeLimiter('otp-send-ip', { windowMs: 15 * 60 * 1000, max: 20 });
 // 40 verification requests per 15 minutes per client IP, 30 per 15 minutes per email/phone
-const otpVerifyPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: tooMany });
-const otpVerifyPerIdentifier = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, keyGenerator: (req) => `id:${identifierOf(req)}`, standardHeaders: true, legacyHeaders: false, message: tooMany });
+const otpVerifyPerIp = makeLimiter('otp-verify-ip', { windowMs: 15 * 60 * 1000, max: 40 });
+const otpVerifyPerIdentifier = makeLimiter('otp-verify-id', { windowMs: 15 * 60 * 1000, max: 30, keyGenerator: (req) => `id:${identifierOf(req)}` });
 
 router.post('/send-otp', otpSendPerIp, otpSendPerIdentifier, validateRequest({ body: SendEmailOtpRequestSchema }), sendOtp);
 router.post('/verify-otp', otpVerifyPerIp, otpVerifyPerIdentifier, validateRequest({ body: VerifyEmailOtpRequestSchema }), verifyOtp);
 router.post('/phone/send-otp', otpSendPerIp, otpSendPerIdentifier, validateRequest({ body: SendPhoneOtpRequestSchema }), sendPhoneOtp);
 router.post('/phone/verify-otp', otpVerifyPerIp, otpVerifyPerIdentifier, validateRequest({ body: VerifyPhoneOtpRequestSchema }), verifyPhoneOtp);
 // Admin second factor: tight per-IP limit on top of the per-account attempt lock in the database.
-const adminTotpPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: tooMany });
+const adminTotpPerIp = makeLimiter('admin-totp-ip', { windowMs: 15 * 60 * 1000, max: 20 });
 router.post('/admin/verify-totp', adminTotpPerIp, verifyAdminTotp);
-const refreshPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: tooMany });
+const refreshPerIp = makeLimiter('refresh-ip', { windowMs: 15 * 60 * 1000, max: 60 });
 router.post('/refresh', refreshPerIp, refreshToken);
 router.post('/logout', verifyAuthToken, logout);
 
