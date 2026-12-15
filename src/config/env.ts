@@ -32,6 +32,17 @@ const envSchema = z.object({
   // Number of reverse-proxy hops in front of the API (e.g. '1' behind one load balancer), or
   // unset when the API is directly exposed. Required for correct per-client rate limiting.
   TRUST_PROXY: z.string().regex(/^\d+$/, 'TRUST_PROXY must be a number of hops').optional(),
+  // 32 random bytes as 64 hex chars. Required for admin sign-in (encrypts admin TOTP secrets at rest). Keep it separate from JWT_SECRET.
+  TOTP_ENCRYPTION_KEY: z
+    .string()
+    .transform((v) => (v.trim() === '' ? undefined : v.trim())) // a blank line in .env means 'not set'
+    .pipe(
+      z
+        .string()
+        .regex(/^[0-9a-fA-F]{64}$/, 'TOTP_ENCRYPTION_KEY must be 64 hex characters (generate: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))")')
+        .optional()
+    )
+    .optional(),
   SMTP_HOST: z.string().default('smtp.gmail.com'),
   SMTP_PORT: z.string().default('587'),
   SMTP_USER: z.string().optional(),

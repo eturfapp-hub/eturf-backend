@@ -10,6 +10,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { ApiResponse } from '../utils/ApiResponse';
 import { ApiError } from '../utils/ApiError';
 import { emailService } from '../services/email.service';
+import { startAdminChallenge, completeAdminTotpLogin } from '../services/adminAuth.service';
 import {
   issueOtp,
   verifyAndConsumeOtp,
@@ -185,6 +186,12 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
     }
   }
 
+  // Admins never receive a session from a single email/phone code: they must also pass the authenticator step.
+  if (existingUser?.role === 'admin') {
+    res.json(new ApiResponse(200, await startAdminChallenge(existingUser), 'Enter the code from your authenticator app'));
+    return;
+  }
+
   let referredBy = undefined;
   if (body.referralCode) {
     const referrer = await User.findOne({ referralCode: body.referralCode }).lean();
@@ -265,6 +272,12 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
     }
   }
 
+  // Admins never receive a session from a single email/phone code: they must also pass the authenticator step.
+  if (existingUser?.role === 'admin') {
+    res.json(new ApiResponse(200, await startAdminChallenge(existingUser), 'Enter the code from your authenticator app'));
+    return;
+  }
+
   const isNewUser = !existingUser;
   const newReferralCode = isNewUser ? await generateUniqueReferralCode() : undefined;
 
@@ -305,6 +318,18 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
   const token = signAuthToken(user);
 
   res.json(new ApiResponse(200, { user, role: user.role, token, isNewUser }));
+});
+
+const verifyAdminTotpSchema = z.object({
+  challengeToken: z.string().min(20).max(2000),
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+
+/** Step 2 of admin sign-in: challenge from step 1 + authenticator code -> admin session. */
+export const verifyAdminTotp = asyncHandler(async (req: Request, res: Response) => {
+  const { challengeToken, code } = verifyAdminTotpSchema.parse(req.body);
+  const { user, token, role } = await completeAdminTotpLogin(challengeToken, code);
+  res.json(new ApiResponse(200, { user, role, token, isNewUser: false }));
 });
 
 export const logout = asyncHandler(async (req: Request, res: Response) => {

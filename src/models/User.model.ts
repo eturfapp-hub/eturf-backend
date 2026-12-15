@@ -56,6 +56,15 @@ export interface IUser extends Document {
   lastLoginAt?: Date;
   loginCount: number;
 
+  // Admin second factor (authenticator app). select:false so it never leaks through API responses.
+  adminTotp?: {
+    secretEnc: string; // AES-256-GCM encrypted base32 secret
+    enrolledAt: Date;
+    lastUsedStep: number; // last accepted 30 s time-step: stops a code being replayed
+    failedAttempts: number;
+    lockedUntil?: Date;
+  };
+
   // Preferences
   twoFaEnabled: boolean;
   biometricEnabled: boolean;
@@ -151,6 +160,18 @@ const userSchema = new Schema<IUser>(
     lastSeen: { type: Date, default: Date.now },
     lastLoginAt: { type: Date },
     loginCount: { type: Number, default: 0 },
+
+    adminTotp: {
+      type: {
+        secretEnc: { type: String, required: true },
+        enrolledAt: { type: Date, default: Date.now },
+        lastUsedStep: { type: Number, default: 0 },
+        failedAttempts: { type: Number, default: 0 },
+        lockedUntil: { type: Date },
+      },
+      select: false,
+      _id: false,
+    },
 
     // Preferences
     twoFaEnabled: { type: Boolean, default: false },

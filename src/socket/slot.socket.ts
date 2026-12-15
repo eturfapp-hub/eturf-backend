@@ -27,10 +27,12 @@ export function initSocket(socketServer: Server): void {
     }
 
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId?: string };
-      if (decoded?.userId) {
-        const user = await User.findById(decoded.userId).select('_id status').lean();
-        if (user && user.status === 'active') {
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId?: string; amr?: string[]; purpose?: string };
+      if (decoded?.userId && !decoded.purpose) {
+        const user = await User.findById(decoded.userId).select('_id status role').lean();
+        // Admin sessions must have passed the second factor, same as the HTTP API.
+        const adminWithout2fa = user?.role === 'admin' && !decoded.amr?.includes('totp');
+        if (user && user.status === 'active' && !adminWithout2fa) {
           socket.data.userId = user._id.toString();
         }
       }

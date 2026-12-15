@@ -9,6 +9,7 @@
     "start": "node dist/app.js",
     "lint": "eslint src --ext .ts",
     "seed": "ts-node-dev --transpile-only src/scripts/seed.ts",
+    "admin:setup": "ts-node --transpile-only src/scripts/adminSetup.ts",
     "openapi:generate": "ts-node-dev --transpile-only src/scripts/generateOpenApiJson.ts",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:integration": "node --test tests/integration/realdb.integration.js"

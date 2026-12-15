@@ -94,7 +94,8 @@ const createUserSchema = z.object({
   name: z.string().min(2),
   email: z.string().email().optional(),
   phone: z.string().optional(),
-  role: z.enum(['player', 'owner', 'admin']).default('player'),
+  // 'admin' is deliberately not creatable through the API: admins are created/enrolled with the server-side script (npm run admin:setup).
+  role: z.enum(['player', 'owner']).default('player'),
 });
 
 export const createUserAdmin = asyncHandler(async (req: Request, res: Response) => {

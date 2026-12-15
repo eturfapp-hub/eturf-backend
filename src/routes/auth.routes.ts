@@ -16,6 +16,7 @@ import {
   sendPhoneOtp,
   verifyPhoneOtp,
   logout,
+  verifyAdminTotp,
   updatePushToken,
   updateFcmToken, // deprecated alias
 } from '../controllers/auth.controller';
@@ -44,6 +45,9 @@ router.post('/send-otp', otpSendPerIp, otpSendPerIdentifier, validateRequest({ b
 router.post('/verify-otp', otpVerifyPerIp, otpVerifyPerIdentifier, validateRequest({ body: VerifyEmailOtpRequestSchema }), verifyOtp);
 router.post('/phone/send-otp', otpSendPerIp, otpSendPerIdentifier, validateRequest({ body: SendPhoneOtpRequestSchema }), sendPhoneOtp);
 router.post('/phone/verify-otp', otpVerifyPerIp, otpVerifyPerIdentifier, validateRequest({ body: VerifyPhoneOtpRequestSchema }), verifyPhoneOtp);
+// Admin second factor: tight per-IP limit on top of the per-account attempt lock in the database.
+const adminTotpPerIp = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: tooMany });
+router.post('/admin/verify-totp', adminTotpPerIp, verifyAdminTotp);
 router.post('/logout', verifyAuthToken, logout);
 
 // New push token endpoint (replaces /fcm-token)

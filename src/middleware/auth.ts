@@ -18,10 +18,18 @@ export async function verifyAuthToken(
   const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as {
-      userId: string;
+      userId?: string;
       role: string;
       email?: string;
+      amr?: string[];
+      purpose?: string;
     };
+
+    // Short-lived step-up tokens (e.g. the admin 2FA challenge) are not sessions.
+    if (decoded.purpose || !decoded.userId) {
+      next(new ApiError(401, 'Invalid token'));
+      return;
+    }
 
     const user = await User.findById(decoded.userId).lean();
     if (!user) {
@@ -38,6 +46,13 @@ export async function verifyAuthToken(
         deleted: 'This account no longer exists.',
       };
       next(new ApiError(403, messages[user.status] ?? 'Account inactive.'));
+      return;
+    }
+
+    // Admin accounts need the second factor: a token minted without it (including any 30-day
+    // admin token issued before two-factor existed) is refused, forcing a full two-step sign-in.
+    if (user.role === 'admin' && !decoded.amr?.includes('totp')) {
+      next(new ApiError(401, 'Admin sign-in requires two-factor authentication. Please sign in again.', [], 'ADMIN_2FA_REQUIRED'));
       return;
     }
 
