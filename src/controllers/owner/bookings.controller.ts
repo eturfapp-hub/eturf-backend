@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { Booking } from '../../models/Booking.model';
 import { Slot } from '../../models/Slot.model';
 import { Venue } from '../../models/Venue.model';
@@ -97,43 +97,6 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     requestedStartTimes.push(`${h.toString().padStart(2, '0')}:00`);
   }
 
-  // Check if any requested slot is already booked, reserved, or under maintenance
-  const occupiedSlot = await Slot.findOne({
-    venueId: venue._id,
-    pitchId: { $in: targetPitches },
-    date: body.date,
-    startTime: { $in: requestedStartTimes },
-    $or: [{ status: { $in: ['booked', 'reserved'] } }, { isBooked: true }],
-  }).lean();
-
-  if (occupiedSlot) {
-    throw new ConflictError(
-      'SLOT_OCCUPIED',
-      `Selected pitch(es) and time slot (${body.startTime} - ${body.endTime}) are already booked or blocked for maintenance.`
-    );
-  }
-
-  // Check for any active overlapping booking for the venue and pitch(es)
-  const existingBooking = await Booking.findOne({
-    venueId: venue._id,
-    date: body.date,
-    status: { $in: ['confirmed', 'pending_payment'] },
-    $or: [
-      { pitchId: { $exists: false } },
-      { pitchId: null },
-      { pitchId: { $in: targetPitches } },
-    ],
-    startTime: { $lt: body.endTime },
-    endTime: { $gt: body.startTime },
-  }).lean();
-
-  if (existingBooking) {
-    throw new ConflictError(
-      'SLOT_OCCUPIED',
-      `Selected pitch(es) already have an active booking (${existingBooking.startTime} - ${existingBooking.endTime}).`
-    );
-  }
-
   const isMaintenance = body.category === 'maintenance';
   const finalRate = isMaintenance ? 0 : body.rate;
 
@@ -142,65 +105,114 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     resolvedSlotId = new Types.ObjectId(body.slotId);
   }
 
-  const booking = await Booking.create({
-    bookingRef: generateRef(),
-    playerId: req.user!._id,
-    venueId: venue._id,
-    pitchId: isAllPitches ? undefined : pitch._id,
-    slotId: resolvedSlotId,
-    venueName: venue.name,
-    venueAddress: venue.address,
-    pitchName: isAllPitches ? 'All Pitches' : pitch.name,
-    date: body.date,
-    startTime: body.startTime,
-    endTime: body.endTime,
-    totalAmount: finalRate,
-    platformFee: 0,
-    ownerPayout: finalRate,
-    status: 'confirmed',
-    paymentStatus: isMaintenance ? 'unpaid' : body.paymentStatus,
-    paymentMethod: 'cash',
-    isManual: true,
-    category: body.category,
-    teamName: body.teamName,
-    phone: body.phone,
-  });
-
   const totalHours = Math.max(endH - startH, 1);
   const hourlyRate = finalRate > 0 ? Math.round(finalRate / (totalHours * targetPitches.length)) : 0;
 
-  for (const pId of targetPitches) {
-    for (let h = startH; h < endH; h++) {
-      const slotStartStr = `${h.toString().padStart(2, '0')}:00`;
-      const slotEndStr = `${(h + 1).toString().padStart(2, '0')}:00`;
+  // Check, record the booking and take the slots in ONE transaction, so a player booking the same
+  // slot at the same moment cannot be double-allocated (the slot update is conditional on 'available').
+  const occupied = () =>
+    new ConflictError(
+      'SLOT_OCCUPIED',
+      `Selected pitch(es) and time slot (${body.startTime} - ${body.endTime}) are already booked, reserved or blocked.`
+    );
 
-      const existingSlot = await Slot.findOne({
+  const session = await mongoose.startSession();
+  let booking: Awaited<ReturnType<typeof Booking.create>>[number] | undefined;
+  try {
+    await session.withTransaction(async () => {
+      // A slot blocks a manual booking unless it is 'available'. That includes owner-deactivated
+      // ('inactive') slots: re-activate the slot first if the block should be lifted (ET-091).
+      const blockedSlot = await Slot.findOne({
         venueId: venue._id,
-        pitchId: pId,
+        pitchId: { $in: targetPitches },
         date: body.date,
-        startTime: slotStartStr,
-      });
+        startTime: { $in: requestedStartTimes },
+        status: { $ne: 'available' },
+      })
+        .session(session)
+        .lean();
+      if (blockedSlot) throw occupied();
 
-      if (!existingSlot) {
-        await Slot.create({
-          venueId: venue._id,
-          pitchId: pId,
-          date: body.date,
-          startTime: slotStartStr,
-          endTime: slotEndStr,
-          durationMinutes: 60,
-          price: hourlyRate,
-          status: 'booked',
-          bookingId: booking._id,
-        });
-      } else {
-        existingSlot.status = 'booked';
-        existingSlot.bookingId = booking._id as any;
-        await existingSlot.save();
+      // Any active overlapping booking for the venue and pitch(es)
+      const existingBooking = await Booking.findOne({
+        venueId: venue._id,
+        date: body.date,
+        status: { $in: ['confirmed', 'pending_payment'] },
+        $or: [{ pitchId: { $exists: false } }, { pitchId: null }, { pitchId: { $in: targetPitches } }],
+        startTime: { $lt: body.endTime },
+        endTime: { $gt: body.startTime },
+      })
+        .session(session)
+        .lean();
+      if (existingBooking) {
+        throw new ConflictError(
+          'SLOT_OCCUPIED',
+          `Selected pitch(es) already have an active booking (${existingBooking.startTime} - ${existingBooking.endTime}).`
+        );
       }
-    }
+
+      const [created] = await Booking.create(
+        [
+          {
+            bookingRef: generateRef(),
+            playerId: req.user!._id,
+            venueId: venue._id,
+            pitchId: isAllPitches ? undefined : pitch._id,
+            slotId: resolvedSlotId,
+            venueName: venue.name,
+            venueAddress: venue.address,
+            pitchName: isAllPitches ? 'All Pitches' : pitch.name,
+            date: body.date,
+            startTime: body.startTime,
+            endTime: body.endTime,
+            totalAmount: finalRate,
+            platformFee: 0,
+            ownerPayout: finalRate,
+            status: 'confirmed',
+            paymentStatus: isMaintenance ? 'unpaid' : body.paymentStatus,
+            paymentMethod: 'cash',
+            isManual: true,
+            category: body.category,
+            teamName: body.teamName,
+            phone: body.phone,
+          },
+        ],
+        { session }
+      );
+      booking = created;
+
+      for (const pId of targetPitches) {
+        for (let h = startH; h < endH; h++) {
+          const slotStartStr = `${h.toString().padStart(2, '0')}:00`;
+          const slotEndStr = `${(h + 1).toString().padStart(2, '0')}:00`;
+          const key = { venueId: venue._id, pitchId: pId, date: body.date, startTime: slotStartStr };
+
+          const taken = await Slot.findOneAndUpdate(
+            { ...key, status: 'available' },
+            { status: 'booked', bookingId: created._id },
+            { session }
+          );
+          if (taken) continue;
+
+          // No available slot: either it does not exist yet (create it) or it changed under us.
+          const exists = await Slot.exists(key).session(session);
+          if (exists) throw occupied();
+          await Slot.create(
+            [{ ...key, endTime: slotEndStr, durationMinutes: 60, price: hourlyRate, status: 'booked', bookingId: created._id }],
+            { session }
+          );
+        }
+      }
+    });
+  } catch (err: any) {
+    // Lost a race (transaction write conflict / duplicate slot key) -> same answer as a plain conflict.
+    if (err?.code === 11000 || err?.code === 112 || err?.hasErrorLabel?.('TransientTransactionError')) throw occupied();
+    throw err;
+  } finally {
+    await session.endSession();
   }
 
+  if (!booking) throw new ApiError(500, 'Booking was not created');
   res.status(201).json(new ApiResponse(201, { booking }));
 });
 
