@@ -36,6 +36,7 @@ const { verifyAuthToken } = require('../../src/middleware/auth');
 const adminAuth = require('../../src/services/adminAuth.service');
 const { createUserAdmin } = require('../../src/controllers/admin/users.controller');
 const { createManualBooking } = require('../../src/controllers/owner/bookings.controller');
+const { markNotificationRead } = require('../../src/controllers/player/profile.controller');
 const { getVenueSlots } = require('../../src/controllers/player/venues.controller');
 const { Referral } = require('../../src/models/Referral.model');
 const { Promotion } = require('../../src/models/Promotion.model');
@@ -294,6 +295,17 @@ test('ET-026 migration: dry run reports problems, --apply refuses while data con
   assert.equal(done.applied, true);
   assert.ok(await col('promotions').findOne({ code: 'LEGACYLOW' }));
   assert.equal(await col('promotions').findOne({ code: 'legacylow' }), null);
+});
+
+test("ET-093: a player can mark their own notification read, and nobody else's", async () => {
+  const me = oid(); const other = oid();
+  const mk = (userId) => ({ _id: oid(), userId, type: 'booking', title: 't', message: 'm', isRead: false });
+  const mine = mk(me); const theirs = mk(other);
+  await col('notifications').insertMany([mine, theirs]);
+  await call(markNotificationRead, { user: { _id: me }, params: { id: String(mine._id) } });
+  assert.equal((await col('notifications').findOne({ _id: mine._id })).isRead, true);
+  await assert.rejects(call(markNotificationRead, { user: { _id: me }, params: { id: String(theirs._id) } }), (e) => e.statusCode === 404);
+  assert.equal((await col('notifications').findOne({ _id: theirs._id })).isRead, false);
 });
 
 // ─── ET-013: admin second factor ────────────────────────────────────────────

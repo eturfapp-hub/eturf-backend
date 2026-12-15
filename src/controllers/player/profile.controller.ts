@@ -13,7 +13,7 @@ import {
 } from '../../services/otp.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { ApiError } from '../../utils/ApiError';
+import { ApiError, NotFoundError } from '../../utils/ApiError';
 
 const PHONE_OTP_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -154,6 +154,17 @@ export const getNotifications = asyncHandler(async (req: Request, res: Response)
   ]);
 
   res.json(new ApiResponse(200, { notifications, total, unread, page: parseInt(page) }));
+});
+
+export const markNotificationRead = asyncHandler(async (req: Request, res: Response) => {
+  // Scoped to the caller: someone else's notification id answers 404.
+  const updated = await Notification.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user!._id },
+    { isRead: true },
+    { returnDocument: 'after' }
+  ).lean();
+  if (!updated) throw new NotFoundError('Notification not found');
+  res.json(new ApiResponse(200, null, 'Notification marked as read'));
 });
 
 export const markNotificationsRead = asyncHandler(async (req: Request, res: Response) => {
