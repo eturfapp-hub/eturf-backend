@@ -973,7 +973,7 @@ Responses: 201
 
 **List Owner/Venue/Slot Coupons**
 
-Lists coupons the caller manages. Owners see all their owner-wide coupons; pass venueId to also include coupons scoped to that venue/its slots. Staff must pass venueId and hold the manage_promotions permission for it.
+Lists coupons the caller manages. Owner only (staff get 403). Lists all owner-wide coupons of the signed-in owner; pass venueId to also include coupons scoped to that venue/its slots.
 
 Auth: Bearer token required
 
@@ -985,7 +985,7 @@ Responses: 200, 400, 401, 403
 
 **Create Owner/Venue/Slot Coupon**
 
-Creates a coupon scoped to 'owner' (all of the caller's venues), 'venue', or 'slot'. Venue/slot scopes require ownership of that venue (or delegated manage_promotions permission for staff); owner scope is restricted to the owner role.
+Creates a coupon scoped to 'owner' (all of the caller's venues), 'venue', or 'slot'. Owner only (staff get 403). Venue and slot scopes require ownership of that venue.
 
 Auth: Bearer token required
 

@@ -5,6 +5,8 @@ export interface IPlatformConfig extends Document {
   paymentExpiryMinutes: number;
   nightRateStartHour: number;
   referralRewardBDT: number;
+  /** Most referral rewards one referrer can earn; 0 means no limit (ET-047). */
+  referralMaxRewardsPerReferrer: number;
   maxReviewPhotos: number;
   reviewSubCategories: string[];
   supportPhone: string;
@@ -22,6 +24,7 @@ const platformConfigSchema = new Schema<IPlatformConfig>(
     paymentExpiryMinutes: { type: Number, default: 15 },
     nightRateStartHour: { type: Number, default: 18 },
     referralRewardBDT: { type: Number, default: 20 },
+    referralMaxRewardsPerReferrer: { type: Number, default: 10, min: 0 },
     maxReviewPhotos: { type: Number, default: 3 },
     reviewSubCategories: {
       type: [String],

@@ -10,6 +10,8 @@ import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
 import { getEffectiveOwnerId, getVenueScope } from '../../utils/authHelpers';
 import { isOwnCloudinaryUrl, publicIdFromUrl } from '../../utils/cloudinaryUrl';
 import { deleteCloudinaryImage } from '../../utils/cloudinary';
+import { applyPitchRateChange, applyVenueRateChange } from '../../services/pricing.service';
+import { recordAuditEvent } from '../../middleware/audit';
 
 const MAX_VENUE_PHOTOS = 20;
 
@@ -125,7 +127,7 @@ export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
   }
 
   const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
-  const current = await Venue.findOne({ _id: req.params.venueId, ownerId }).select('status isApproved').lean();
+  const current = await Venue.findOne({ _id: req.params.venueId, ownerId }).select('status isApproved dayRate nightRate').lean();
   if (!current) throw new NotFoundError('Venue not found');
 
   const nextStatus = ownerAllowedStatusChange(current, requestedStatus);
@@ -137,6 +139,16 @@ export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
     { returnDocument: 'after', runValidators: true }
   );
   if (!venue) throw new NotFoundError('Venue not found');
+
+  // A rate change must reach the pitches and the slots still for sale, and it is always recorded (ET-041, D-18).
+  if (venue.dayRate !== current.dayRate || venue.nightRate !== current.nightRate) {
+    const slotsRepriced = await applyVenueRateChange(venue._id, venue.dayRate, venue.nightRate);
+    await recordAuditEvent(req, 'PRICE_CHANGE venue (owner edit)', `venue:${venue._id}`, {
+      from: { dayRate: current.dayRate, nightRate: current.nightRate },
+      to: { dayRate: venue.dayRate, nightRate: venue.nightRate },
+      slotsRepriced,
+    });
+  }
   res.json(new ApiResponse(200, { venue }));
 });
 
@@ -236,12 +248,23 @@ export const updatePitch = asyncHandler(async (req: Request, res: Response) => {
   const body = updatePitchSchema.parse(req.body);
   await assertOwnsVenue(req.params.venueId, req);
 
+  const before = await Pitch.findOne({ _id: req.params.pitchId, venueId: req.params.venueId }).select('defaultDayRate defaultNightRate').lean();
   const pitch = await Pitch.findOneAndUpdate(
     { _id: req.params.pitchId, venueId: req.params.venueId },
     body,
     { returnDocument: 'after' }
   );
-  if (!pitch) throw new NotFoundError('Pitch not found');
+  if (!pitch || !before) throw new NotFoundError('Pitch not found');
+
+  if (pitch.defaultDayRate !== before.defaultDayRate || pitch.defaultNightRate !== before.defaultNightRate) {
+    const slotsRepriced = await applyPitchRateChange(pitch);
+    await recordAuditEvent(req, 'PRICE_CHANGE pitch (owner edit)', `pitch:${pitch._id}`, {
+      venueId: String(pitch.venueId),
+      from: { dayRate: before.defaultDayRate, nightRate: before.defaultNightRate },
+      to: { dayRate: pitch.defaultDayRate, nightRate: pitch.defaultNightRate },
+      slotsRepriced,
+    });
+  }
 
   res.json(new ApiResponse(200, { pitch }));
 });
@@ -266,11 +289,9 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
   const body = pricingRequestSchema.parse(req.body);
   const venue = await assertOwnsVenue(req.params.venueId, req);
 
-  // Directly update venue pricing (Full owner control)
-  await Venue.findByIdAndUpdate(venue._id, {
-    dayRate: body.requestedDayRate,
-    nightRate: body.requestedNightRate,
-  });
+  // Owners control their own prices (D-18): the change applies at once, reaches the pitches and the slots still for
+  // sale (ET-041), and is recorded in the audit log together with the old and new rates.
+  const slotsRepriced = await applyVenueRateChange(venue._id, body.requestedDayRate, body.requestedNightRate);
 
   const ownerId = await getEffectiveOwnerId(req, req.params.venueId);
   const request = await PricingChangeRequest.create({
@@ -285,7 +306,14 @@ export const requestPricingChange = asyncHandler(async (req: Request, res: Respo
     reviewedAt: new Date(),
   });
 
-  res.status(201).json(new ApiResponse(201, { request }, 'Pricing updated successfully'));
+  await recordAuditEvent(req, 'PRICE_CHANGE venue (owner request)', `venue:${venue._id}`, {
+    from: { dayRate: venue.dayRate, nightRate: venue.nightRate },
+    to: { dayRate: body.requestedDayRate, nightRate: body.requestedNightRate },
+    slotsRepriced,
+    reason: body.reason,
+  });
+
+  res.status(201).json(new ApiResponse(201, { request, slotsRepriced }, 'Pricing updated successfully'));
 });
 
 export const listMyPricingRequests = asyncHandler(async (req: Request, res: Response) => {

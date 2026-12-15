@@ -44,7 +44,7 @@ function doc(opts: {
 }
 
 const enabled = z.object({ enabled: z.boolean() });
-const permission = z.enum(['manage_profile', 'manage_pitches', 'request_pricing', 'view_financials', 'manage_promotions']);
+const permission = z.enum(['manage_profile', 'manage_pitches', 'request_pricing', 'view_financials', 'manage_reviews']);
 const inviteBody = z.object({
   email: z.string().email(), name: z.string().min(2), phone: z.string().optional(), permissions: z.array(permission).default([]),
 });

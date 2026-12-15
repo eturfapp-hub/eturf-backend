@@ -19,39 +19,59 @@ import { splitCommission } from '../utils/money';
 import { logger } from '../utils/logger';
 
 /**
- * Awards referral points when a referee completes their first booking.
+ * Awards referral points when a referee's first booking is confirmed (ET-047, decision D-12: earn-only, abuse-limited).
  *
- * Updated: Creates a PointHistory record (source of truth) in addition to
- * incrementing the cached User.totalPoints field.
+ * - The reward is claimed by an atomic pending -> rewarded flip, so two simultaneous confirmations can never pay twice.
+ * - The referral flip, the ledger entry (PointHistory, the source of truth) and the cached User.totalPoints
+ *   change in ONE transaction: they are all applied or none is.
+ * - Limits: a user cannot refer themselves, the referrer's account must be active, and one referrer can earn at most
+ *   `PlatformConfig.referralMaxRewardsPerReferrer` rewards (0 = no limit). A referral over the limit is marked
+ *   'invalidated' so it is not re-evaluated on every booking.
+ * - Points can be earned but not spent: redemption is deliberately not built before launch.
+ * - The "paid" gate is only as strong as payment confirmation itself; it becomes real with the payment gateway (ET-015).
  */
-async function rewardReferralOnFirstBooking(playerId: Types.ObjectId, bookingId: Types.ObjectId): Promise<void> {
-  const player = await User.findById(playerId).select('referredBy totalBookings').lean();
-  if (!player?.referredBy || player.totalBookings !== 1) return;
+export async function rewardReferralOnFirstBooking(playerId: Types.ObjectId, bookingId: Types.ObjectId): Promise<'rewarded' | 'skipped'> {
+  const player = await User.findById(playerId).select('referredBy').lean();
+  if (!player?.referredBy || String(player.referredBy) === String(playerId)) return 'skipped';
 
-  const referral = await Referral.findOne({ referrerUid: player.referredBy, refereeUid: playerId, status: 'pending' });
-  if (!referral) return;
+  const referrer = await User.findById(player.referredBy).select('status').lean();
+  if (!referrer || referrer.status !== 'active') return 'skipped';
 
   const config = await PlatformConfig.findOne().lean();
   const rewardAmount = config?.referralRewardBDT ?? 20;
+  const cap = config?.referralMaxRewardsPerReferrer ?? 10;
 
-  referral.status = 'rewarded';
-  referral.rewardAmount = rewardAmount;
-  referral.rewardedAt = new Date();
-  await referral.save();
+  if (cap > 0 && (await Referral.countDocuments({ referrerUid: player.referredBy, status: 'rewarded' })) >= cap) {
+    await Referral.updateOne({ referrerUid: player.referredBy, refereeUid: playerId, status: 'pending' }, { $set: { status: 'invalidated' } });
+    return 'skipped';
+  }
 
-  // Write to PointHistory — this is the source of truth
-  await PointHistory.create({
-    userId: player.referredBy,
-    amount: rewardAmount,
-    type: 'referral_reward',
-    description: `Referral reward: your referral completed their first booking`,
-    referralId: referral._id,
-    bookingId,
-    createdBy: playerId, // The player whose action triggered this
+  let rewarded = false;
+  await mongoose.connection.transaction(async (session) => {
+    rewarded = false;
+    const referral = await Referral.findOneAndUpdate(
+      { referrerUid: player.referredBy, refereeUid: playerId, status: 'pending' },
+      { $set: { status: 'rewarded', rewardAmount, rewardedAt: new Date() } },
+      { session, returnDocument: 'after' }
+    );
+    if (!referral) return; // already rewarded, invalidated or never referred through a code
+
+    await PointHistory.create(
+      [{
+        userId: player.referredBy,
+        amount: rewardAmount,
+        type: 'referral_reward',
+        description: 'Referral reward: your referral completed their first booking',
+        referralId: referral._id,
+        bookingId,
+        createdBy: playerId,
+      }],
+      { session }
+    );
+    await User.updateOne({ _id: player.referredBy }, { $inc: { totalPoints: rewardAmount } }, { session });
+    rewarded = true;
   });
-
-  // Update cached totalPoints on User (not source of truth — only for display/milestones)
-  await User.findByIdAndUpdate(player.referredBy, { $inc: { totalPoints: rewardAmount } });
+  if (!rewarded) return 'skipped';
 
   sendNotification(
     player.referredBy as Types.ObjectId,
@@ -59,6 +79,7 @@ async function rewardReferralOnFirstBooking(playerId: Types.ObjectId, bookingId:
     'Referral Reward Earned!',
     `You earned ${rewardAmount} points because your referral completed their first booking.`
   ).catch(() => {});
+  return 'rewarded';
 }
 
 function generateRef(): string {
@@ -238,7 +259,9 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
   }
 
   // Trigger referral reward check (pass bookingId for PointHistory record)
-  rewardReferralOnFirstBooking(playerId, booking._id as Types.ObjectId).catch(() => {});
+  rewardReferralOnFirstBooking(playerId, booking._id as Types.ObjectId).catch((err) =>
+    logger.error('referral reward failed', { playerId: String(playerId), bookingRef: booking.bookingRef, err })
+  );
 
   if (booking.slotId) {
     emitSlotUpdate(booking.venueId.toString(), booking.slotId.toString(), 'booked', booking.date);

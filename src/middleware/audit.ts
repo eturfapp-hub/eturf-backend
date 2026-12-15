@@ -77,3 +77,29 @@ export function auditMutations(opts: { onlyRoles?: string[] } = {}): RequestHand
     next();
   };
 }
+
+/**
+ * Writes one explicit audit entry for an action the route-level middleware cannot describe well (for example
+ * "owner changed a price, from X to Y"). Fails open like the middleware: a failed write is logged, never thrown.
+ */
+export async function recordAuditEvent(
+  req: Request,
+  action: string,
+  targetResource: string,
+  metadata: Record<string, unknown>
+): Promise<void> {
+  try {
+    if (!req.user) return;
+    const actor = await User.findById(req.user._id).select('name email role').lean();
+    if (!actor) return;
+    await AuditLog.create({
+      actor: { _id: actor._id, name: actor.name || '(no name)', email: actor.email || '(no email)', role: actor.role },
+      action,
+      targetResource,
+      ipAddress: req.ip || 'unknown',
+      metadata: { sessionId: req.user.sessionId, ...(redactForAudit(metadata) as Record<string, unknown>) },
+    });
+  } catch (err) {
+    logger.error('audit log entry could not be written', { err });
+  }
+}

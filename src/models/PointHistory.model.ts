@@ -77,6 +77,11 @@ const pointHistorySchema = new Schema<IPointHistory>(
 
 // Paginate a user's point history by date
 pointHistorySchema.index({ userId: 1, createdAt: -1 });
+// A referral can pay out at most once, whatever the application code does (ET-047).
+pointHistorySchema.index(
+  { referralId: 1 },
+  { unique: true, partialFilterExpression: { type: 'referral_reward', referralId: { $type: 'objectId' } }, name: 'referral_reward_once' }
+);
 
 // ─── Model ───────────────────────────────────────────────────────────────────
 

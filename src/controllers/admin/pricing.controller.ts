@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { PricingChangeRequest } from '../../models/PricingChangeRequest.model';
-import { Venue } from '../../models/Venue.model';
+import { applyVenueRateChange } from '../../services/pricing.service';
 import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
@@ -31,10 +31,7 @@ export const approvePricingRequest = asyncHandler(async (req: Request, res: Resp
   if (!request) throw new NotFoundError('Pricing change request not found');
   if (request.status !== 'pending') throw new ConflictError('ALREADY_REVIEWED', 'Request already reviewed');
 
-  await Venue.findByIdAndUpdate(request.venueId, {
-    dayRate: request.requestedDayRate,
-    nightRate: request.requestedNightRate,
-  });
+  await applyVenueRateChange(request.venueId, request.requestedDayRate, request.requestedNightRate);
 
   request.status = 'approved';
   request.adminNote = adminNote;

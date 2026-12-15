@@ -5,7 +5,8 @@ import { createCoupon, listCoupons, updateCoupon, deleteCoupon } from '../../con
 
 const router = Router();
 
-router.use(verifyAuthToken, requireRole('owner', 'staff'));
+// Owners only at launch (decision: staff do not manage coupons). Staff and players get 403.
+router.use(verifyAuthToken, requireRole('owner'));
 
 router.get('/', listCoupons);
 router.post('/', createCoupon);

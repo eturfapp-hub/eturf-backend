@@ -9,7 +9,7 @@ export type StaffPermission =
   | 'request_pricing'  // Submit price change requests for admin approval
   | 'view_financials'  // View revenue reports for the assigned venue (payouts stay owner-only)
   | 'manage_reviews'   // View and respond to player reviews
-  | 'manage_promotions'; // Create/edit venue- and slot-scoped coupons
+  | 'manage_promotions'; // Reserved: coupons are owner-only at launch, so this token is not grantable
 
 export const STAFF_PERMISSIONS: StaffPermission[] = [
   'manage_profile',

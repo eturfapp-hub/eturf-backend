@@ -34,7 +34,7 @@ Rules enforced by the code:
 | Request a price change | yes | no | `request_pricing` |
 | Read revenue reports for the venue | yes | no | `view_financials` |
 | Read and respond to reviews | yes | no | `manage_reviews` |
-| Manage venue coupons | yes | no | `manage_promotions` (see 3) |
+| Manage venue coupons | yes | **never** (owners only at launch) | none: reserved token, not grantable |
 | See revenue and commission fields on bookings and the dashboard | yes | no | `view_financials` (otherwise removed or `null`) |
 | Create a venue, payouts, payout methods, security, tax and business settings, manage staff | yes | **never** | owner and admin only |
 
@@ -47,9 +47,9 @@ Rules enforced by the code:
 | `request_pricing` | `POST /owner/grounds/:venueId/pricing-requests` |
 | `view_financials` | the four `/owner/reports/*` endpoints, for venues where the staff member holds it. **Payout routes stay owner-only** |
 | `manage_reviews` | `GET /owner/reviews/:venueId`, `POST /owner/reviews/:venueId/:reviewId/respond` |
-| `manage_promotions` | venue-scoped coupons in `src/controllers/owner/coupons.controller.ts` |
+| `manage_promotions` | **reserved, not grantable.** Coupons are owner-only at launch (`requireRole('owner')` on `/owner/coupons`); staff get 403 even if the token is present in old data |
 
-**Known gap:** `manage_promotions` exists in the model and is checked by the coupon code, but the invite and permission-update schemas (`permissionsEnum` in `src/controllers/owner/staff.controller.ts`) do not accept it, so an owner cannot grant it today. This is waiting for a product decision on whether staff should manage coupons.
+**Decision (2026-12-16):** staff do not manage coupons at launch. `manage_promotions` stays in the model only so old data stays valid; the invite and update schemas do not accept it, and `/owner/coupons` is owner-only.
 
 ## 4. Guards
 
@@ -65,7 +65,7 @@ Mounted at `/api/v1/owner/staff`. Three equivalent path styles exist for compati
 
 | Method and path | Purpose |
 |---|---|
-| `GET /permissions` | The grantable permission tokens with labels (five: `manage_promotions` is not listed, see section 3) |
+| `GET /permissions` | The grantable permission tokens with labels (five; `manage_promotions` is reserved and not listed) |
 | `GET /me` | For staff (or owner): the caller's active assignments `{ assignments: [{ venueId, venueName, permissions }] }` |
 | `GET /` or `GET /venues/:venueId` | List staff with status `invited`, `active` or `suspended`; each row has `assignmentId`, `status`, `permissions`, `joinedAt`, `staff` and the response has `total` |
 | `POST /` or `POST /venues/:venueId` | Invite `{ email, name, phone?, permissions[] }`. Without a venue id the owner's oldest venue is used. 201 on success; 409 if the person already has an assignment for the venue or cannot be staff |

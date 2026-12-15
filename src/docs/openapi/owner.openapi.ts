@@ -814,7 +814,7 @@ registry.registerPath({
   path: '/api/v1/owner/coupons',
   summary: 'List Owner/Venue/Slot Coupons',
   description:
-    'Lists coupons the caller manages. Owners see all their owner-wide coupons; pass venueId to also include coupons scoped to that venue/its slots. Staff must pass venueId and hold the manage_promotions permission for it.',
+    'Lists coupons the caller manages. Owner only (staff get 403). Lists all owner-wide coupons of the signed-in owner; pass venueId to also include coupons scoped to that venue/its slots.',
   tags: ['Owner - Coupons'],
   security: [{ bearerAuth: [] }],
   request: {
@@ -835,7 +835,7 @@ registry.registerPath({
   path: '/api/v1/owner/coupons',
   summary: 'Create Owner/Venue/Slot Coupon',
   description:
-    "Creates a coupon scoped to 'owner' (all of the caller's venues), 'venue', or 'slot'. Venue/slot scopes require ownership of that venue (or delegated manage_promotions permission for staff); owner scope is restricted to the owner role.",
+    "Creates a coupon scoped to 'owner' (all of the caller's venues), 'venue', or 'slot'. Owner only (staff get 403). Venue and slot scopes require ownership of that venue.",
   tags: ['Owner - Coupons'],
   security: [{ bearerAuth: [] }],
   request: {

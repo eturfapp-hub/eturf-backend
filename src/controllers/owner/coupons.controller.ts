@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { Promotion } from '../../models/Promotion.model';
 import { Venue } from '../../models/Venue.model';
 import { Slot } from '../../models/Slot.model';
-import { StaffAssignment } from '../../models/StaffAssignment.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
@@ -39,8 +38,7 @@ const updateCouponSchema = z.object({
 /**
  * Resolves the owner this request is acting on behalf of for a given venue,
  * and confirms the caller may manage promotions for it.
- * Owners must own the venue directly; staff need an active 'manage_promotions'
- * assignment for that specific venue.
+ * Coupons are owner-only at launch: the route is guarded by requireRole('owner') and the owner must own the venue.
  */
 async function resolveOwnerForVenue(req: Request, venueId: string): Promise<string> {
   const { role, _id: userId } = req.user!;
@@ -49,15 +47,6 @@ async function resolveOwnerForVenue(req: Request, venueId: string): Promise<stri
     const venue = await Venue.findOne({ _id: venueId, ownerId: userId }).select('ownerId').lean();
     if (!venue) throw new NotFoundError('Venue not found');
     return userId.toString();
-  }
-
-  if (role === 'staff') {
-    const assignment = await StaffAssignment.findOne({ staffId: userId, venueId, status: 'active' }).lean();
-    if (!assignment) throw new ApiError(403, 'You do not have an active assignment for this venue');
-    if (!assignment.permissions.includes('manage_promotions')) {
-      throw new ApiError(403, "Access denied. Requires delegated permission: 'manage_promotions'");
-    }
-    return assignment.invitedBy.toString();
   }
 
   throw new ApiError(403, 'Access denied');
@@ -71,18 +60,6 @@ async function assertCanManage(req: Request, promotionId: string) {
   const { role, _id: userId } = req.user!;
   if (role === 'owner') {
     if (promotion.ownerId?.toString() !== userId.toString()) throw new NotFoundError('Coupon not found');
-    return promotion;
-  }
-  if (role === 'staff') {
-    if (!promotion.venueId) throw new ApiError(403, 'Access denied');
-    const assignment = await StaffAssignment.findOne({
-      staffId: userId,
-      venueId: promotion.venueId,
-      status: 'active',
-    }).lean();
-    if (!assignment || !assignment.permissions.includes('manage_promotions')) {
-      throw new ApiError(403, "Access denied. Requires delegated permission: 'manage_promotions'");
-    }
     return promotion;
   }
   throw new ApiError(403, 'Access denied');
@@ -140,7 +117,7 @@ export const listCoupons = asyncHandler(async (req: Request, res: Response) => {
   } else if (role === 'owner') {
     ownerId = userId.toString();
   } else {
-    throw new ApiError(400, 'venueId is required for staff');
+    throw new ApiError(403, 'Access denied');
   }
 
   const filter: Record<string, any> = { ownerId };
