@@ -10,6 +10,7 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
 import { hasSlotStarted, upcomingSlotFilter } from '../../utils/dhakaTime';
 import { searchRegex } from '../../utils/queryParams';
+import { z } from 'zod';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -33,35 +34,52 @@ async function getOptionalFavoriteVenueIds(req: Request): Promise<Set<string>> {
   }
 }
 
+/** An empty query value (`?lat=`) means "not given", never zero. */
+const optional = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((v) => (v === '' || v === undefined ? undefined : v), schema.optional());
+
+/** The venue list's filters (ET-038): numbers must be real numbers in range, dates and times must look like dates and times. */
+const listVenuesQuery = z.object({
+  city: optional(z.string().max(100)),
+  minRating: optional(z.coerce.number().min(0).max(5)),
+  sort: optional(z.string().max(30)),
+  lat: optional(z.coerce.number().min(-90).max(90)),
+  lng: optional(z.coerce.number().min(-180).max(180)),
+  radius: optional(z.coerce.number().positive().max(500)),
+  amenities: optional(z.string().max(200)),
+  date: optional(
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD').refine((d) => {
+        const t = Date.parse(`${d}T00:00:00Z`); // NaN for month 13 etc.; toISOString() would throw on that
+        return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+      }, 'date does not exist'),
+  ),
+  time: optional(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'time must be HH:MM (24-hour)')),
+  format: optional(z.string().max(30)),
+  page: optional(z.coerce.number().int().min(1).max(100000)),
+  limit: optional(z.coerce.number().int().min(1).max(100)),
+});
+
+const EARTH_RADIUS_KM = 6378.1;
+/** A near-me search is sorted in code, so it only looks at this many venues inside the radius. */
+const NEAR_ME_MAX_VENUES = 500;
+
 export const listVenues = asyncHandler(async (req: Request, res: Response) => {
-  const {
-    city,
-    minRating,
-    sort,
-    lat,
-    lng,
-    radius,
-    amenities,
-    date,
-    time,
-    format,
-    page = '1',
-    limit = '20',
-  } = req.query as Record<string, string>;
+  const q = listVenuesQuery.parse(req.query);
+  const { city, minRating, sort, lat, lng, radius, amenities, date, time, format } = q;
+  const page = q.page ?? 1;
+  const limit = q.limit ?? 20;
 
   const filter: Record<string, any> = { isApproved: true, status: 'active' };
 
   if (city) filter.city = searchRegex(city);
-  if (minRating) filter.avgRating = { $gte: parseFloat(minRating) };
+  if (minRating !== undefined) filter.avgRating = { $gte: minRating };
   if (amenities) filter.amenities = { $all: amenities.split(',') };
 
-  if (lat && lng && radius) {
-    filter.location = {
-      $near: {
-        $geometry: { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] },
-        $maxDistance: parseFloat(radius) * 1000,
-      },
-    };
+  // "Near me". $near cannot be used here: MongoDB refuses it inside countDocuments (every such request was a 500), so the
+  // radius is a $geoWithin filter and the nearest-first order is applied below.
+  const nearMe = lat !== undefined && lng !== undefined && radius !== undefined;
+  if (nearMe) {
+    filter.location = { $geoWithin: { $centerSphere: [[lng, lat], radius / EARTH_RADIUS_KM] } };
   }
 
   // Only the known pitch types are accepted: an arbitrary (or object-valued) query param must never reach the query.
@@ -86,14 +104,28 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
     price: { dayRate: 1 },
     newest: { createdAt: -1 },
   };
-  const sortOpt = sortMap[sort] ?? { createdAt: -1 };
+  const knownSort = sort && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : undefined;
+  const sortOpt = knownSort ?? { createdAt: -1 };
 
-  const skip = (parseInt(page) - 1) * parseInt(limit);
-  const [venues, total, favoriteIds] = await Promise.all([
-    Venue.find(filter).sort(sortOpt).skip(skip).limit(parseInt(limit)).lean(),
-    Venue.countDocuments(filter),
-    getOptionalFavoriteVenueIds(req),
-  ]);
+  const skip = (page - 1) * limit;
+  let venues: any[]; // plain (lean) venue documents
+  let total: number;
+  let favoriteIds: Set<string>;
+  if (nearMe && !knownSort) {
+    // Nearest first, which is what $near used to give.
+    const [inRadius, favs] = await Promise.all([Venue.find(filter).limit(NEAR_ME_MAX_VENUES).lean(), getOptionalFavoriteVenueIds(req)]);
+    const distance = (v: (typeof inRadius)[number]) => haversineKm(lat!, lng!, v.location.coordinates[1], v.location.coordinates[0]);
+    inRadius.sort((a, b) => distance(a) - distance(b));
+    total = inRadius.length;
+    venues = inRadius.slice(skip, skip + limit);
+    favoriteIds = favs;
+  } else {
+    [venues, total, favoriteIds] = await Promise.all([
+      Venue.find(filter).sort(sortOpt).skip(skip).limit(limit).lean(),
+      Venue.countDocuments(filter),
+      getOptionalFavoriteVenueIds(req),
+    ]);
+  }
 
   const upcoming = upcomingSlotFilter();
   // The next free slot of every venue on this page in ONE query (was one query per venue).
@@ -107,8 +139,8 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
     for (const s of firstSlots) nextByVenue.set(String(s._id), { date: s.date, startTime: s.startTime, endTime: s.endTime });
   }
 
-  const userLat = lat ? parseFloat(lat) : undefined;
-  const userLng = lng ? parseFloat(lng) : undefined;
+  const userLat = lat;
+  const userLng = lng;
 
   const enriched = venues.map((v) => {
     const nextAvailableSlot = nextByVenue.get(String(v._id));
@@ -125,7 +157,7 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
     };
   });
 
-  res.json(new ApiResponse(200, { venues: enriched, total, page: parseInt(page), limit: parseInt(limit) }));
+  res.json(new ApiResponse(200, { venues: enriched, total, page, limit }));
 });
 
 export const getVenue = asyncHandler(async (req: Request, res: Response) => {

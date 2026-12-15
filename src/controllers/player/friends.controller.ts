@@ -115,20 +115,24 @@ export const declineFriendRequest = asyncHandler(async (req: Request, res: Respo
 
 export const blockUser = asyncHandler(async (req: Request, res: Response) => {
   const targetId = req.params.userId;
+  if (!Types.ObjectId.isValid(targetId) || String(new Types.ObjectId(targetId)) !== targetId) throw new NotFoundError('User not found');
   if (targetId === req.user!._id.toString()) throw new ApiError(400, 'Cannot block yourself');
+  if (!(await User.exists({ _id: targetId }))) throw new NotFoundError('User not found');
 
   const ids = [req.user!._id, new Types.ObjectId(targetId)].sort((a, b) =>
     a.toString().localeCompare(b.toString())
   );
 
-  const friendship = await Friendship.findOneAndUpdate(
-    { participants: { $all: ids } },
-    {
-      $setOnInsert: { participants: ids, requestedBy: req.user!._id },
-      $set: { status: 'blocked', blockedBy: req.user!._id },
-    },
-    { upsert: true, returnDocument: 'after' }
-  );
+  // Look the relationship up first: an upsert on a `$all` filter cannot also set `participants` (MongoDB rejects the
+  // conflicting path), which made every block attempt fail with a 500.
+  let friendship = await Friendship.findOne({ participants: { $all: ids } });
+  if (!friendship) {
+    friendship = await Friendship.create({ participants: ids, requestedBy: req.user!._id, status: 'blocked', blockedBy: req.user!._id });
+  } else if (friendship.status !== 'blocked') {
+    friendship.status = 'blocked';
+    friendship.blockedBy = req.user!._id;
+    await friendship.save();
+  } // already blocked (by either side): nothing to change, and one side's block is never overwritten by the other
 
   res.json(new ApiResponse(200, { friendship }, 'User blocked'));
 });

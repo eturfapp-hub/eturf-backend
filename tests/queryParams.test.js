@@ -45,3 +45,14 @@ test('sanitizeInput clamps, normalises and rejects', () => {
   assert.equal(run({}, { x: { $gt: '' } }).err.statusCode, 400);
   assert.equal(run({ status: 'active' }).err, undefined);
 });
+
+test('NUL bytes are rejected everywhere (MongoDB refuses them in a regular expression, which was a 500)', () => {
+  const { hasNulByte } = require('../src/utils/queryParams');
+  assert.equal(hasNulByte('a\0b'), true);
+  assert.equal(hasNulByte({ a: ['ok', { b: 'x\0' }] }), true);
+  assert.equal(hasNulByte({ 'k\0ey': 'v' }), true);
+  assert.equal(hasNulByte({ a: 'fine', b: 1, c: null }), false);
+  assert.equal(run({ search: 'a\0b' }).err.statusCode, 400);
+  assert.equal(run({}, { name: 'a\0b' }).err.statusCode, 400);
+  assert.equal(searchRegex('a\0b').source, 'ab', 'the helper also drops NULs for callers that bypass the middleware');
+});
