@@ -7,7 +7,7 @@ export type StaffPermission =
   | 'manage_profile'   // Edit venue details, upload cover/gallery photos
   | 'manage_pitches'   // Create, update, or disable pitches
   | 'request_pricing'  // Submit price change requests for admin approval
-  | 'view_financials'  // View payout methods, schedule and report summaries
+  | 'view_financials'  // View revenue reports for the assigned venue (payouts stay owner-only)
   | 'manage_reviews'   // View and respond to player reviews
   | 'manage_promotions'; // Create/edit venue- and slot-scoped coupons
 

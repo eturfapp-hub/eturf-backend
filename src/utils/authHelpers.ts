@@ -44,6 +44,37 @@ export async function getEffectiveOwnerId(req: Request, venueId?: string): Promi
 }
 
 /**
+ * Venues whose financial figures (revenue reports) the caller may read (ET-043, decision D-10).
+ *
+ * - owner / admin: the venues they own (unchanged).
+ * - staff: ONLY venues where they hold an ACTIVE assignment carrying 'view_financials'. Staff with no such
+ *   assignment get 403, so a delegated staff member never sees the figures of venues they were not given.
+ * - any other role: 403.
+ */
+export async function getFinancialVenues(req: Request, select = '_id') {
+  if (!req.user) throw new ApiError(401, 'Unauthenticated');
+  const { role, _id } = req.user;
+
+  if (role === 'owner' || role === 'admin') {
+    return Venue.find({ ownerId: _id }).select(select).lean();
+  }
+  if (role === 'staff') {
+    const assignments = await StaffAssignment.find({
+      staffId: _id,
+      status: 'active',
+      permissions: 'view_financials',
+    })
+      .select('venueId')
+      .lean();
+    if (assignments.length === 0) {
+      throw new ApiError(403, "Access denied. Requires delegated permission: 'view_financials'");
+    }
+    return Venue.find({ _id: { $in: assignments.map((a) => a.venueId) } }).select(select).lean();
+  }
+  throw new ApiError(403, 'Access denied');
+}
+
+/**
  * Retrieves the StaffAssignment for a specific staff member and venue.
  * Returns null if no active assignment exists.
  */

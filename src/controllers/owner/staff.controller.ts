@@ -341,7 +341,7 @@ export const listAvailablePermissions = asyncHandler(async (_req: Request, res: 
     { key: 'manage_profile', label: 'Manage Venue Profile', description: 'Edit venue details, description, address, and upload photos.' },
     { key: 'manage_pitches', label: 'Manage Pitches', description: 'Create, update, or deactivate playing fields.' },
     { key: 'request_pricing', label: 'Request Pricing Changes', description: 'Submit hourly rate adjustment requests for admin approval.' },
-    { key: 'view_financials', label: 'View Financials', description: 'View payout methods, settlement schedule, and earnings reports.' },
+    { key: 'view_financials', label: 'View Financials', description: 'View revenue reports for this venue. Payout methods and withdrawals stay owner-only.' },
     { key: 'manage_reviews', label: 'Manage Reviews', description: 'View and respond to player reviews.' },
   ];
   res.json(new ApiResponse(200, { permissions }));

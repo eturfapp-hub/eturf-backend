@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
 import { Booking } from '../../models/Booking.model';
-import { Venue } from '../../models/Venue.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { getFinancialVenues } from '../../utils/authHelpers';
 import { DHAKA_TZ, dhakaDayOfWeek, dhakaDaysAgoStart } from '../../utils/dhakaTime';
 
 
@@ -17,9 +16,7 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
   const period = (req.query.period as string) ?? 'week';
   const days = period === 'month' ? 30 : 7;
 
-  // getEffectiveOwnerId is now async
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
+  const myVenues = await getFinancialVenues(req);
   const venueIds = myVenues.map((v) => v._id);
 
   const currentStart = daysAgo(days);
@@ -69,8 +66,7 @@ export const getReportSummary = asyncHandler(async (req: Request, res: Response)
 });
 
 export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).lean();
+  const myVenues = await getFinancialVenues(req);
   const venueIds = myVenues.map((v) => v._id);
 
   const weekStart = dhakaDaysAgoStart(6);
@@ -107,8 +103,7 @@ export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const getTopGrounds = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).lean();
+  const myVenues = await getFinancialVenues(req, '_id name coverImage avgRating');
   const venueIds = myVenues.map((v) => v._id);
 
   const stats = await Booking.aggregate([
@@ -146,8 +141,7 @@ export const getTopGrounds = asyncHandler(async (req: Request, res: Response) =>
 
 export const getTransactions = asyncHandler(async (req: Request, res: Response) => {
   const { page = '1', limit = '20' } = req.query as Record<string, string>;
-  const ownerId = await getEffectiveOwnerId(req);
-  const myVenues = await Venue.find({ ownerId }).select('_id').lean();
+  const myVenues = await getFinancialVenues(req);
   const venueIds = myVenues.map((v) => v._id);
 
   const skip = (parseInt(page) - 1) * parseInt(limit);
