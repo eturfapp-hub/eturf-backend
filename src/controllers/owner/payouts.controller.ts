@@ -7,7 +7,8 @@ import { Booking } from '../../models/Booking.model';
 import { User } from '../../models/User.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { NotFoundError } from '../../utils/ApiError';
+import { ApiError, NotFoundError } from '../../utils/ApiError';
+import { nanoid } from 'nanoid';
 
 const bankSchema = z.object({
   bankName: z.string().min(2),
@@ -91,49 +92,66 @@ export const setDefaultPayoutMethod = asyncHandler(async (req: Request, res: Res
   res.json(new ApiResponse(200, { method }, 'Default payout method updated'));
 });
 
-export const getPayoutSchedule = asyncHandler(async (_req: Request, res: Response) => {
-  res.json(new ApiResponse(200, {
-    schedule: 'Weekly',
-    nextPayout: 'Every Sunday at 11:59 PM',
-    minimumAmount: 500,
-    processingDays: '1-3 business days',
-  }));
-});
+const MIN_PAYOUT_AMOUNT = 500;
 
-
-export const getPayoutBalance = asyncHandler(async (req: Request, res: Response) => {
-  const ownerId = req.user!._id;
-  const venues = await Venue.find({ ownerId }).select('_id name').lean();
-  const venueIds = venues.map((v) => v._id);
-
-  const bookings = await Booking.find({
-    venueId: { $in: venueIds },
-    status: { $in: ['confirmed', 'completed'] },
-  }).lean();
-
-  const totalBookingRevenue = bookings.reduce((sum, b) => sum + (b.totalAmount || 0), 0);
-  const platformCommissionRate = 0.15;
-  const netRevenue = Math.round(totalBookingRevenue * (1 - platformCommissionRate));
-
-  const existingPayouts = await Payout.find({ ownerId }).lean();
-  const totalSettled = existingPayouts
-    .filter((p) => p.status === 'disbursed')
-    .reduce((sum, p) => sum + p.netPayoutAmount, 0);
-  const totalProcessing = existingPayouts
-    .filter((p) => p.status === 'queued' || p.status === 'unpaid')
-    .reduce((sum, p) => sum + p.netPayoutAmount, 0);
-
-  const calculatedAvailable = netRevenue - totalSettled - totalProcessing;
-  const availableBalance = calculatedAvailable > 0 ? calculatedAvailable : Math.max(0, 125000 - totalProcessing - totalSettled);
-
+/**
+ * Settlement terms shown to owners. Only facts we actually store are returned: the
+ * cycle comes from the owner's default payout method; nothing else is invented.
+ */
+export const getPayoutSchedule = asyncHandler(async (req: Request, res: Response) => {
+  const method = await PayoutMethod.findOne({ ownerId: req.user!._id, isDefault: true }).select('settlementCycle').lean();
   res.json(
     new ApiResponse(200, {
-      availableBalance,
-      totalSettled,
-      totalProcessing,
-      currency: 'BDT',
+      schedule: method?.settlementCycle ?? null,
+      nextPayout: null,
+      minimumAmount: MIN_PAYOUT_AMOUNT,
+      processingDays: null,
     })
   );
+});
+
+/**
+ * Real balance for an owner, derived only from stored booking amounts:
+ *  - eligible = completed, paid, online bookings on the owner's venues not yet settled
+ *    (no payoutId); their stored ownerPayout is what the owner is owed.
+ *  - requested = payout requests (status 'unpaid') awaiting admin action.
+ *  - available = eligible - requested (never negative).
+ * Bookings already settled into a queued/disbursed payout carry a payoutId and are
+ * excluded from `eligible`.
+ */
+export async function computeOwnerBalance(ownerId: unknown) {
+  const venueIds = await Venue.find({ ownerId }).distinct('_id');
+  const [eligibleAgg, payouts] = await Promise.all([
+    Booking.aggregate([
+      {
+        $match: {
+          venueId: { $in: venueIds },
+          status: 'completed',
+          paymentStatus: 'paid',
+          isManual: { $ne: true },
+          paymentMethod: { $ne: 'cash' },
+          payoutId: { $exists: false },
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
+    ]),
+    Payout.find({ ownerId }).select('status netPayoutAmount').lean(),
+  ]);
+  const eligible: number = eligibleAgg[0]?.total ?? 0;
+  const sum = (s: string) => payouts.filter((p) => p.status === s).reduce((t, p) => t + p.netPayoutAmount, 0);
+  const requested = sum('unpaid');
+  return {
+    eligible,
+    availableBalance: Math.max(0, eligible - requested),
+    totalSettled: sum('disbursed'),
+    totalProcessing: sum('queued') + requested,
+    requested,
+  };
+}
+
+export const getPayoutBalance = asyncHandler(async (req: Request, res: Response) => {
+  const { availableBalance, totalSettled, totalProcessing } = await computeOwnerBalance(req.user!._id);
+  res.json(new ApiResponse(200, { availableBalance, totalSettled, totalProcessing, currency: 'BDT' }));
 });
 
 export const getPayoutHistory = asyncHandler(async (req: Request, res: Response) => {
@@ -154,47 +172,68 @@ export const getPayoutHistory = asyncHandler(async (req: Request, res: Response)
 });
 
 const requestPayoutSchema = z.object({
-  amount: z.number().min(500),
+  amount: z.number().int().min(MIN_PAYOUT_AMOUNT),
+  // Must identify one of the owner's own verified payout methods (account number / MFS phone).
   destination: z.string().min(2),
-  method: z.string().min(2),
-  notes: z.string().optional(),
+  method: z.string().min(2).optional(),
+  notes: z.string().max(500).optional(),
 });
 
+/**
+ * Owner asks for a payout. Creates a pending request (status 'unpaid') for admin review:
+ * the amount is capped by the server-computed balance and the destination must be one of
+ * the owner's verified payout methods. The destination details are copied from our records,
+ * never from the request.
+ */
 export const requestPayout = asyncHandler(async (req: Request, res: Response) => {
   const body = requestPayoutSchema.parse(req.body);
   const ownerId = req.user!._id;
-  const user = await User.findById(ownerId).lean();
 
-  const venue = await Venue.findOne({ ownerId }).select('name').lean();
-  const venueName = venue?.name || 'Turf Complex';
+  const methods = await PayoutMethod.find({ ownerId, isActive: true, verificationStatus: 'verified' }).lean();
+  const method = methods.find((m) => body.destination === m.accountNumber || body.destination === m.mfsPhone);
+  if (!method) throw new ApiError(400, 'Destination must be one of your verified payout methods');
 
-  const payoutRef = `PO-${Date.now().toString().slice(-6)}`;
+  const { availableBalance } = await computeOwnerBalance(ownerId);
+  if (body.amount > availableBalance) {
+    throw new ApiError(409, 'Requested amount exceeds your available balance', [], 'INSUFFICIENT_BALANCE');
+  }
+
+  const user = await User.findById(ownerId).select('name phone').lean();
+  const venues = await Venue.find({ ownerId }).select('name').lean();
+  const payoutRef = `PO-${nanoid(8).toUpperCase()}`;
 
   const newPayout = await Payout.create({
     payoutRef,
     ownerId,
     ownerName: user?.name || 'Owner',
-    ownerPhone: user?.phone || '01700000000',
-    venueName,
+    ownerPhone: user?.phone || undefined,
+    venueName: venues.length === 1 ? venues[0].name : `${venues.length} venues`,
     period: new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
-    totalBookings: 1,
+    totalBookings: 0,
     grossBookingValue: body.amount,
     platformCommission: 0,
     netPayoutAmount: body.amount,
     payoutMethod: {
-      type: body.method,
-      accountNumber: body.destination,
+      type: method.type,
+      accountNumber: String(method.type === 'bank' ? method.accountNumber : method.mfsPhone || method.accountNumber),
     },
     status: 'unpaid',
     calculatedAt: new Date(),
   });
 
+  // Concurrent requests could each pass the check above; re-check and back out if overshot.
+  const after = await computeOwnerBalance(ownerId);
+  if (after.requested > after.eligible) {
+    await Payout.deleteOne({ _id: newPayout._id });
+    throw new ApiError(409, 'Requested amount exceeds your available balance', [], 'INSUFFICIENT_BALANCE');
+  }
+
   const transaction = {
     id: newPayout._id.toString(),
     reference: payoutRef,
     amount: body.amount,
-    method: body.method,
-    destination: body.destination,
+    method: method.type,
+    destination: newPayout.payoutMethod.accountNumber,
     status: 'pending',
     createdAt: newPayout.createdAt.toISOString(),
     notes: body.notes,
