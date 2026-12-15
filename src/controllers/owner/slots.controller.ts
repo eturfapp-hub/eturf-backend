@@ -1,14 +1,14 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { isValidObjectId } from 'mongoose';
 import { Slot } from '../../models/Slot.model';
 import { Pitch } from '../../models/Pitch.model';
-import { Venue } from '../../models/Venue.model';
 import { generateSlotsBulk } from '../../services/slot.service';
 import { emitSlotUpdate } from '../../socket/slot.socket';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
-import { ApiError, NotFoundError } from '../../utils/ApiError';
-import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { ApiError, ConflictError, NotFoundError } from '../../utils/ApiError';
+import { assertVenueAccess } from '../../utils/authHelpers';
 
 
 const createSlotSchema = z.object({
@@ -35,9 +35,7 @@ export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) =
   const { venueId, date, pitchId } = req.query as { venueId?: string; date?: string; pitchId?: string };
   if (!venueId || !date) throw new ApiError(400, 'venueId and date required');
 
-  const ownerId = await getEffectiveOwnerId(req, venueId);
-  const venue = await Venue.findOne({ _id: venueId, ownerId }).lean();
-  if (!venue) throw new NotFoundError('Venue not found');
+  await assertVenueAccess(req, venueId);
 
   const filter: Record<string, any> = { venueId, date };
   if (pitchId) filter.pitchId = pitchId;
@@ -54,14 +52,25 @@ export const listOwnerSlots = asyncHandler(async (req: Request, res: Response) =
 export const createSlot = asyncHandler(async (req: Request, res: Response) => {
   const body = createSlotSchema.parse(req.body);
 
-  const pitch = await Pitch.findById(body.pitchId).lean();
+  await assertVenueAccess(req, body.venueId);
+
+  // The pitch must belong to the authorised venue (no cross-venue slot creation)
+  const pitch = await Pitch.findOne({ _id: body.pitchId, venueId: body.venueId }).lean();
   if (!pitch) throw new NotFoundError('Pitch not found');
 
   const startH = parseInt(body.startTime.split(':')[0], 10);
   const config = await (await import('../../models/PlatformConfig.model')).PlatformConfig.findOne().lean();
   const isNightRate = startH >= (config?.nightRateStartHour ?? 18);
 
-  const slot = await Slot.create({ ...body, isNightRate, status: 'available' });
+  let slot;
+  try {
+    slot = await Slot.create({ ...body, isNightRate, status: 'available' });
+  } catch (err: any) {
+    if (err?.code === 11000) {
+      throw new ConflictError('SLOT_EXISTS', 'A slot already exists for this pitch, date and start time');
+    }
+    throw err;
+  }
   emitSlotUpdate(body.venueId, slot._id.toString(), 'available', body.date);
   res.status(201).json(new ApiResponse(201, { slot }));
 });
@@ -69,30 +78,62 @@ export const createSlot = asyncHandler(async (req: Request, res: Response) => {
 export const createBulkSlots = asyncHandler(async (req: Request, res: Response) => {
   const body = bulkSchema.parse(req.body);
 
-  const ownerId = await getEffectiveOwnerId(req, body.venueId);
-  const venue = await Venue.findOne({ _id: body.venueId, ownerId }).lean();
-  if (!venue) throw new NotFoundError('Venue not found');
+  await assertVenueAccess(req, body.venueId);
+
+  const pitch = await Pitch.findOne({ _id: body.pitchId, venueId: body.venueId }).lean();
+  if (!pitch) throw new NotFoundError('Pitch not found');
 
   const created = await generateSlotsBulk(body);
   res.status(201).json(new ApiResponse(201, { created }, `${created} slots generated`));
 });
 
-export const updateSlot = asyncHandler(async (req: Request, res: Response) => {
-  const { price, status } = req.body as { price?: number; status?: string };
-  const update: Record<string, any> = {};
-  if (price !== undefined) update.price = price;
-  if (status !== undefined) update.status = status;
+const updateSlotSchema = z
+  .object({
+    price: z.number().positive().optional(),
+    // Owners may only open/close a free slot. 'booked'/'reserved' are set by the booking flow only.
+    status: z.enum(['available', 'inactive']).optional(),
+  })
+  .refine((v) => v.price !== undefined || v.status !== undefined, { message: 'price or status is required' });
 
-  const slot = await Slot.findByIdAndUpdate(req.params.slotId, update, { new: true });
+/** Loads a slot and authorises the caller against the slot's venue. Unknown or foreign slots answer 404. */
+async function loadAuthorisedSlot(req: Request, slotId: string) {
+  if (!isValidObjectId(slotId)) throw new NotFoundError('Slot not found');
+  const slot = await Slot.findById(slotId);
   if (!slot) throw new NotFoundError('Slot not found');
+  try {
+    await assertVenueAccess(req, slot.venueId.toString());
+  } catch (err) {
+    if (err instanceof NotFoundError) throw new NotFoundError('Slot not found');
+    throw err;
+  }
+  return slot;
+}
+
+function assertSlotEditable(slot: { status: string }) {
+  if (slot.status === 'booked' || slot.status === 'reserved') {
+    throw new ConflictError('SLOT_IN_USE', 'This slot has a booking or active reservation and cannot be changed');
+  }
+}
+
+export const updateSlot = asyncHandler(async (req: Request, res: Response) => {
+  const body = updateSlotSchema.parse(req.body);
+
+  const slot = await loadAuthorisedSlot(req, req.params.slotId);
+  assertSlotEditable(slot);
+
+  if (body.price !== undefined) slot.price = body.price;
+  if (body.status !== undefined) slot.status = body.status;
+  await slot.save();
 
   emitSlotUpdate(slot.venueId.toString(), slot._id.toString(), slot.status, slot.date);
   res.json(new ApiResponse(200, { slot }));
 });
 
 export const deleteSlot = asyncHandler(async (req: Request, res: Response) => {
-  const slot = await Slot.findByIdAndDelete(req.params.slotId);
-  if (!slot) throw new NotFoundError('Slot not found');
+  const slot = await loadAuthorisedSlot(req, req.params.slotId);
+  assertSlotEditable(slot);
+
+  await slot.deleteOne();
   emitSlotUpdate(slot.venueId.toString(), slot._id.toString(), 'deleted', slot.date);
   res.json(new ApiResponse(200, null, 'Slot deleted'));
 });

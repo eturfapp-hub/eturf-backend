@@ -1,14 +1,19 @@
 import { Request } from 'express';
+import { isValidObjectId } from 'mongoose';
 import { Venue } from '../models/Venue.model';
-import { StaffAssignment } from '../models/StaffAssignment.model';
+import { Booking } from '../models/Booking.model';
+import { StaffAssignment, StaffPermission } from '../models/StaffAssignment.model';
+import { ApiError, NotFoundError } from './ApiError';
 
 /**
  * Returns the effective Owner ID for a Mongoose query.
  *
  * - For Owners/Admins: returns their own `_id` (they are the owner).
- * - For Staff: looks up the StaffAssignment for the given venueId and returns
- *   the `invitedBy` field (the owner who invited this staff member).
- *   Falls back to the venue's own `ownerId` if assignment not found.
+ * - For Staff: requires an ACTIVE StaffAssignment for the given venueId and
+ *   returns the `invitedBy` field (the owner who invited this staff member).
+ *   Staff without an active assignment for that venue are rejected (403) —
+ *   there is deliberately NO fallback to the venue's real owner, which would
+ *   let unassigned/revoked staff act as the owner.
  *
  * This function is async because staff resolution requires a DB lookup.
  *
@@ -21,7 +26,6 @@ export async function getEffectiveOwnerId(req: Request, venueId?: string): Promi
   const { role, _id } = req.user;
 
   if (role === 'staff' && venueId) {
-    // Look up the StaffAssignment to find who the owner is for this venue
     const assignment = await StaffAssignment.findOne({
       staffId: _id,
       venueId,
@@ -30,13 +34,10 @@ export async function getEffectiveOwnerId(req: Request, venueId?: string): Promi
       .select('invitedBy')
       .lean();
 
-    if (assignment?.invitedBy) {
-      return assignment.invitedBy.toString();
+    if (!assignment?.invitedBy) {
+      throw new ApiError(403, 'You do not have an active assignment for this venue');
     }
-
-    // Fallback: resolve ownerId directly from the Venue document
-    const venue = await Venue.findById(venueId).select('ownerId').lean();
-    return venue?.ownerId?.toString() ?? '';
+    return assignment.invitedBy.toString();
   }
 
   return _id.toString();
@@ -48,4 +49,78 @@ export async function getEffectiveOwnerId(req: Request, venueId?: string): Promi
  */
 export async function getStaffVenueAssignment(staffId: string, venueId: string) {
   return StaffAssignment.findOne({ staffId, venueId, status: 'active' }).lean();
+}
+
+/**
+ * Authorises the caller to operate on a specific venue and returns it.
+ *
+ * - admin: any existing venue.
+ * - owner: only a venue whose `ownerId` is the caller. Anything else answers
+ *   404 (not 403) so venue ids of other owners cannot be probed.
+ * - staff: requires an ACTIVE StaffAssignment for that venue, and, if given,
+ *   the delegated `permission`.
+ * - any other role: 403.
+ *
+ * Every owner/staff endpoint that takes a venueId, slotId or bookingId from
+ * the client must go through this (or assertBookingAccess).
+ */
+export async function assertVenueAccess(
+  req: Request,
+  venueId: unknown,
+  permission?: StaffPermission
+) {
+  if (!req.user) throw new ApiError(401, 'Unauthenticated');
+  if (typeof venueId !== 'string' && !(venueId && isValidObjectId(venueId))) {
+    throw new NotFoundError('Venue not found');
+  }
+  const id = String(venueId);
+  if (!isValidObjectId(id)) throw new NotFoundError('Venue not found');
+
+  const venue = await Venue.findById(id).lean();
+  if (!venue) throw new NotFoundError('Venue not found');
+
+  const { role, _id } = req.user;
+
+  if (role === 'admin') return venue;
+
+  if (role === 'owner') {
+    if (venue.ownerId?.toString() !== _id.toString()) throw new NotFoundError('Venue not found');
+    return venue;
+  }
+
+  if (role === 'staff') {
+    const assignment = await StaffAssignment.findOne({
+      staffId: _id,
+      venueId: id,
+      status: 'active',
+    }).lean();
+    if (!assignment) throw new ApiError(403, 'You do not have an active assignment for this venue');
+    if (permission && !assignment.permissions.includes(permission)) {
+      throw new ApiError(403, `Access denied. Requires delegated permission: '${permission}'`);
+    }
+    return venue;
+  }
+
+  throw new ApiError(403, 'Access denied');
+}
+
+/**
+ * Loads a booking by id and authorises the caller against the booking's venue.
+ * Returns a non-lean Mongoose document so callers may modify and save it.
+ * A booking the caller may not manage answers 404.
+ */
+export async function assertBookingAccess(req: Request, bookingId: unknown) {
+  if (typeof bookingId !== 'string' || !isValidObjectId(bookingId)) {
+    throw new NotFoundError('Booking not found');
+  }
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new NotFoundError('Booking not found');
+
+  try {
+    await assertVenueAccess(req, booking.venueId.toString());
+  } catch (err) {
+    if (err instanceof NotFoundError) throw new NotFoundError('Booking not found');
+    throw err;
+  }
+  return booking;
 }

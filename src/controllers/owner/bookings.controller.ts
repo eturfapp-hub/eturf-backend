@@ -9,7 +9,7 @@ import { sendNotification } from '../../services/notification.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
-import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { getEffectiveOwnerId, assertVenueAccess, assertBookingAccess } from '../../utils/authHelpers';
 
 
 const manualBookingSchema = z.object({
@@ -72,9 +72,7 @@ export const listOwnerBookings = asyncHandler(async (req: Request, res: Response
 export const createManualBooking = asyncHandler(async (req: Request, res: Response) => {
   const body = manualBookingSchema.parse(req.body);
 
-  const effectiveOwnerId = await getEffectiveOwnerId(req, body.venueId);
-  const venue = await Venue.findOne({ _id: body.venueId, ownerId: effectiveOwnerId }).lean();
-  if (!venue) throw new NotFoundError('Venue not found');
+  const venue = await assertVenueAccess(req, body.venueId);
 
   const isAllPitches = body.pitchId === 'all';
   let pitch: any = null;
@@ -86,7 +84,7 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     pitch = { _id: venuePitches[0]._id, name: 'All Pitches' };
     targetPitches = venuePitches.map((p) => p._id as Types.ObjectId);
   } else {
-    pitch = await Pitch.findById(body.pitchId).lean();
+    pitch = await Pitch.findOne({ _id: body.pitchId, venueId: venue._id }).lean();
     if (!pitch) throw new NotFoundError('Pitch not found');
     targetPitches = [pitch._id as Types.ObjectId];
   }
@@ -207,16 +205,22 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
 });
 
 export const getBookingReceipt = asyncHandler(async (req: Request, res: Response) => {
-  const booking = await Booking.findById(req.params.bookingId).populate('playerId', 'name email phone avatarUrl').lean();
+  // Authorises against the booking's venue; foreign bookings answer 404.
+  const access = await assertBookingAccess(req, req.params.bookingId);
+  const booking = await Booking.findById(access._id).populate('playerId', 'name email phone avatarUrl').lean();
   if (!booking) throw new NotFoundError('Booking not found');
   res.json(new ApiResponse(200, { booking }));
 });
 
+const notifySchema = z.object({
+  title: z.string().trim().min(1).max(100).optional(),
+  message: z.string().trim().min(1).max(500).optional(),
+});
+
 export const notifyPlayer = asyncHandler(async (req: Request, res: Response) => {
   const { bookingId } = req.params;
-  const { title, message } = req.body as { title?: string; message?: string };
-  const booking = await Booking.findById(bookingId).lean();
-  if (!booking) throw new NotFoundError('Booking not found');
+  const { title, message } = notifySchema.parse(req.body ?? {});
+  const booking = await assertBookingAccess(req, bookingId);
 
   await sendNotification(
     booking.playerId,
@@ -229,12 +233,32 @@ export const notifyPlayer = asyncHandler(async (req: Request, res: Response) => 
   res.json(new ApiResponse(200, null, 'Notification sent to player'));
 });
 
+const updateStatusSchema = z
+  .object({
+    status: z.enum(['confirmed', 'completed', 'cancelled']).optional(),
+    // 'refunded' is only ever set by the refund flow, never by an owner.
+    paymentStatus: z.enum(['unpaid', 'paid']).optional(),
+  })
+  .refine((v) => v.status !== undefined || v.paymentStatus !== undefined, {
+    message: 'status or paymentStatus is required',
+  });
+
 export const updateBookingStatus = asyncHandler(async (req: Request, res: Response) => {
   const { bookingId } = req.params;
-  const { status, paymentStatus } = req.body as { status?: string; paymentStatus?: string };
+  const { status, paymentStatus } = updateStatusSchema.parse(req.body ?? {});
 
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw new NotFoundError('Booking not found');
+  const booking = await assertBookingAccess(req, bookingId);
+
+  // Terminal states cannot be revived or rewritten (e.g. a cancelled booking re-confirmed).
+  if (booking.status === 'cancelled') {
+    throw new ConflictError('BOOKING_CLOSED', 'A cancelled booking cannot be modified');
+  }
+  if (booking.status === 'completed' && status && status !== 'completed') {
+    throw new ConflictError('BOOKING_CLOSED', 'A completed booking cannot change status');
+  }
+  if (booking.paymentStatus === 'refunded' && paymentStatus) {
+    throw new ConflictError('BOOKING_REFUNDED', 'The payment status of a refunded booking cannot be changed');
+  }
 
   if (booking.category === 'maintenance') {
     if (status === 'completed' || paymentStatus === 'paid') {
@@ -242,8 +266,8 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
     }
   }
 
-  if (status) booking.status = status as any;
-  if (paymentStatus) booking.paymentStatus = paymentStatus as any;
+  if (status) booking.status = status;
+  if (paymentStatus) booking.paymentStatus = paymentStatus;
   await booking.save();
 
   if (status === 'completed' || status === 'confirmed') {
