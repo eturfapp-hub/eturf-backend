@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { User, IUser } from '../models/User.model';
 import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
+import { issueSession } from './session.service';
 import {
   decryptTotpSecret,
   isTotpConfigured,
@@ -16,7 +17,6 @@ import {
  * verifyAuthToken refuses any admin token that lacks the 'totp' marker.
  */
 export const ADMIN_CHALLENGE_TTL_SECONDS = 5 * 60;
-export const ADMIN_SESSION_EXPIRY = '8h';
 export const ADMIN_TOTP_MAX_ATTEMPTS = 5;
 export const ADMIN_TOTP_LOCK_MS = 15 * 60 * 1000;
 const CHALLENGE_PURPOSE = 'admin-2fa';
@@ -40,7 +40,7 @@ export async function startAdminChallenge(user: Pick<IUser, '_id'>) {
 
 function readChallenge(token: string): string {
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { purpose?: string; uid?: string };
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as { purpose?: string; uid?: string };
     if (decoded.purpose !== CHALLENGE_PURPOSE || !decoded.uid) throw INVALID();
     return decoded.uid;
   } catch {
@@ -48,12 +48,12 @@ function readChallenge(token: string): string {
   }
 }
 
-export function signAdminSessionToken(user: Pick<IUser, '_id' | 'role' | 'email'>): string {
-  return jwt.sign(
-    { userId: user._id, role: user.role, email: user.email, amr: ['otp', 'totp'] },
-    env.JWT_SECRET,
-    { expiresIn: ADMIN_SESSION_EXPIRY }
-  );
+export const ADMIN_SESSION_SECONDS = 8 * 60 * 60;
+
+/** Admin session: revocable server-side, not refreshable (a new sign-in with the second factor is required). */
+export async function issueAdminSession(user: Pick<IUser, '_id' | 'role' | 'email'>): Promise<string> {
+  const session = await issueSession(user, { refreshable: false, amr: ['otp', 'totp'], absoluteTtlSeconds: ADMIN_SESSION_SECONDS });
+  return session.token;
 }
 
 /**
@@ -109,5 +109,5 @@ export async function completeAdminTotpLogin(challengeToken: string, code: strin
 
   const user = await User.findById(userId).lean();
   if (!user) throw INVALID();
-  return { user, token: signAdminSessionToken(user as unknown as IUser), role: user.role };
+  return { user, token: await issueAdminSession(user as unknown as IUser), role: user.role };
 }

@@ -27,7 +27,9 @@ const { dhakaDateStr, addDaysToDateStr } = require('../../src/utils/dhakaTime');
 const dbName = `eturf_http_${Date.now()}`;
 const col = (n) => mongoose.connection.collection(n);
 const oid = () => new mongoose.Types.ObjectId();
-const tokenFor = (userId, role) => jwt.sign({ userId: String(userId), role }, process.env.JWT_SECRET, { expiresIn: '1h' });
+const { issueSession } = require('../../src/services/session.service');
+// A real server-side session + access token (tokens without a live session are rejected).
+const tokenFor = async (userId, role, opts = {}) => (await issueSession({ _id: userId, role, email: `${userId}@x.test` }, opts)).token;
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
 test.before(async () => { await mongoose.connect(uri, { dbName }); await Promise.all(Object.values(mongoose.models).map((m) => m.init())); });
@@ -39,7 +41,7 @@ async function seedOwnerWithSlot() {
   await col('venues').insertOne({ _id: venueId, ownerId, name: 'Alpha Turf', address: 'x', status: 'active', isApproved: true });
   await col('pitches').insertOne({ _id: pitchId, venueId, name: 'P1' });
   await col('slots').insertOne({ _id: slotId, pitchId, venueId, date: addDaysToDateStr(dhakaDateStr(), 10), startTime: '10:00', endTime: '11:00', price: 1000, status: 'available' });
-  return { ownerId, venueId, pitchId, slotId, token: tokenFor(ownerId, 'owner') };
+  return { ownerId, venueId, pitchId, slotId, token: await tokenFor(ownerId, 'owner') };
 }
 async function loginPlayer(email) {
   const code = await otp.issueOtp({ email }, 0);
@@ -59,7 +61,7 @@ test('protected routes refuse missing, malformed and forged tokens', async () =>
   assert.equal((await request(app).get('/api/v1/bookings').set(auth('not-a-token'))).status, 401);
   const forged = jwt.sign({ userId: String(oid()), role: 'admin' }, 'some-other-secret');
   assert.equal((await request(app).get('/api/v1/bookings').set(auth(forged))).status, 401);
-  const unknownUser = tokenFor(oid(), 'player');
+  const unknownUser = await tokenFor(oid(), 'player');
   assert.equal((await request(app).get('/api/v1/bookings').set(auth(unknownUser))).status, 401);
 });
 
@@ -127,7 +129,7 @@ test('owners can only touch their own venue slots over HTTP (foreign slot answer
 test('an admin token without the second factor is refused with ADMIN_2FA_REQUIRED', async () => {
   const adminId = oid();
   await col('users').insertOne({ _id: adminId, name: 'A', role: 'admin', status: 'active', email: `${adminId}@x.test`, referralCode: String(adminId) });
-  const res = await request(app).get('/api/v1/admin/dashboard').set(auth(tokenFor(adminId, 'admin')));
+  const res = await request(app).get('/api/v1/admin/dashboard').set(auth(await tokenFor(adminId, 'admin', { refreshable: false, amr: ['otp'] })));
   assert.equal(res.status, 401);
   assert.equal(res.body.code, 'ADMIN_2FA_REQUIRED');
 });
@@ -179,4 +181,94 @@ test('ET-038: owner booking search with a hostile pattern is safe', async () => 
   const s = await seedOwnerWithSlot();
   const res = await request(app).get('/api/v1/owner/bookings').query({ search: '(a+)+$' }).set(auth(s.token));
   assert.equal(res.status, 200, JSON.stringify(res.body));
+});
+
+// ---------------------------------------------------------------------------------------------
+// ET-037: server-side sessions, refresh-token rotation, revocation
+// ---------------------------------------------------------------------------------------------
+async function loginFull(email) {
+  const code = await otp.issueOtp({ email }, 0);
+  const res = await request(app).post('/api/v1/auth/verify-otp').send({ email, otp: code, targetApp: 'player' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return res.body.data;
+}
+const { Session } = require('../../src/models/Session.model');
+
+test('ET-037: login returns a short-lived access token plus a refresh token, and only a hash is stored', async () => {
+  const d = await loginFull('sess1@example.test');
+  assert.ok(d.token && d.refreshToken && d.expiresIn === 3600);
+  const [sid, secret] = d.refreshToken.split('.');
+  const row = await col('sessions').findOne({ _id: new mongoose.Types.ObjectId(sid) });
+  assert.ok(row && row.refreshHash && row.refreshHash !== secret, 'refresh secret must not be stored in clear');
+  assert.equal(JSON.stringify(row).includes(secret), false);
+});
+
+test('ET-037: refresh rotates the token; replaying the old one is a race first, theft later (kills the session)', async () => {
+  const d = await loginFull('sess2@example.test');
+  const r1 = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: d.refreshToken });
+  assert.equal(r1.status, 200, JSON.stringify(r1.body));
+  assert.notEqual(r1.body.data.refreshToken, d.refreshToken);
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(r1.body.data.token))).status, 200);
+  // immediate replay of the old token: treated as a client race, session survives
+  const race = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: d.refreshToken });
+  assert.equal(race.status, 401);
+  assert.equal(race.body.code, 'REFRESH_RACE');
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(r1.body.data.token))).status, 200);
+  // replay after the race window: the whole session is revoked, including the newest tokens
+  const sid = d.refreshToken.split('.')[0];
+  await Session.updateOne({ _id: sid }, { $set: { rotatedAt: new Date(Date.now() - 60_000) } });
+  const reuse = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: d.refreshToken });
+  assert.equal(reuse.status, 401);
+  assert.equal(reuse.body.code, 'REFRESH_REUSED');
+  const dead = await request(app).get('/api/v1/bookings').set(auth(r1.body.data.token));
+  assert.equal(dead.status, 401);
+  assert.equal(dead.body.code, 'SESSION_REVOKED');
+  assert.equal((await request(app).post('/api/v1/auth/refresh').send({ refreshToken: r1.body.data.refreshToken })).status, 401);
+});
+
+test('ET-037: logout kills the access token and the refresh token immediately', async () => {
+  const d = await loginFull('sess3@example.test');
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(d.token))).status, 200);
+  assert.equal((await request(app).post('/api/v1/auth/logout').set(auth(d.token))).status, 200);
+  const after = await request(app).get('/api/v1/bookings').set(auth(d.token));
+  assert.equal(after.status, 401);
+  assert.equal(after.body.code, 'SESSION_REVOKED');
+  assert.equal((await request(app).post('/api/v1/auth/refresh').send({ refreshToken: d.refreshToken })).status, 401);
+});
+
+test('ET-037: forged, alg-confused and step-up tokens are refused; malformed refresh tokens are 400/401', async () => {
+  const d = await loginFull('sess4@example.test');
+  const claims = jwt.decode(d.token);
+  const hs512 = jwt.sign({ userId: claims.userId, role: claims.role, sid: claims.sid }, process.env.JWT_SECRET, { algorithm: 'HS512' });
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(hs512))).status, 401);
+  const none = `${Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify({ userId: claims.userId, role: 'admin', sid: claims.sid })).toString('base64url')}.`;
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(none))).status, 401);
+  const stepUp = jwt.sign({ purpose: 'admin-2fa', uid: claims.userId, userId: claims.userId, role: 'player', sid: claims.sid }, process.env.JWT_SECRET, { expiresIn: 60 });
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(stepUp))).status, 401);
+  const expired = jwt.sign({ userId: claims.userId, role: 'player', sid: claims.sid }, process.env.JWT_SECRET, { expiresIn: -5 });
+  const exp = await request(app).get('/api/v1/bookings').set(auth(expired));
+  assert.equal(exp.status, 401);
+  assert.equal(exp.body.code, 'TOKEN_EXPIRED');
+  assert.equal((await request(app).post('/api/v1/auth/refresh').send({})).status, 400);
+  assert.equal((await request(app).post('/api/v1/auth/refresh').send({ refreshToken: 'x'.repeat(40) })).status, 401);
+  assert.equal((await request(app).post('/api/v1/auth/refresh').send({ refreshToken: `${claims.sid}.${'y'.repeat(43)}` })).status, 401);
+});
+
+test('ET-037: a blocked user cannot refresh and the session is revoked', async () => {
+  const d = await loginFull('sess5@example.test');
+  await col('users').updateOne({ email: 'sess5@example.test' }, { $set: { status: 'blocked' } });
+  const res = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: d.refreshToken });
+  assert.equal(res.status, 403);
+  assert.equal(res.body.code, 'ACCOUNT_INACTIVE');
+  assert.equal((await request(app).get('/api/v1/bookings').set(auth(d.token))).status, 401);
+});
+
+test('ET-037: owner "sign out all devices" revokes every session of that user, not other users', async () => {
+  const s = await seedOwnerWithSlot();
+  const second = await tokenFor(s.ownerId, 'owner');
+  const other = await seedOwnerWithSlot();
+  assert.equal((await request(app).post('/api/v1/owner/security/devices/revoke-all').set(auth(s.token))).status, 200);
+  assert.equal((await request(app).get('/api/v1/owner/security/devices').set(auth(s.token))).status, 401);
+  assert.equal((await request(app).get('/api/v1/owner/security/devices').set(auth(second))).status, 401);
+  assert.equal((await request(app).get('/api/v1/owner/security/devices').set(auth(other.token))).status, 200);
 });

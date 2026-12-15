@@ -1,11 +1,10 @@
 import { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
 import { Venue } from '../../models/Venue.model';
 import { Pitch } from '../../models/Pitch.model';
 import { Slot } from '../../models/Slot.model';
 import { Review } from '../../models/Review.model';
 import { User } from '../../models/User.model';
-import { env } from '../../config/env';
+import { authenticateAccessToken } from '../../services/session.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
@@ -26,7 +25,7 @@ async function getOptionalFavoriteVenueIds(req: Request): Promise<Set<string>> {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) return new Set();
   try {
-    const decoded = jwt.verify(authHeader.split(' ')[1], env.JWT_SECRET) as { userId: string };
+    const decoded = await authenticateAccessToken(authHeader.split(' ')[1]);
     const user = await User.findById(decoded.userId).select('favorites').lean();
     return new Set((user?.favorites ?? []).map((id) => id.toString()));
   } catch {

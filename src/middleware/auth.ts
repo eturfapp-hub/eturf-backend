@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import { User } from '../models/User.model';
-import { env } from '../config/env';
+import { authenticateAccessToken } from '../services/session.service';
 import { ApiError } from '../utils/ApiError';
 
 export async function verifyAuthToken(
@@ -17,19 +16,9 @@ export async function verifyAuthToken(
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as {
-      userId?: string;
-      role: string;
-      email?: string;
-      amr?: string[];
-      purpose?: string;
-    };
-
-    // Short-lived step-up tokens (e.g. the admin 2FA challenge) are not sessions.
-    if (decoded.purpose || !decoded.userId) {
-      next(new ApiError(401, 'Invalid token'));
-      return;
-    }
+    // Verifies signature (HS256 only), expiry AND that the server-side session is still live.
+    // Step-up tokens (admin 2FA challenge) and pre-session tokens are rejected there.
+    const decoded = await authenticateAccessToken(token);
 
     const user = await User.findById(decoded.userId).lean();
     if (!user) {
@@ -64,9 +53,14 @@ export async function verifyAuthToken(
       firebaseUid: user.firebaseUid || '',
       role: user.role as any,
       phone: user.phone || '',
+      sessionId: decoded.sid,
     };
     next();
   } catch (err: any) {
+    if (err instanceof ApiError) {
+      next(err);
+      return;
+    }
     console.error('[verifyAuthToken] Token verification failed:', err?.message);
     next(new ApiError(401, 'Invalid or expired token', [], 'TOKEN_INVALID'));
   }

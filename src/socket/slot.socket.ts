@@ -1,7 +1,6 @@
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
-import { env } from '../config/env';
 import { User } from '../models/User.model';
+import { authenticateAccessToken } from '../services/session.service';
 
 export interface NotificationPayload {
   notifId: string;
@@ -27,14 +26,13 @@ export function initSocket(socketServer: Server): void {
     }
 
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId?: string; amr?: string[]; purpose?: string };
-      if (decoded?.userId && !decoded.purpose) {
-        const user = await User.findById(decoded.userId).select('_id status role').lean();
-        // Admin sessions must have passed the second factor, same as the HTTP API.
-        const adminWithout2fa = user?.role === 'admin' && !decoded.amr?.includes('totp');
-        if (user && user.status === 'active' && !adminWithout2fa) {
-          socket.data.userId = user._id.toString();
-        }
+      // Same rules as the HTTP API: HS256 only, and the server-side session must still be live.
+      const decoded = await authenticateAccessToken(token);
+      const user = await User.findById(decoded.userId).select('_id status role').lean();
+      // Admin sessions must have passed the second factor, same as the HTTP API.
+      const adminWithout2fa = user?.role === 'admin' && !decoded.amr?.includes('totp');
+      if (user && user.status === 'active' && !adminWithout2fa) {
+        socket.data.userId = user._id.toString();
       }
     } catch {
       // Invalid/expired token: allow connection as unauthenticated guest for venue slots

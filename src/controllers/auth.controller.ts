@@ -1,14 +1,14 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import jwt from 'jsonwebtoken';
 import { Types } from 'mongoose';
-import { User, IUser } from '../models/User.model';
+import { User } from '../models/User.model';
 import { Device } from '../models/Device.model';
 import { Referral } from '../models/Referral.model';
 import { env } from '../config/env';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiResponse } from '../utils/ApiResponse';
 import { ApiError } from '../utils/ApiError';
+import { issueSession, refreshSession, revokeSession } from '../services/session.service';
 import { emailService } from '../services/email.service';
 import { startAdminChallenge, completeAdminTotpLogin } from '../services/adminAuth.service';
 import {
@@ -107,14 +107,6 @@ async function registerDevice(
       lastSeen: new Date(),
     },
     { upsert: true, returnDocument: 'after' }
-  );
-}
-
-function signAuthToken(user: IUser): string {
-  return jwt.sign(
-    { userId: user._id, role: user.role, email: user.email },
-    env.JWT_SECRET,
-    { expiresIn: '30d' }
   );
 }
 
@@ -228,9 +220,11 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
 
   await registerDevice(user._id as Types.ObjectId, body.deviceId, body.platform, body.pushToken, body.appVersion);
 
-  const token = signAuthToken(user);
+  const session = await issueSession(user, { deviceId: body.deviceId });
 
-  res.json(new ApiResponse(200, { user, role: user.role, token, isNewUser }));
+  res.json(new ApiResponse(200, {
+    user, role: user.role, token: session.token, refreshToken: session.refreshToken, expiresIn: session.expiresIn, isNewUser,
+  }));
 });
 
 export const sendPhoneOtp = asyncHandler(async (req: Request, res: Response) => {
@@ -315,9 +309,11 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
 
   await registerDevice(user._id as Types.ObjectId, body.deviceId, body.platform, body.pushToken, body.appVersion);
 
-  const token = signAuthToken(user);
+  const session = await issueSession(user, { deviceId: body.deviceId });
 
-  res.json(new ApiResponse(200, { user, role: user.role, token, isNewUser }));
+  res.json(new ApiResponse(200, {
+    user, role: user.role, token: session.token, refreshToken: session.refreshToken, expiresIn: session.expiresIn, isNewUser,
+  }));
 });
 
 const verifyAdminTotpSchema = z.object({
@@ -332,8 +328,20 @@ export const verifyAdminTotp = asyncHandler(async (req: Request, res: Response) 
   res.json(new ApiResponse(200, { user, role, token, isNewUser: false }));
 });
 
+const refreshSchema = z.object({ refreshToken: z.string().min(20).max(300) });
+
+/** Exchange a refresh token for a new access token and a NEW refresh token (rotation). */
+export const refreshToken = asyncHandler(async (req: Request, res: Response) => {
+  const { refreshToken: presented } = refreshSchema.parse(req.body);
+  const session = await refreshSession(presented);
+  res.json(new ApiResponse(200, { token: session.token, refreshToken: session.refreshToken, expiresIn: session.expiresIn }));
+});
+
 export const logout = asyncHandler(async (req: Request, res: Response) => {
   const { deviceId, pushToken } = req.body as { deviceId?: string; pushToken?: string };
+
+  // The access token stops working immediately, not when it expires.
+  await revokeSession(req.user!.sessionId);
 
   if (deviceId) {
     await Device.deleteOne({ userId: req.user!._id, deviceId });

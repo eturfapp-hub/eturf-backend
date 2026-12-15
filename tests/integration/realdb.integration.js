@@ -353,9 +353,12 @@ test('admin: legacy / single-factor admin tokens are rejected by the middleware'
   const legacy = jwt.sign({ userId: String(a._id), role: 'admin', email: a.email }, process.env.JWT_SECRET, { expiresIn: '30d' });
   const err = await mw(legacy);
   assert.equal(err.statusCode, 401);
-  assert.equal(err.code, 'ADMIN_2FA_REQUIRED');
+  assert.equal(err.code, 'TOKEN_INVALID'); // no server-side session: every pre-session token is dead
   const otpOnly = jwt.sign({ userId: String(a._id), role: 'admin', amr: ['otp'] }, process.env.JWT_SECRET, { expiresIn: '1h' });
-  assert.equal((await mw(otpOnly)).code, 'ADMIN_2FA_REQUIRED');
+  assert.equal((await mw(otpOnly)).code, 'TOKEN_INVALID');
+  // A real session that never passed the authenticator step is still refused for admins.
+  const otpOnlySession = (await require('../../src/services/session.service').issueSession({ _id: a._id, role: 'admin', email: a.email }, { refreshable: false, amr: ['otp'] })).token;
+  assert.equal((await mw(otpOnlySession)).code, 'ADMIN_2FA_REQUIRED');
 });
 
 test('admin: a challenge token can never be used as a session', async () => {
