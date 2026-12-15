@@ -1,6 +1,8 @@
 # eTurf API Documentation
 
-Complete reference for every HTTP endpoint exposed by the eTurf backend. This
+> **Reviewed 2026-12-16 (ET-079).** The exact, complete list of endpoints with their request fields is now generated from the code: see [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) (and `openapi.json`), which a test keeps in step with the real routes. Authentication is described in [`docs/authentication.md`](docs/authentication.md). This hand-written file keeps the background (envelope, errors, realtime events, jobs) and examples. Where it disagrees with the generated reference, the reference is right. Known stale part: the per-endpoint sections below were written before 2026-12 and omit many routes and newer rules.
+
+Complete reference for every HTTP endpoint exposed by the eTurf backend (see the note above). This
 document describes request/response contracts only — there is no "try it"
 button here; use the companion Postman collection
 (`PitchPerfect-API.postman_collection.json`) or a REST client to actually call
@@ -57,7 +59,7 @@ the API.
 |---|---|
 | Base URL (local) | `http://localhost:4000` |
 | API prefix | `/api/v1` |
-| Health check | `GET /health` → `{ "status": "ok", "env": "development" }` |
+| Health check | `GET /health` → `{ "status": "ok" }` |
 | Content type | `application/json` for all bodies except upload endpoints (`multipart/form-data`) |
 | Rate limit | 100 requests / 60s per IP on all `/api/*` routes (`express-rate-limit`), returns `429` when exceeded |
 | CORS | Restricted to `FRONTEND_URL` env var |
@@ -68,22 +70,27 @@ means `GET /api/v1/venues/`.
 ## Authentication
 
 Auth is email-OTP based. There is no password — a user requests a 6-digit
-code by email, verifies it, and receives a JWT.
+code by email, verifies it, and receives a session (access token + refresh
+token). See `docs/authentication.md` for the full, current description.
 
-1. `POST /api/v1/auth/send-otp` with an email → a 6-digit code is generated,
-   stored (5 min TTL) and (in development) printed to the server console.
+1. `POST /api/v1/auth/send-otp` with an email → a random 6-digit code is
+   generated, stored hashed (5 min TTL, 60 s resend cooldown, 5 wrong attempts
+   allowed) and (in development, or when SMTP is not configured) printed to the
+   server console.
 2. `POST /api/v1/auth/verify-otp` with the email + code → creates the user on
-   first login (role defaults to `player`) and returns a JWT (`token`, 30-day
-   expiry) plus the `user` document.
+   first login (role defaults to `player`) and returns `token` (access JWT,
+   1 hour), `refreshToken` (rotating, 30-day session), `expiresIn` and the
+   `user` document. `POST /api/v1/auth/refresh` renews the session.
 3. Send the token on every protected request:
 
    ```
    Authorization: Bearer <token>
    ```
 
-4. The token payload is `{ userId, role, email }`, verified with `JWT_SECRET`.
-   `verifyAuthToken` middleware re-fetches the user on every request (so a
-   blocked/deleted user is rejected immediately, not just at token expiry).
+4. The token carries the user id, role and a session id, and is verified with
+   `JWT_SECRET`. `verifyAuthToken` also checks that the server-side session is
+   still live and re-fetches the user on every request, so a signed-out session
+   or a blocked/deleted user is rejected immediately, not just at token expiry.
 
 For phone-based auth, `POST /api/v1/auth/phone/send-otp` and
 `POST /api/v1/auth/phone/verify-otp` follow the same pattern using `phone`
@@ -1076,7 +1083,7 @@ No body required.
 
 ---
 
-### `GET /venues/:venueId/staff`
+### `GET /venues/:venueId`
 List all staff members assigned to a specific venue.
 
 **Response** `200`
@@ -1104,7 +1111,7 @@ List all staff members assigned to a specific venue.
 
 ---
 
-### `POST /venues/:venueId/staff`
+### `POST /venues/:venueId`
 Invite/assign a staff member to a specific venue with delegated permissions.
 
 **Body**
@@ -1144,7 +1151,7 @@ Invite/assign a staff member to a specific venue with delegated permissions.
 
 ---
 
-### `GET /venues/:venueId/staff/:staffId`
+### `GET /venues/:venueId/:staffId`
 View a staff member's assignment details for a venue.
 
 **Response** `200` — `{ "data": { "assignmentId": "...", "status": "active", "permissions": [...], "staff": { ... } } }`
@@ -1152,7 +1159,7 @@ View a staff member's assignment details for a venue.
 
 ---
 
-### `PUT /venues/:venueId/staff/:staffId/permissions`
+### `PUT /venues/:venueId/:staffId/permissions`
 Update delegated permissions for a staff member at this venue.
 
 **Body**
@@ -1179,7 +1186,7 @@ Update delegated permissions for a staff member at this venue.
 
 ---
 
-### `PUT /venues/:venueId/staff/:staffId/status`
+### `PUT /venues/:venueId/:staffId/status`
 Activate or suspend a staff member's access to a specific venue.
 
 **Body**
@@ -1195,7 +1202,7 @@ Activate or suspend a staff member's access to a specific venue.
 
 ---
 
-### `DELETE /venues/:venueId/staff/:staffId`
+### `DELETE /venues/:venueId/:staffId`
 Revoke a staff member's assignment for this venue. If the user has no remaining active venue assignments, their role automatically resets to `player`.
 
 **Response** `200` — `data: null`, `message: "Staff access revoked for this venue."`
@@ -1205,7 +1212,7 @@ Revoke a staff member's assignment for this venue. If the user has no remaining 
 
 > **Security note**: `requirePermission(perm, venueIdParam)` looks up active `StaffAssignment`
 > records dynamically in MongoDB for the target `venueId`. An owner can revoke venue access
-> instantly via `DELETE /venues/:venueId/staff/:staffId`.
+> instantly via `DELETE /venues/:venueId/:staffId`.
 
 ---
 

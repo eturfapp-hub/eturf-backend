@@ -106,7 +106,7 @@ if (env.NODE_ENV === 'production' && allowedOrigins.size === 0) {
 const limiter = rateLimit({ windowMs: 60 * 1000, max: env.RATE_LIMIT_GLOBAL_MAX ? Number(env.RATE_LIMIT_GLOBAL_MAX) : 100, standardHeaders: true });
 app.use('/api', limiter);
 
-app.get('/health', (_req, res) => res.json({ status: 'ok', env: env.NODE_ENV }));
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
 // Accountability trail (ET-046): every admin mutation, and the money / access-control actions of owners and players.
 app.use('/api/v1/admin', auditMutations({ onlyRoles: ['admin'] }));

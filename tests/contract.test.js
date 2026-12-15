@@ -13,6 +13,7 @@ process.env.SMTP_PASS = '';
 require('ts-node').register({ transpileOnly: true });
 
 const test = require('node:test');
+const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -41,12 +42,12 @@ test('every route in the OpenAPI document exists', () => {
   assert.deepEqual(phantom, [], 'documented but not served');
 });
 
-test('a new route must be documented: the undocumented list may only shrink', () => {
-  const known = new Set(readJson('undocumented-routes.json').undocumented.map((s) => { const [m, p] = s.split(' '); return routeKey(m, p); }));
-  const undocumentedNow = [...liveKeys].filter((k) => !documented.has(k));
-  assert.deepEqual(undocumentedNow.filter((k) => !known.has(k)), [], 'new routes without an OpenAPI entry');
-  assert.deepEqual([...known].filter((k) => documented.has(k) || !liveKeys.has(k)), [],
-    'listed as undocumented but now documented or removed: run `npm run routes:export` to shrink the list');
+test('every route is documented in OpenAPI (add an entry in src/docs/openapi/ when you add a route)', () => {
+  assert.deepEqual([...liveKeys].filter((k) => !documented.has(k)), [], 'routes without an OpenAPI entry');
+});
+
+test('openapi.json and docs/API_REFERENCE.md are regenerated (run `npm run docs:api`)', () => {
+  execFileSync(process.execPath, [path.join(__dirname, '../scripts/generate-api-docs.js'), '--check'], { stdio: 'pipe' });
 });
 
 test('route enumeration is not empty and has no duplicates', () => {

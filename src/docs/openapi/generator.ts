@@ -23,6 +23,7 @@ import './auth.openapi';
 import './player.openapi';
 import './owner.openapi';
 import './admin.openapi';
+import './supplement.openapi';
 import '../responses/standardResponses';
 import '../security/securitySchemes';
 

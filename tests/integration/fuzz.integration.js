@@ -248,22 +248,25 @@ const call = (method, url, token) => {
 };
 
 test('blocking a user works, is repeatable, never overwrites the other side, and refuses bad ids', async () => {
-  const first = await call('post', `/api/v1/friends/block/${w.other}`, w.tok.player);
+  // Own users and sessions: the route fuzzing above may sign out or change the shared identities.
+  const me = await mkUser('player'); const them = await mkUser('player');
+  const w2 = { player: me, other: them, tok: { player: (await issueSession({ _id: me, role: 'player', email: 'm@x.test' })).token } };
+  const first = await call('post', `/api/v1/friends/block/${w2.other}`, w2.tok.player);
   assert.equal(first.status, 200, first.text);
   assert.equal(first.body.data.friendship.status, 'blocked');
-  assert.equal(String(first.body.data.friendship.blockedBy), String(w.player));
-  const again = await call('post', `/api/v1/friends/block/${w.other}`, w.tok.player);
+  assert.equal(String(first.body.data.friendship.blockedBy), String(w2.player));
+  const again = await call('post', `/api/v1/friends/block/${w2.other}`, w2.tok.player);
   assert.equal(again.status, 200);
   assert.equal(again.body.data.friendship._id, first.body.data.friendship._id, 'same relationship, not a duplicate');
-  assert.equal(await col('friendships').countDocuments({ participants: { $all: [w.player, w.other] } }), 1);
+  assert.equal(await col('friendships').countDocuments({ participants: { $all: [w2.player, w2.other] } }), 1);
   // The other player blocks back: the original block stays as it was.
-  const otherTok = (await issueSession({ _id: w.other, role: 'player', email: 'x@x.test' })).token;
-  const back = await call('post', `/api/v1/friends/block/${w.player}`, otherTok);
+  const otherTok = (await issueSession({ _id: w2.other, role: 'player', email: 'x@x.test' })).token;
+  const back = await call('post', `/api/v1/friends/block/${w2.player}`, otherTok);
   assert.equal(back.status, 200);
-  assert.equal(String((await col('friendships').findOne({ participants: { $all: [w.player, w.other] } })).blockedBy), String(w.player));
-  assert.equal((await call('post', `/api/v1/friends/block/${w.player}`, w.tok.player)).status, 400, 'cannot block yourself');
-  assert.equal((await call('post', '/api/v1/friends/block/not-an-id', w.tok.player)).status, 404);
-  assert.equal((await call('post', `/api/v1/friends/block/${oid()}`, w.tok.player)).status, 404, 'unknown user');
+  assert.equal(String((await col('friendships').findOne({ participants: { $all: [w2.player, w2.other] } })).blockedBy), String(w2.player));
+  assert.equal((await call('post', `/api/v1/friends/block/${w2.player}`, w2.tok.player)).status, 400, 'cannot block yourself');
+  assert.equal((await call('post', '/api/v1/friends/block/not-an-id', w2.tok.player)).status, 404);
+  assert.equal((await call('post', `/api/v1/friends/block/${oid()}`, w2.tok.player)).status, 404, 'unknown user');
 });
 
 test('an existing friendship becomes blocked in place', async () => {
@@ -279,9 +282,12 @@ test('an existing friendship becomes blocked in place', async () => {
 });
 
 test('venue list: real filters work, nonsense is a 400, empty values mean "not given"', async () => {
+  // Its own venue: the route fuzzing above may have changed the shared one.
+  const ownVenue = oid();
+  await col('venues').insertOne({ _id: ownVenue, ownerId: w.owner, name: 'Nearby Arena', address: 'Dhaka', city: 'Dhaka', status: 'active', isApproved: true, rating: 4, location: { type: 'Point', coordinates: [90.4, 23.8] } });
   const ok = await call('get', '/api/v1/venues?city=Dhaka&lat=23.8&lng=90.4&radius=10&limit=5&sort=rating');
   assert.equal(ok.status, 200, ok.text);
-  assert.ok(ok.body.data.venues.some((v) => String(v._id) === String(w.venueId)), 'the nearby venue is listed');
+  assert.ok(ok.body.data.venues.some((v) => String(v._id) === String(ownVenue)), 'the nearby venue is listed');
   assert.equal(ok.body.data.limit, 5);
   assert.equal((await call('get', '/api/v1/venues?lat=&lng=&radius=&minRating=&date=&time=')).status, 200, 'empty means not given');
   for (const bad of ['lat=abc&lng=90&radius=5', 'lat=95&lng=90&radius=5', 'lat=23&lng=200&radius=5', 'lat=23&lng=90&radius=-1', 'lat=23&lng=90&radius=100000', 'minRating=9', 'date=2026-13-45', 'date=tomorrow', 'time=7pm']) {

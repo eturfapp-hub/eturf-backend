@@ -20,10 +20,6 @@
       "description": "Current Host (Auto-detected)"
     },
     {
-      "url": "http://api.eturf.app",
-      "description": "Configured API Server (from env)"
-    },
-    {
       "url": "http://localhost:4000",
       "description": "Local Development Server"
     }
@@ -297,8 +293,8 @@
           },
           "phone": {
             "type": "string",
-            "description": "Phone number in E.164 format",
-            "example": "+8801712345678"
+            "example": "+8801712345678",
+            "description": "Phone number in E.164 format"
           },
           "phoneVerified": {
             "type": "boolean",
@@ -383,10 +379,6 @@
                 "type": "string",
                 "example": "House 12, Road 5"
               },
-              "area": {
-                "type": "string",
-                "example": "Banani"
-              },
               "city": {
                 "type": "string",
                 "example": "Dhaka"
@@ -421,6 +413,8 @@
                     "type": "number"
                   }
                 ],
+                "minItems": 2,
+                "maxItems": 2,
                 "description": "[longitude, latitude]",
                 "example": [
                   90.412518,
@@ -529,10 +523,6 @@
                 "type": "string",
                 "example": "House 12, Road 5"
               },
-              "area": {
-                "type": "string",
-                "example": "Banani"
-              },
               "city": {
                 "type": "string",
                 "example": "Dhaka"
@@ -563,6 +553,8 @@
                     "type": "number"
                   }
                 ],
+                "minItems": 2,
+                "maxItems": 2,
                 "description": "[longitude, latitude]",
                 "example": [
                   90.412518,
@@ -1447,7 +1439,7 @@
           },
           "nidNumber": {
             "type": "string",
-            "example": "1992269584739201"
+            "example": "19922695847392011"
           },
           "nidFrontPhoto": {
             "type": "string",
@@ -1480,10 +1472,6 @@
                 "type": "string",
                 "example": "House 12, Road 5"
               },
-              "area": {
-                "type": "string",
-                "example": "Banani"
-              },
               "city": {
                 "type": "string",
                 "example": "Dhaka"
@@ -1514,6 +1502,8 @@
                     "type": "number"
                   }
                 ],
+                "minItems": 2,
+                "maxItems": 2,
                 "description": "[longitude, latitude]",
                 "example": [
                   90.412518,
@@ -1607,8 +1597,8 @@
         "properties": {
           "nidNumber": {
             "type": "string",
-            "minLength": 10,
-            "example": "1992269584739201"
+            "pattern": "^(\\d{10}|\\d{13}|\\d{17})$",
+            "example": "19922695847392011"
           },
           "tradeLicenseNumber": {
             "type": "string",
@@ -1773,8 +1763,8 @@
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "description": "User registered or target email address",
-                    "example": "tanvir@example.com"
+                    "example": "tanvir@example.com",
+                    "description": "User registered or target email address"
                   },
                   "targetApp": {
                     "type": "string",
@@ -1798,8 +1788,8 @@
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "description": "User registered or target email address",
-                    "example": "tanvir@example.com"
+                    "example": "tanvir@example.com",
+                    "description": "User registered or target email address"
                   },
                   "targetApp": {
                     "type": "string",
@@ -1869,8 +1859,8 @@
                   },
                   "deviceId": {
                     "type": "string",
-                    "description": "Client-generated unique device identifier",
-                    "example": "device_uuid_abc123"
+                    "example": "device_uuid_abc123",
+                    "description": "Client-generated unique device identifier"
                   },
                   "platform": {
                     "type": "string",
@@ -1883,8 +1873,8 @@
                   },
                   "pushToken": {
                     "type": "string",
-                    "description": "FCM/APNs push token for this device",
-                    "example": "fcm_or_apns_push_token_xyz"
+                    "example": "fcm_or_apns_push_token_xyz",
+                    "description": "FCM/APNs push token for this device"
                   },
                   "appVersion": {
                     "type": "string",
@@ -1927,8 +1917,8 @@
                   },
                   "deviceId": {
                     "type": "string",
-                    "description": "Client-generated unique device identifier",
-                    "example": "device_uuid_abc123"
+                    "example": "device_uuid_abc123",
+                    "description": "Client-generated unique device identifier"
                   },
                   "platform": {
                     "type": "string",
@@ -1941,8 +1931,8 @@
                   },
                   "pushToken": {
                     "type": "string",
-                    "description": "FCM/APNs push token for this device",
-                    "example": "fcm_or_apns_push_token_xyz"
+                    "example": "fcm_or_apns_push_token_xyz",
+                    "description": "FCM/APNs push token for this device"
                   },
                   "appVersion": {
                     "type": "string",
@@ -2420,6 +2410,7 @@
               "example": "Dhaka"
             },
             "required": false,
+            "description": "Search venue by city",
             "name": "city",
             "in": "query"
           },
@@ -2433,6 +2424,7 @@
               "example": 4
             },
             "required": false,
+            "description": "Filter venues by minimum rating",
             "name": "minRating",
             "in": "query"
           },
@@ -2443,6 +2435,7 @@
               "example": "rating_desc"
             },
             "required": false,
+            "description": "Sort criteria",
             "name": "sort",
             "in": "query"
           },
@@ -2456,6 +2449,7 @@
               "example": 23.8103
             },
             "required": false,
+            "description": "User latitude for location search",
             "name": "lat",
             "in": "query"
           },
@@ -2469,6 +2463,7 @@
               "example": 90.4125
             },
             "required": false,
+            "description": "User longitude for location search",
             "name": "lng",
             "in": "query"
           },
@@ -2482,6 +2477,7 @@
               "example": 5
             },
             "required": false,
+            "description": "Search radius in km",
             "name": "radius",
             "in": "query"
           },
@@ -2492,6 +2488,7 @@
               "example": "Night Lights,Parking"
             },
             "required": false,
+            "description": "Filter by amenities (comma-separated)",
             "name": "amenities",
             "in": "query"
           },
@@ -2502,6 +2499,7 @@
               "example": "2026-08-01"
             },
             "required": false,
+            "description": "Availability date",
             "name": "date",
             "in": "query"
           },
@@ -2512,6 +2510,7 @@
               "example": "18:00"
             },
             "required": false,
+            "description": "Availability start time",
             "name": "time",
             "in": "query"
           },
@@ -2522,6 +2521,7 @@
               "example": "7-a-side"
             },
             "required": false,
+            "description": "Pitch type format (e.g. 7-a-side)",
             "name": "format",
             "in": "query"
           },
@@ -2577,6 +2577,7 @@
               "example": "66a1b2c3d4e5f6a7b8c9d0e2"
             },
             "required": true,
+            "description": "MongoDB ObjectId of target venue",
             "name": "venueId",
             "in": "path"
           }
@@ -3896,6 +3897,67 @@
             "$ref": "#/components/responses/200_OK"
           }
         }
+      },
+      "delete": {
+        "summary": "Delete one venue photo",
+        "description": "Removes the photo from the venue and, if it was the cover image, picks another.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photoUrl": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "photoUrl"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
       }
     },
     "/api/v1/owner/grounds/{venueId}/pitches": {
@@ -4639,8 +4701,8 @@
                 "properties": {
                   "nidNumber": {
                     "type": "string",
-                    "minLength": 10,
-                    "example": "1992269584739201"
+                    "pattern": "^(\\d{10}|\\d{13}|\\d{17})$",
+                    "example": "19922695847392011"
                   },
                   "tradeLicenseNumber": {
                     "type": "string",
@@ -4684,8 +4746,8 @@
                 "properties": {
                   "nidNumber": {
                     "type": "string",
-                    "minLength": 10,
-                    "example": "1992269584739201"
+                    "pattern": "^(\\d{10}|\\d{13}|\\d{17})$",
+                    "example": "19922695847392011"
                   },
                   "tradeLicenseNumber": {
                     "type": "string",
@@ -4793,9 +4855,81 @@
             "$ref": "#/components/responses/403_Forbidden"
           }
         }
+      },
+      "post": {
+        "summary": "Invite staff",
+        "description": "Creates a pending invitation for the venue in the body (venueId), or for the owner's oldest venue when none is given. It takes effect only after the invited user accepts it.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "manage_profile",
+                        "manage_pitches",
+                        "request_pricing",
+                        "view_financials",
+                        "manage_promotions"
+                      ]
+                    },
+                    "default": []
+                  }
+                },
+                "required": [
+                  "email",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
       }
     },
-    "/api/v1/owner/venues/{venueId}/staff": {
+    "/api/v1/owner/staff/venues/{venueId}": {
       "get": {
         "summary": "List Venue Staff Assignments",
         "description": "Lists all active, invited, or suspended staff assignments for a specific venue.",
@@ -4904,7 +5038,7 @@
         }
       }
     },
-    "/api/v1/owner/venues/{venueId}/staff/{staffId}": {
+    "/api/v1/owner/staff/venues/{venueId}/{staffId}": {
       "get": {
         "summary": "Get Venue Staff Assignment Details",
         "description": "Fetches profile, venue assignment details, and active delegated permissions of a single staff member.",
@@ -4986,7 +5120,7 @@
         }
       }
     },
-    "/api/v1/owner/venues/{venueId}/staff/{staffId}/permissions": {
+    "/api/v1/owner/staff/venues/{venueId}/{staffId}/permissions": {
       "put": {
         "summary": "Update Staff Delegated Permissions",
         "description": "Replaces active permission tokens for a staff member at this venue.",
@@ -5058,7 +5192,7 @@
         }
       }
     },
-    "/api/v1/owner/venues/{venueId}/staff/{staffId}/status": {
+    "/api/v1/owner/staff/venues/{venueId}/{staffId}/status": {
       "put": {
         "summary": "Update Staff Assignment Status",
         "description": "Activates or suspends a staff member assignment for a venue.",
@@ -6053,6 +6187,46 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete (soft-delete) a user",
+        "description": "Admin only (requires the second factor). The record is kept; recorded in the audit log.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
           }
         }
       }
@@ -7513,6 +7687,2002 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "summary": "Exchange a refresh token for a new session",
+        "description": "Rotates the refresh token: the presented token stops working and a new access token (1 hour) and refresh token are returned. Presenting an already-used refresh token revokes the whole session. Rate limited per IP.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "refreshToken"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/admin/verify-totp": {
+      "post": {
+        "summary": "Admin sign-in step 2: authenticator code",
+        "description": "The email or phone code only returns a 5-minute challenge for an admin. This call exchanges that challenge plus a 6-digit authenticator (TOTP) code for the admin session. 5 wrong codes lock the account for 15 minutes; a code that was already used is rejected. Returns 503 if the server has no TOTP_ENCRYPTION_KEY.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "challengeToken": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 2000
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "challengeToken",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/email/request-otp": {
+      "post": {
+        "summary": "Start an email change",
+        "description": "Sends a 6-digit code to the NEW address. The email can only be changed by proving ownership of the new address; it is no longer accepted in the profile update. Rate limited and cooldown-protected.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/email/confirm": {
+      "put": {
+        "summary": "Confirm an email change",
+        "description": "Verifies the code sent to the new address and switches the account email. Wrong codes are counted and the code is locked after 5 tries.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 6
+                  }
+                },
+                "required": [
+                  "email",
+                  "otp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/staff-invitations": {
+      "get": {
+        "summary": "List my pending staff invitations",
+        "description": "Venues whose owners invited the signed-in user to join their staff. Invitations are opt-in: nothing takes effect until the user accepts.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/staff-invitations/{assignmentId}/accept": {
+      "post": {
+        "summary": "Accept a staff invitation",
+        "description": "Activates the assignment and switches the user to the staff role for that venue. Only the invited user can accept.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "assignmentId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/staff-invitations/{assignmentId}/decline": {
+      "post": {
+        "summary": "Decline a staff invitation",
+        "description": "Removes the pending invitation. Only the invited user can decline.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "assignmentId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/notifications/{id}/read": {
+      "put": {
+        "summary": "Mark one of my notifications as read",
+        "description": "Only the owner of the notification can mark it; another user's notification id returns 404.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/security/biometric": {
+      "put": {
+        "summary": "Turn the app biometric lock on or off",
+        "description": "Stores the preference on the account. The lock itself is enforced on the device.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/block/{userId}": {
+      "post": {
+        "summary": "Block a user",
+        "description": "Creates or updates the friendship record as blocked by the caller. Blocking yourself or an unknown user is rejected, and it never overwrites a block the other user placed.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/friends/{friendshipId}/block": {
+      "delete": {
+        "summary": "Unblock a user",
+        "description": "Only the user who placed the block can remove it.",
+        "tags": [
+          "Player - Friends"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "friendshipId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/bookings/{bookingId}/status": {
+      "put": {
+        "summary": "Update a booking status",
+        "description": "Owners and staff with access to the venue may confirm, complete or cancel a booking. A cancelled booking cannot be revived and an owner cannot set it to refunded. The change is applied in one transaction.",
+        "tags": [
+          "Owner - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "completed",
+                      "cancelled"
+                    ]
+                  },
+                  "paymentStatus": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/grounds/{venueId}/cover-image": {
+      "patch": {
+        "summary": "Choose the venue cover image",
+        "description": "The URL must already be one of the venue's own uploaded photos.",
+        "tags": [
+          "Owner - Grounds"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "coverImage": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "coverImage"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/notifications": {
+      "get": {
+        "summary": "Owner notification inbox",
+        "description": "Paginated notifications for the signed-in owner.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/notifications/{id}/read": {
+      "put": {
+        "summary": "Mark one owner notification as read",
+        "description": "Another owner's notification id returns 404.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/notifications/read": {
+      "put": {
+        "summary": "Mark all owner notifications as read",
+        "description": "Marks every unread notification of the signed-in owner as read.",
+        "tags": [
+          "Owner - Dashboard & Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/balance": {
+      "get": {
+        "summary": "Available payout balance",
+        "description": "Returns availableBalance, totalSettled and totalProcessing in BDT, computed on the server from recorded bookings and payouts. Never a fixed or fallback number.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/history": {
+      "get": {
+        "summary": "Payout history",
+        "description": "Paginated list of the owner's payout requests and payments.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/request": {
+      "post": {
+        "summary": "Request a payout",
+        "description": "Creates a pending request for admin review. The amount is capped by the server-computed balance (whole taka, minimum applies) and the destination must be one of the owner's verified payout methods; destination details are copied from the server's records, never from the request.  Overlapping requests cannot overdraw the balance.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "destination": {
+                    "type": "string",
+                    "minLength": 2
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "amount",
+                  "destination"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/{id}/default": {
+      "put": {
+        "summary": "Make a payout method the default",
+        "description": "The method must belong to the signed-in owner.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/bank/{id}": {
+      "put": {
+        "summary": "Update a bank account",
+        "description": "Partial update of one of the owner's own bank accounts. Account and routing numbers are validated.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bankName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "accountHolderName": {
+                    "type": "string"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{6,20}$"
+                  },
+                  "routingNumber": {
+                    "type": "string"
+                  },
+                  "branchName": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a bank account",
+        "description": "Only the owner's own bank accounts.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/payouts/mfs/{id}": {
+      "put": {
+        "summary": "Update a mobile-wallet payout method",
+        "description": "Partial update of one of the owner's own bKash, Nagad or Upay numbers.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "bkash",
+                      "nagad",
+                      "upay"
+                    ]
+                  },
+                  "mfsPhone": {
+                    "type": "string",
+                    "pattern": "^01[3-9]\\d{8}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a mobile-wallet payout method",
+        "description": "Only the owner's own methods.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/security": {
+      "get": {
+        "summary": "Owner security settings",
+        "description": "Two-factor and biometric preferences of the signed-in owner.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/security/2fa": {
+      "put": {
+        "summary": "Turn the two-factor preference on or off",
+        "description": "Stores the preference on the account.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/security/biometric": {
+      "put": {
+        "summary": "Turn the biometric lock preference on or off",
+        "description": "Stores the preference on the account.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/security/devices": {
+      "get": {
+        "summary": "List signed-in devices",
+        "description": "Devices registered for the signed-in owner.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/security/devices/{deviceId}": {
+      "delete": {
+        "summary": "Sign out one device",
+        "description": "Revokes the device and the sessions that belong to it.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "deviceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/security/devices/revoke-all": {
+      "post": {
+        "summary": "Sign out all devices",
+        "description": "Revokes every device and session of the signed-in owner.",
+        "tags": [
+          "Owner - Payouts & Security"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/me": {
+      "get": {
+        "summary": "My staff access",
+        "description": "For a staff member: each venue they have an active assignment for, with the permissions granted on it. Owners get their own venues. Used by the app to decide which screens to show; the server enforces the same rules on every request.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{staffId}": {
+      "get": {
+        "summary": "Get one staff member",
+        "description": "Only staff assigned to the signed-in owner's venues; anyone else returns 404.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a staff member",
+        "description": "Removes this owner's assignments of the user. The user goes back to the player role when they have no other active or pending assignment. A staff id that has no assignment from the signed-in owner returns 404.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{staffId}/permissions": {
+      "put": {
+        "summary": "Change a staff member's permissions",
+        "description": "Replaces the delegated permissions. Financial reports need view_financials; payouts stay owner-only.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "manage_profile",
+                        "manage_pitches",
+                        "request_pricing",
+                        "view_financials",
+                        "manage_promotions"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "permissions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{staffId}/status": {
+      "put": {
+        "summary": "Suspend or reactivate a staff member",
+        "description": "Suspended staff lose access immediately.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "suspended"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{venueId}/staff": {
+      "get": {
+        "summary": "List staff of a venue (alias)",
+        "description": "Alias of GET /owner/staff/venues/{venueId}, kept for older clients.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "post": {
+        "summary": "Invite staff to a venue (alias)",
+        "description": "Alias of POST /owner/staff/venues/{venueId}.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "manage_profile",
+                        "manage_pitches",
+                        "request_pricing",
+                        "view_financials",
+                        "manage_promotions"
+                      ]
+                    },
+                    "default": []
+                  }
+                },
+                "required": [
+                  "email",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{venueId}/staff/{staffId}": {
+      "get": {
+        "summary": "Get a venue staff member (alias)",
+        "description": "Alias of GET /owner/staff/venues/{venueId}/{staffId}.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove venue staff (alias)",
+        "description": "Alias of DELETE /owner/staff/venues/{venueId}/{staffId}.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{venueId}/staff/{staffId}/permissions": {
+      "put": {
+        "summary": "Change venue staff permissions (alias)",
+        "description": "Alias of PUT /owner/staff/venues/{venueId}/{staffId}/permissions.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "manage_profile",
+                        "manage_pitches",
+                        "request_pricing",
+                        "view_financials",
+                        "manage_promotions"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "permissions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/staff/{venueId}/staff/{staffId}/status": {
+      "put": {
+        "summary": "Suspend or reactivate venue staff (alias)",
+        "description": "Alias of PUT /owner/staff/venues/{venueId}/{staffId}/status.",
+        "tags": [
+          "Owner - Staff Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "venueId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "staffId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "suspended"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{userId}/suspend": {
+      "put": {
+        "summary": "Suspend a user",
+        "description": "Admin only (requires the second factor). Recorded in the audit log.",
+        "tags": [
+          "Admin - User & Venue Management"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "description": "MongoDB ObjectId"
+            },
+            "required": true,
+            "description": "MongoDB ObjectId",
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
           }
         }
       }
