@@ -61,7 +61,7 @@ export const submitIdentity = asyncHandler(async (req: Request, res: Response) =
       status: 'pending',
       submittedAt: new Date(),
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   res.status(201).json(new ApiResponse(201, null, 'Identity submitted for review'));
@@ -78,7 +78,7 @@ export const submitGround = asyncHandler(async (req: Request, res: Response) => 
   const application = await OwnerApplication.findOneAndUpdate(
     { ownerId: req.user!._id },
     update,
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!application) throw new ApiError(400, 'Submit identity verification first');
@@ -97,7 +97,7 @@ export const submitBusinessDetails = asyncHandler(async (req: Request, res: Resp
   const application = await OwnerApplication.findOneAndUpdate(
     { ownerId: req.user!._id },
     body,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!application) throw new ApiError(400, 'Submit identity verification first');
 
@@ -111,7 +111,7 @@ export const uploadTaxDocuments = asyncHandler(async (req: Request, res: Respons
   const application = await OwnerApplication.findOneAndUpdate(
     { ownerId: req.user!._id },
     { $push: { taxDocuments: { $each: urls } } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!application) throw new ApiError(400, 'Submit identity verification first');
 

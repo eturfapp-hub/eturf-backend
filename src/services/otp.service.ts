@@ -61,7 +61,7 @@ export async function issueOtp(
         lastSentAt: new Date(),
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
   return code;
 }
@@ -78,7 +78,7 @@ export async function verifyAndConsumeOtp(target: OtpTarget, submitted: string):
   const record = await Otp.findOneAndUpdate(
     { ...target, expiresAt: { $gt: new Date() }, attempts: { $not: { $gte: OTP_MAX_ATTEMPTS } } },
     { $inc: { attempts: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!record) throw INVALID();
 

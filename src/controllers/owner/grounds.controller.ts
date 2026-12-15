@@ -129,7 +129,7 @@ export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
   const venue = await Venue.findOneAndUpdate(
     { _id: req.params.venueId, ownerId },
     update,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }));
@@ -154,7 +154,7 @@ export const uploadVenuePhotos = asyncHandler(async (req: Request, res: Response
     updateOp.$set = { coverImage: urls[0] };
   }
 
-  const venue = await Venue.findByIdAndUpdate(req.params.venueId, updateOp, { new: true });
+  const venue = await Venue.findByIdAndUpdate(req.params.venueId, updateOp, { returnDocument: 'after' });
   if (!venue) throw new NotFoundError('Venue not found');
 
   res.json(new ApiResponse(200, { venue }));
@@ -166,7 +166,7 @@ export const setVenueCoverImage = asyncHandler(async (req: Request, res: Respons
   const venue = await Venue.findOneAndUpdate(
     { _id: req.params.venueId, ownerId },
     { coverImage },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }, 'Cover image updated'));
@@ -189,7 +189,7 @@ export const deleteVenuePhoto = asyncHandler(async (req: Request, res: Response)
   const venue = await Venue.findByIdAndUpdate(
     req.params.venueId,
     { images: updatedImages, coverImage: updatedCoverImage },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   res.json(new ApiResponse(200, { venue }, 'Photo deleted successfully'));
@@ -219,7 +219,7 @@ export const updatePitch = asyncHandler(async (req: Request, res: Response) => {
   const pitch = await Pitch.findOneAndUpdate(
     { _id: req.params.pitchId, venueId: req.params.venueId },
     body,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!pitch) throw new NotFoundError('Pitch not found');
 

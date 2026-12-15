@@ -105,7 +105,7 @@ async function registerDevice(
       ...(appVersion ? { appVersion } : {}),
       lastSeen: new Date(),
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 
@@ -212,7 +212,7 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
       },
       $inc: { loginCount: 1 },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   if (isNewUser) {
@@ -293,7 +293,7 @@ export const verifyPhoneOtp = asyncHandler(async (req: Request, res: Response) =
       },
       $inc: { loginCount: 1 },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   if (isNewUser) {
@@ -332,7 +332,7 @@ export const updatePushToken = asyncHandler(async (req: Request, res: Response) 
       ...(appVersion ? { appVersion } : {}),
       lastSeen: new Date(),
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   res.json(new ApiResponse(200, null, 'Push token updated'));

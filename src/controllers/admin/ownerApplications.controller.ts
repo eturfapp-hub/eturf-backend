@@ -95,7 +95,7 @@ export const rejectOwnerApplication = asyncHandler(async (req: Request, res: Res
   const application = await OwnerApplication.findByIdAndUpdate(
     req.params.applicationId,
     { status: 'rejected', adminNote, reviewedBy: req.user!._id, reviewedAt: new Date() },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!application) throw new NotFoundError('Application not found');
 
@@ -117,7 +117,7 @@ export const requestOwnerApplicationModifications = asyncHandler(async (req: Req
   const application = await OwnerApplication.findByIdAndUpdate(
     req.params.applicationId,
     { status: 'modifications_requested', adminNote, reviewedBy: req.user!._id, reviewedAt: new Date() },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!application) throw new NotFoundError('Application not found');
 

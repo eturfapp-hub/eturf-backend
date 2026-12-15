@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import type { Types } from 'mongoose';
 import { PayoutMethod } from '../../models/PayoutMethod.model';
 import { Payout } from '../../models/Payout.model';
 import { Venue } from '../../models/Venue.model';
@@ -39,7 +40,7 @@ export const updateBankAccount = asyncHandler(async (req: Request, res: Response
   const method = await PayoutMethod.findOneAndUpdate(
     { _id: req.params.id, ownerId: req.user!._id, type: 'bank' },
     body,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!method) throw new NotFoundError('Bank account not found');
   res.json(new ApiResponse(200, { method }));
@@ -56,7 +57,7 @@ export const updateMfsGateway = asyncHandler(async (req: Request, res: Response)
   const method = await PayoutMethod.findOneAndUpdate(
     { _id: req.params.id, ownerId: req.user!._id, type: { $in: ['bkash', 'nagad', 'upay'] } },
     body,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!method) throw new NotFoundError('MFS gateway not found');
   res.json(new ApiResponse(200, { method }));
@@ -119,7 +120,7 @@ export const getPayoutSchedule = asyncHandler(async (req: Request, res: Response
  * Bookings already settled into a queued/disbursed payout carry a payoutId and are
  * excluded from `eligible`.
  */
-export async function computeOwnerBalance(ownerId: unknown) {
+export async function computeOwnerBalance(ownerId: Types.ObjectId) {
   const venueIds = await Venue.find({ ownerId }).distinct('_id');
   const [eligibleAgg, payouts] = await Promise.all([
     Booking.aggregate([

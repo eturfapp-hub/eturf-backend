@@ -127,7 +127,7 @@ export const blockUser = asyncHandler(async (req: Request, res: Response) => {
       $setOnInsert: { participants: ids, requestedBy: req.user!._id },
       $set: { status: 'blocked', blockedBy: req.user!._id },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   res.json(new ApiResponse(200, { friendship }, 'User blocked'));

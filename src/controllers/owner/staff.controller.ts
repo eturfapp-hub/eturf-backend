@@ -53,7 +53,7 @@ export const inviteStaff = asyncHandler(async (req: Request, res: Response) => {
 
   // If no venueId supplied in URL or body, auto-resolve owner's first active venue
   if (!venueId) {
-    const defaultVenue = await Venue.findOne({ ownerId, status: { $ne: 'deleted' } }).sort({ createdAt: 1 }).lean();
+    const defaultVenue = await Venue.findOne({ ownerId }).sort({ createdAt: 1 }).lean();
     if (defaultVenue) {
       venueId = defaultVenue._id.toString();
     }
@@ -259,7 +259,7 @@ export const updateStaffPermissions = asyncHandler(async (req: Request, res: Res
   const assignment = await StaffAssignment.findOneAndUpdate(
     filter,
     { permissions },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   const staffUser = await User.findById(staffId).lean();
@@ -298,7 +298,7 @@ export const updateStaffStatus = asyncHandler(async (req: Request, res: Response
   const assignment = await StaffAssignment.findOneAndUpdate(
     filter,
     update,
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!assignment) throw new NotFoundError('Staff assignment not found');

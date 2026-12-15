@@ -63,8 +63,11 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
     };
   }
 
-  if (format) {
-    const pitchIds = await Pitch.find({ type: format, isActive: true }).select('venueId').lean();
+  // Only the known pitch types are accepted: an arbitrary (or object-valued) query param must never reach the query.
+  const PITCH_TYPES = ['5-a-side', '7-a-side', '11-a-side'] as const;
+  const pitchType = PITCH_TYPES.find((t) => t === format);
+  if (pitchType) {
+    const pitchIds = await Pitch.find({ type: pitchType, isActive: true }).select('venueId').lean();
     filter._id = { $in: [...new Set(pitchIds.map((p) => p.venueId.toString()))] };
   }
 

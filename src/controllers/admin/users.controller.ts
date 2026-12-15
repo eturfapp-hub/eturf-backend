@@ -51,7 +51,7 @@ export const blockUserAdmin = asyncHandler(async (req: Request, res: Response) =
   const user = await User.findByIdAndUpdate(
     req.params.userId,
     { status: 'blocked' },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!user) throw new NotFoundError('User not found');
   res.json(new ApiResponse(200, { user }, 'User blocked'));
@@ -62,7 +62,7 @@ export const unblockUserAdmin = asyncHandler(async (req: Request, res: Response)
   const user = await User.findByIdAndUpdate(
     req.params.userId,
     { status: 'active' },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!user) throw new NotFoundError('User not found');
   res.json(new ApiResponse(200, { user }, 'User unblocked'));
@@ -73,7 +73,7 @@ export const suspendUserAdmin = asyncHandler(async (req: Request, res: Response)
   const user = await User.findByIdAndUpdate(
     req.params.userId,
     { status: 'suspended' },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!user) throw new NotFoundError('User not found');
   res.json(new ApiResponse(200, { user }, 'User suspended'));
@@ -84,7 +84,7 @@ export const deleteUserAdmin = asyncHandler(async (req: Request, res: Response) 
   const user = await User.findByIdAndUpdate(
     req.params.userId,
     { status: 'deleted', deletedAt: new Date() },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!user) throw new NotFoundError('User not found');
   res.json(new ApiResponse(200, null, 'User deleted'));

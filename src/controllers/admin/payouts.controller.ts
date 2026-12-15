@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { Payout } from '../../models/Payout.model';
-import { Types } from 'mongoose';
-import { Booking } from '../../models/Booking.model';
+import { Types, type QueryFilter } from 'mongoose';
+import { Booking, type IBooking } from '../../models/Booking.model';
 import { User } from '../../models/User.model';
 import { PayoutMethod } from '../../models/PayoutMethod.model';
 import { Venue } from '../../models/Venue.model';
@@ -51,7 +51,7 @@ export const listPayoutsAdmin = asyncHandler(async (req: Request, res: Response)
 export const calculatePayouts = asyncHandler(async (req: Request, res: Response) => {
   const { startDate, endDate } = CalculatePayoutSchema.parse(req.body);
 
-  const eligible = {
+  const eligible: QueryFilter<IBooking> = {
     status: 'completed',
     paymentStatus: 'paid',
     isManual: { $ne: true },

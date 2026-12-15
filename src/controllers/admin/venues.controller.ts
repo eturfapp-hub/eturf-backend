@@ -35,7 +35,7 @@ export const approveVenue = asyncHandler(async (req: Request, res: Response) => 
   const venue = await Venue.findByIdAndUpdate(
     req.params.venueId,
     { status: 'active', isApproved: true },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }, 'Venue approved and is now live'));
@@ -48,7 +48,7 @@ export const suspendVenue = asyncHandler(async (req: Request, res: Response) => 
   const venue = await Venue.findByIdAndUpdate(
     req.params.venueId,
     { status: 'suspended', isApproved: false, description: reason ? `[SUSPENDED: ${reason}]` : undefined },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }, 'Venue suspended'));
@@ -58,7 +58,7 @@ export const rejectVenue = asyncHandler(async (req: Request, res: Response) => {
   const venue = await Venue.findByIdAndUpdate(
     req.params.venueId,
     { status: 'rejected', isApproved: false },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!venue) throw new NotFoundError('Venue not found');
   res.json(new ApiResponse(200, { venue }, 'Venue rejected'));

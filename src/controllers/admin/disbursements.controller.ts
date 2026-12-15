@@ -25,7 +25,7 @@ export const executeDisbursement = asyncHandler(async (req: Request, res: Respon
     const payout = await Payout.findOneAndUpdate(
       { _id: payoutId, status: 'queued' },
       { $set: { status: 'disbursed', disbursedAt: now } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!payout) {
       rejected.push({ payoutId, reason: 'Payout not found or not in queued status' });

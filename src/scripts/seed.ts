@@ -808,7 +808,7 @@ async function seed() {
             : undefined,
           createdAt: reviewDate,
           updatedAt: reviewDate,
-        });
+        } as never); // seed backdates timestamps
       }
     }
   }

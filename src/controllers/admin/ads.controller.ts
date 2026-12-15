@@ -29,7 +29,7 @@ export const updateAdAdmin = asyncHandler(async (req: Request, res: Response) =>
   if (data.startDate) updateFields.startDate = new Date(data.startDate);
   if (data.endDate) updateFields.endDate = new Date(data.endDate);
 
-  const ad = await Ad.findByIdAndUpdate(req.params.adId, updateFields, { new: true }).lean();
+  const ad = await Ad.findByIdAndUpdate(req.params.adId, updateFields, { returnDocument: 'after' }).lean();
   if (!ad) throw new NotFoundError('Ad campaign not found');
 
   res.json(new ApiResponse(200, { ad }, 'Ad updated'));

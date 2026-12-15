@@ -86,7 +86,7 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
     update.location = { type: 'Point', coordinates: [lng, lat] };
   }
 
-  const user = await User.findByIdAndUpdate(req.user!._id, update, { new: true }).lean();
+  const user = await User.findByIdAndUpdate(req.user!._id, update, { returnDocument: 'after' }).lean();
   res.json(new ApiResponse(200, { user }));
 });
 
@@ -113,7 +113,7 @@ export const confirmPhoneUpdate = asyncHandler(async (req: Request, res: Respons
   const user = await User.findByIdAndUpdate(
     req.user!._id,
     { phone, phoneVerified: true },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
 
   res.json(new ApiResponse(200, { user }, 'Phone number updated'));
@@ -133,7 +133,7 @@ export const uploadAvatar = asyncHandler(async (req: Request, res: Response) => 
   const user = await User.findByIdAndUpdate(
     req.user!._id,
     { avatar: { publicId: publicId ?? '', url } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
 
   res.json(new ApiResponse(200, { user }));

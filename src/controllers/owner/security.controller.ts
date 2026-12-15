@@ -19,7 +19,7 @@ export const toggle2FA = asyncHandler(async (req: Request, res: Response) => {
   const user = await User.findByIdAndUpdate(
     req.user!._id,
     { twoFaEnabled: enabled },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   res.json(new ApiResponse(200, { twoFaEnabled: user?.twoFaEnabled }));
 });
@@ -29,7 +29,7 @@ export const toggleBiometric = asyncHandler(async (req: Request, res: Response) 
   const user = await User.findByIdAndUpdate(
     req.user!._id,
     { biometricEnabled: enabled },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   res.json(new ApiResponse(200, { biometricEnabled: user?.biometricEnabled }));
 });

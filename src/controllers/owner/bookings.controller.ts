@@ -103,7 +103,7 @@ export const createManualBooking = asyncHandler(async (req: Request, res: Respon
     pitchId: { $in: targetPitches },
     date: body.date,
     startTime: { $in: requestedStartTimes },
-    $or: [{ status: { $in: ['booked', 'reserved', 'maintenance'] } }, { isBooked: true }],
+    $or: [{ status: { $in: ['booked', 'reserved'] } }, { isBooked: true }],
   }).lean();
 
   if (occupiedSlot) {
