@@ -4,13 +4,11 @@ import { Venue } from '../../models/Venue.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { DHAKA_TZ, dhakaDayOfWeek, dhakaDaysAgoStart } from '../../utils/dhakaTime';
 
 
 function daysAgo(n: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return dhakaDaysAgoStart(n);
 }
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -75,9 +73,7 @@ export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) =
   const myVenues = await Venue.find({ ownerId }).lean();
   const venueIds = myVenues.map((v) => v._id);
 
-  const weekStart = new Date();
-  weekStart.setDate(weekStart.getDate() - 6);
-  weekStart.setHours(0, 0, 0, 0);
+  const weekStart = dhakaDaysAgoStart(6);
 
   const raw = await Booking.aggregate([
     {
@@ -90,7 +86,7 @@ export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) =
     },
     {
       $group: {
-        _id: { $dayOfWeek: '$createdAt' },
+        _id: { $dayOfWeek: { date: '$createdAt', timezone: DHAKA_TZ } },
         revenue: { $sum: '$ownerPayout' },
         bookings: { $sum: 1 },
       },
@@ -98,10 +94,10 @@ export const getWeeklyChart = asyncHandler(async (req: Request, res: Response) =
   ]);
 
   const chart = Array.from({ length: 7 }, (_, i) => {
-    const dayOfWeek = ((new Date().getDay() - 6 + i + 7) % 7) + 1;
+    const dayOfWeek = ((dhakaDayOfWeek() - 6 + i + 7) % 7) + 1;
     const found = raw.find((r) => r._id === dayOfWeek);
     return {
-      day: DAY_NAMES[(dayOfWeek + 5) % 7],
+      day: DAY_NAMES[dayOfWeek - 1], // Mongo $dayOfWeek: 1 = Sunday
       revenue: found?.revenue ?? 0,
       bookings: found?.bookings ?? 0,
     };

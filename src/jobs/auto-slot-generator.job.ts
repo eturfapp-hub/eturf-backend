@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { Venue } from '../models/Venue.model';
 import { Pitch } from '../models/Pitch.model';
 import { generateSlotsBulk } from '../services/slot.service';
+import { addDaysToDateStr, dhakaDateStr, DHAKA_TZ } from '../utils/dhakaTime';
 
 function parseHour(timeStr?: string, isEnd: boolean = false): number {
   if (!timeStr) return isEnd ? 24 : 6;
@@ -16,11 +17,8 @@ export async function runAutoSlotGeneratorNow(): Promise<number> {
     console.log('auto-slot-generator: running slot generation job...');
     const activeVenues = await Venue.find({ status: 'active', autoGenerateSlots: { $ne: false } }).lean();
 
-    const today = new Date();
-    const startDate = today.toISOString().split('T')[0];
-    const future = new Date(today);
-    future.setDate(future.getDate() + 14); // 14-day rolling window
-    const endDate = future.toISOString().split('T')[0];
+    const startDate = dhakaDateStr();
+    const endDate = addDaysToDateStr(startDate, 14); // 14-day rolling window
 
     let totalGenerated = 0;
 
@@ -59,5 +57,5 @@ export function registerAutoSlotGeneratorJob(): void {
   // Run daily at 1:00 AM server time
   cron.schedule('0 1 * * *', async () => {
     await runAutoSlotGeneratorNow();
-  });
+  }, { timezone: DHAKA_TZ });
 }

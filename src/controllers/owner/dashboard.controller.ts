@@ -5,16 +5,11 @@ import { Slot } from '../../models/Slot.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { getEffectiveOwnerId } from '../../utils/authHelpers';
+import { addDaysToDateStr, dhakaDateStr } from '../../utils/dhakaTime';
 
-
-function dateStr(d: Date): string {
-  return d.toISOString().split('T')[0];
-}
 
 function daysAgoStr(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return dateStr(d);
+  return addDaysToDateStr(dhakaDateStr(), -n);
 }
 
 export const getDashboard = asyncHandler(async (req: Request, res: Response) => {
@@ -23,7 +18,7 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
   const myVenues = await Venue.find({ ownerId }).select('_id name').lean();
   const venueIds = myVenues.map((v) => v._id);
 
-  const todayDate = dateStr(new Date());
+  const todayDate = dhakaDateStr();
   const weekStartDate = daysAgoStr(7);
 
   const [todayBookings, weekBookings, todayRevenue, weekRevenue, totalSlots, bookedSlots] =

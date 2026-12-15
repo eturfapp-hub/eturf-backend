@@ -6,12 +6,10 @@ import { OwnerApplication } from '../../models/OwnerApplication.model';
 import { PricingChangeRequest } from '../../models/PricingChangeRequest.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
+import { dhakaDaysAgoStart } from '../../utils/dhakaTime';
 
 function daysAgo(n: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return dhakaDaysAgoStart(n);
 }
 
 export const getAdminDashboard = asyncHandler(async (_req: Request, res: Response) => {

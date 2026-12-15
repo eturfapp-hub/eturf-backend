@@ -2,12 +2,10 @@ import { Request, Response } from 'express';
 import { Booking } from '../../models/Booking.model';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
+import { dhakaDaysAgoStart } from '../../utils/dhakaTime';
 
 function daysAgo(n: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return dhakaDaysAgoStart(n);
 }
 
 export const getRevenueAnalytics = asyncHandler(async (req: Request, res: Response) => {

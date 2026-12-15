@@ -1,10 +1,11 @@
 import cron from 'node-cron';
 import { Booking } from '../models/Booking.model';
 import { Venue } from '../models/Venue.model';
+import { DHAKA_TZ } from '../utils/dhakaTime';
 
 export function registerWeeklyStatsJob(): void {
-  // Monday 9am BDT = Monday 03:00 UTC
-  cron.schedule('0 3 * * 1', async () => {
+  // Monday 9am Bangladesh time, independent of the server's timezone
+  cron.schedule('0 9 * * 1', async () => {
     try {
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
@@ -42,5 +43,5 @@ export function registerWeeklyStatsJob(): void {
     } catch (err) {
       console.error('weekly-stats job error:', err);
     }
-  });
+  }, { timezone: DHAKA_TZ });
 }

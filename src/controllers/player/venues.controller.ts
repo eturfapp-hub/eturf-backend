@@ -9,6 +9,7 @@ import { env } from '../../config/env';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError } from '../../utils/ApiError';
+import { dhakaDateStr, hasSlotStarted, upcomingSlotFilter } from '../../utils/dhakaTime';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -95,10 +96,10 @@ export const listVenues = asyncHandler(async (req: Request, res: Response) => {
     getOptionalFavoriteVenueIds(req),
   ]);
 
-  const today = new Date().toISOString().split('T')[0];
+  const upcoming = upcomingSlotFilter();
   const nextSlots = await Promise.all(
     venues.map((v) =>
-      Slot.findOne({ venueId: v._id, status: 'available', date: { $gte: today } })
+      Slot.findOne({ venueId: v._id, status: 'available', ...upcoming })
         .sort({ date: 1, startTime: 1 })
         .lean()
     )
@@ -130,13 +131,13 @@ export const getVenue = asyncHandler(async (req: Request, res: Response) => {
   if (!venue) throw new ApiError(404, 'Venue not found');
 
   const { lat, lng } = req.query as Record<string, string>;
-  const today = new Date().toISOString().split('T')[0];
+  const upcoming = upcomingSlotFilter();
 
   const [pitches, reviews, favoriteIds, nextAvailableSlot] = await Promise.all([
     Pitch.find({ venueId: venue._id, isActive: true }).lean(),
     Review.find({ venueId: venue._id }).sort({ createdAt: -1 }).limit(5).lean(),
     getOptionalFavoriteVenueIds(req),
-    Slot.findOne({ venueId: venue._id, status: 'available', date: { $gte: today } })
+    Slot.findOne({ venueId: venue._id, status: 'available', ...upcoming })
       .sort({ date: 1, startTime: 1 })
       .lean(),
   ]);
@@ -164,7 +165,9 @@ export const getVenueSlots = asyncHandler(async (req: Request, res: Response) =>
   const { pitchId, date } = req.query as { pitchId?: string; date?: string };
   if (!pitchId || !date) throw new ApiError(400, 'pitchId and date are required');
 
-  const slots = await Slot.find({ pitchId, date }).sort({ startTime: 1 }).lean();
+  const found = await Slot.find({ pitchId, date }).sort({ startTime: 1 }).lean();
+  // A slot whose start time has passed (Dhaka time) can no longer be booked; show it as unavailable.
+  const slots = found.map((s) => (s.status === 'available' && hasSlotStarted(s) ? { ...s, status: 'inactive' as const } : s));
   res.json(new ApiResponse(200, { slots }));
 });
 

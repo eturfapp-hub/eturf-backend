@@ -9,6 +9,7 @@ import { Referral } from '../models/Referral.model';
 import { PointHistory } from '../models/PointHistory.model';
 import { Promotion } from '../models/Promotion.model';
 import { ConflictError, NotFoundError } from '../utils/ApiError';
+import { hasSlotStarted } from '../utils/dhakaTime';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { sendNotification } from './notification.service';
 import { resolveCoupon } from './coupon.service';
@@ -83,6 +84,7 @@ export async function createBooking(input: CreateBookingInput) {
   try {
     const slot = await Slot.findOne({ _id: input.slotId, status: 'available' }).session(session);
     if (!slot) throw new ConflictError('SLOT_NOT_AVAILABLE', 'Slot is no longer available');
+    if (hasSlotStarted(slot)) throw new ConflictError('SLOT_IN_PAST', 'This slot has already started');
 
     const [venue, pitch] = await Promise.all([
       Venue.findById(slot.venueId).lean(),
