@@ -1,6 +1,7 @@
 import admin from 'firebase-admin';
 import fs from 'fs';
 import { env } from './env';
+import { logger } from '../utils/logger';
 
 function loadServiceAccount(): admin.ServiceAccount | null {
   try {
@@ -18,7 +19,7 @@ function loadServiceAccount(): admin.ServiceAccount | null {
       return JSON.parse(raw);
     }
   } catch (err) {
-    console.error('⚠️ Firebase service account load error:', err);
+    logger.error('Firebase service account load error', { err });
   }
   return null;
 }
@@ -30,7 +31,7 @@ if (!admin.apps.length) {
       credential: admin.credential.cert(sa),
     });
   } else {
-    console.warn('⚠️ Firebase Admin SDK initialized without service account credential.');
+    logger.warn('Firebase Admin SDK initialized without service account credential');
     admin.initializeApp();
   }
 }

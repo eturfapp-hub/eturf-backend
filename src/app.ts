@@ -10,6 +10,10 @@ import { connectDB } from './config/database';
 import { verifyCloudinaryConfig } from './config/cloudinary';
 import { initSocket } from './socket/slot.socket';
 import { errorHandler } from './middleware/errorHandler';
+import { requestLogger } from './middleware/requestLogger';
+import { logger } from './utils/logger';
+import { installProcessHandlers } from './utils/monitoring';
+import mongoose from 'mongoose';
 import { sanitizeInput } from './utils/queryParams';
 import { auditMutations } from './middleware/audit';
 import { buildAllowedOrigins, isOriginAllowed, shouldServeDocs, API_CSP } from './config/cors';
@@ -72,6 +76,8 @@ const allowedOrigins = buildAllowedOrigins({
   port: env.PORT,
 });
 
+// ET-028: request id + one access-log line per request (route pattern only: no query, body, headers or IPs).
+app.use(requestLogger);
 app.use(helmet({ contentSecurityPolicy: false }));
 // A JSON API never needs to load or be framed by anything: strict CSP by default (the docs page overrides it).
 app.use((_req, res, next) => {
@@ -97,16 +103,28 @@ if (shouldServeDocs(env.NODE_ENV, env.ENABLE_API_DOCS)) setupSwagger(app);
 // to evade rate limits, and behind a proxy every client would share the proxy's IP.
 if (env.TRUST_PROXY) app.set('trust proxy', Number(env.TRUST_PROXY));
 else if (env.NODE_ENV === 'production') {
-  console.warn('[security] TRUST_PROXY is not set: behind a load balancer every client shares the proxy IP for rate limiting. Set it to the number of proxy hops.');
+  logger.warn('TRUST_PROXY is not set: behind a load balancer every client shares the proxy IP for rate limiting. Set it to the number of proxy hops.');
 }
 if (env.NODE_ENV === 'production' && allowedOrigins.size === 0) {
-  console.warn('[security] No browser origins configured (FRONTEND_URL / CORS_ORIGINS): browser clients will be blocked by CORS.');
+  logger.warn('No browser origins configured (FRONTEND_URL / CORS_ORIGINS): browser clients will be blocked by CORS.');
 }
 
 const limiter = rateLimit({ windowMs: 60 * 1000, max: env.RATE_LIMIT_GLOBAL_MAX ? Number(env.RATE_LIMIT_GLOBAL_MAX) : 100, standardHeaders: true });
 app.use('/api', limiter);
 
+// Liveness: the process is up. Readiness: it can reach the database. Point the uptime monitor at /health/ready.
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.get('/health/ready', async (_req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) throw new Error('database not connected');
+    await mongoose.connection.db!.admin().ping();
+    res.json({ status: 'ok' });
+  } catch {
+    // Deliberately no detail in the body: it is a public endpoint. The reason is in the logs.
+    logger.warn('readiness check failed: database unreachable');
+    res.status(503).json({ status: 'unavailable' });
+  }
+});
 
 // Accountability trail (ET-046): every admin mutation, and the money / access-control actions of owners and players.
 app.use('/api/v1/admin', auditMutations({ onlyRoles: ['admin'] }));
@@ -154,6 +172,7 @@ app.use('/api/v1/admin/systems-status', adminSystemsStatusRoutes);
 app.use(errorHandler);
 
 async function bootstrap() {
+  installProcessHandlers();
   await connectDB();
   await verifyCloudinaryConfig();
 
@@ -162,7 +181,7 @@ async function bootstrap() {
   registerAutoSlotGeneratorJob();
 
   httpServer.listen(Number(env.PORT), () => {
-    console.log(`🚀 Eturf API running on port ${env.PORT} [${env.NODE_ENV}]`);
+    logger.info('Eturf API listening', { port: env.PORT, env: env.NODE_ENV });
   });
 }
 

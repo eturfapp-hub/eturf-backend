@@ -50,10 +50,14 @@ async function loginPlayer(email) {
   return { token: res.body.data.token, userId: res.body.data.user._id };
 }
 
-test('health check answers 200', async () => {
+test('health check answers 200 and reveals nothing else; readiness answers 200 while the database is reachable', async () => {
   const res = await request(app).get('/health');
   assert.equal(res.status, 200);
-  assert.equal(res.body.status, 'ok');
+  assert.deepEqual(res.body, { status: 'ok' });
+  const ready = await request(app).get('/health/ready');
+  assert.equal(ready.status, 200);
+  assert.deepEqual(ready.body, { status: 'ok' });
+  assert.match(ready.headers['x-request-id'], /^[0-9a-f-]{36}$/);
 });
 
 test('protected routes refuse missing, malformed and forged tokens', async () => {

@@ -2,6 +2,8 @@ import cron from 'node-cron';
 import { Booking } from '../models/Booking.model';
 import { Venue } from '../models/Venue.model';
 import { DHAKA_TZ } from '../utils/dhakaTime';
+import { logger } from '../utils/logger';
+import { captureException } from '../utils/monitoring';
 
 /**
  * Recomputes `Venue.totalRevenue` for every venue that had a completed booking in the last 7 days.
@@ -36,9 +38,10 @@ export function registerWeeklyStatsJob(): void {
   cron.schedule('0 9 * * 1', async () => {
     try {
       const updated = await refreshVenueRevenueTotals();
-      console.log('weekly-stats: updated revenue for', updated, 'venues');
+      logger.info('weekly-stats: updated revenue', { venues: updated });
     } catch (err) {
-      console.error('weekly-stats job error:', err);
+      logger.error('weekly-stats job failed', { err });
+      captureException(err, { job: 'weekly-stats' });
     }
   }, { timezone: DHAKA_TZ });
 }

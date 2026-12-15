@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary } from '../config/cloudinary';
 import { ApiError } from './ApiError';
+import { logger } from './logger';
 
 // Cap the stored image at 1920x1920 (never upscales smaller images) and let
 // Cloudinary pick the best compression/format for the requesting client, so
@@ -25,9 +26,9 @@ export async function uploadOnCloudinary(localFilePath: string, folder = 'eturf'
     return response;
   } catch (error) {
     await fs.unlink(localFilePath).catch(() => {
-      console.warn('Failed to delete local temp file after upload error:', localFilePath);
+      logger.warn('Failed to delete local temp file after upload error');
     });
-    console.error('Cloudinary upload failed:', error);
+    logger.error('Cloudinary upload failed', { err: error });
     return null;
   }
 }
@@ -64,7 +65,7 @@ export async function deleteCloudinaryImage(publicId: string): Promise<UploadApi
   try {
     return await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
   } catch (error) {
-    console.error('Cloudinary resource deletion failed:', error);
+    logger.error('Cloudinary resource deletion failed', { err: error });
     return null;
   }
 }

@@ -1,6 +1,7 @@
 import nodemailer, { type Mail } from 'nodemailer';
 import { env } from '../config/env';
 import { BookingReceiptEmailData, getBookingReceiptEmailTemplate, getOtpEmailTemplate } from '../utils/emailTemplates';
+import { logger } from '../utils/logger';
 
 class EmailService {
   private transporter: Mail | null = null;
@@ -11,7 +12,7 @@ class EmailService {
 
   private initializeTransporter() {
     if (env.SMTP_USER && env.SMTP_PASS) {
-      console.log('✉️ [EMAIL SERVICE] SMTP user and password detected. Initializing SMTP transport...');
+      logger.info('email: SMTP configured, initializing transport');
       this.transporter = nodemailer.createTransport({
         host: env.SMTP_HOST,
         port: parseInt(env.SMTP_PORT, 10),
@@ -22,7 +23,7 @@ class EmailService {
         },
       });
     } else {
-      console.log('⚠️ [EMAIL SERVICE] SMTP_USER and SMTP_PASS are not configured. Email service will run in console-fallback mode.');
+      logger.warn('email: SMTP_USER and SMTP_PASS are not configured; emails will not be sent');
     }
   }
 
@@ -40,7 +41,7 @@ class EmailService {
       if (env.NODE_ENV === 'development') {
         console.log(`[DEV ONLY] SMTP not configured; OTP for ${lowercaseEmail}: ${otp}`);
       } else {
-        console.error('[EMAIL SERVICE] SMTP is not configured; verification email was not sent.');
+        logger.error('email: SMTP is not configured; verification email was not sent');
       }
       return false;
     }
@@ -54,10 +55,10 @@ class EmailService {
         subject: 'Verify Your Email Address - Eturf BD',
         html: htmlContent,
       });
-      console.log(`✉️ [EMAIL SERVICE] Verification email successfully sent to ${lowercaseEmail}`);
+      logger.info('email: verification email sent');
       return true;
     } catch (error) {
-      console.error(`❌ [EMAIL SERVICE] Failed to send email to ${lowercaseEmail}:`, error);
+      logger.error('email: failed to send verification email', { err: error });
       return false;
     }
   }
@@ -65,7 +66,7 @@ class EmailService {
   async sendBookingReceipt(email: string, receipt: BookingReceiptEmailData): Promise<boolean> {
     const lowercaseEmail = email.trim().toLowerCase();
     if (!this.transporter) {
-      console.warn(`⚠️ [EMAIL SERVICE] SMTP not configured. Skipped booking receipt for ${lowercaseEmail}.`);
+      logger.warn('email: SMTP not configured; booking receipt skipped', { bookingRef: receipt.bookingRef });
       return false;
     }
 
@@ -76,10 +77,10 @@ class EmailService {
         subject: `Booking receipt ${receipt.bookingRef} - Eturf`,
         html: getBookingReceiptEmailTemplate(receipt),
       });
-      console.log(`✉️ [EMAIL SERVICE] Booking receipt sent to ${lowercaseEmail} (${receipt.bookingRef})`);
+      logger.info('email: booking receipt sent', { bookingRef: receipt.bookingRef });
       return true;
     } catch (error) {
-      console.error(`❌ [EMAIL SERVICE] Failed to send booking receipt to ${lowercaseEmail}:`, error);
+      logger.error('email: failed to send booking receipt', { bookingRef: receipt.bookingRef, err: error });
       return false;
     }
   }

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { AuditLog } from '../models/AuditLog.model';
 import { User } from '../models/User.model';
+import { logger } from '../utils/logger';
 
 /**
  * Accountability trail (ET-046). Mount it in front of a group of routes and every state-changing request
@@ -69,7 +70,7 @@ export function auditMutations(opts: { onlyRoles?: string[] } = {}): RequestHand
       if (done) return (originalEnd as any).apply(this, args);
       done = true;
       writeEntry(req, this, opts.onlyRoles)
-        .catch((err) => console.error('[audit] could not write audit log entry:', err?.message ?? err))
+        .catch((err) => logger.error('audit log entry could not be written', { err }))
         .finally(() => (originalEnd as any).apply(this, args));
       return this;
     } as typeof res.end;

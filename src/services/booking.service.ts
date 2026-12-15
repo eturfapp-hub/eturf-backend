@@ -16,6 +16,7 @@ import { resolveCoupon } from './coupon.service';
 import { emailService } from './email.service';
 import { Types } from 'mongoose';
 import { splitCommission } from '../utils/money';
+import { logger } from '../utils/logger';
 
 /**
  * Awards referral points when a referee completes their first booking.
@@ -215,7 +216,7 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
 
   let receiptEmailSent = false;
   const player = await User.findById(playerId).select('email name').lean().catch((error) => {
-    console.error(`[BOOKING EMAIL] Could not load player ${playerId} for receipt ${booking.bookingRef}:`, error);
+    logger.error('booking receipt: could not load player', { playerId: String(playerId), bookingRef: booking.bookingRef, err: error });
     return null;
   });
   if (player?.email) {
@@ -233,7 +234,7 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
       paymentRef: booking.paymentRef,
     });
   } else {
-    console.warn(`[BOOKING EMAIL] No email address available for player ${playerId}; receipt ${booking.bookingRef} was not sent.`);
+    logger.warn('booking receipt not sent: player has no email address', { playerId: String(playerId), bookingRef: booking.bookingRef });
   }
 
   // Trigger referral reward check (pass bookingId for PointHistory record)

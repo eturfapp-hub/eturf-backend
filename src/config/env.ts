@@ -16,6 +16,8 @@ const KNOWN_PLACEHOLDER_SECRETS = [
 const envSchema = z.object({
   PORT: z.string().default('4000'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  // ET-028: minimum level written by the structured logger (default: debug in development, info in production, silent in tests).
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   // Local dev: point to the downloaded JSON file. Production: base64-encode the JSON.
   FIREBASE_SERVICE_ACCOUNT_PATH: z.string().optional(),

@@ -5,10 +5,12 @@ import { MulterError } from 'multer';
 import { ApiError } from '../utils/ApiError';
 import { ApiResponse } from '../utils/ApiResponse';
 import { MAX_FILE_SIZE_BYTES } from './multer.middleware';
+import { logger } from '../utils/logger';
+import { captureException } from '../utils/monitoring';
 
 const MAX_UPLOAD_SIZE_MB = MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
-export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ZodError) {
     res.status(400).json(new ApiResponse(400, { details: flattenError(err).fieldErrors }, 'Validation error'));
     return;
@@ -62,6 +64,11 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
     return;
   }
 
-  console.error('Unhandled error:', err);
+  // Unexpected failure: the client gets a generic message, the log and the monitoring hook get the detail. The request id
+  // (also in the X-Request-Id header) lets a customer report be matched to this entry.
+  const requestId = res.locals.requestId as string | undefined;
+  const context = { requestId, method: req.method, route: req.route?.path !== undefined ? `${req.baseUrl}${req.route.path}` : '(unmatched)', ...(req.user ? { userId: String(req.user._id), role: req.user.role } : {}) };
+  logger.error('unhandled error', { ...context, err });
+  captureException(err, context);
   res.status(500).json(new ApiResponse(500, null, 'Internal server error'));
 }

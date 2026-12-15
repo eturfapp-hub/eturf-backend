@@ -3,6 +3,8 @@ import { Venue } from '../models/Venue.model';
 import { Pitch } from '../models/Pitch.model';
 import { generateSlotsBulk } from '../services/slot.service';
 import { addDaysToDateStr, dhakaDateStr, DHAKA_TZ } from '../utils/dhakaTime';
+import { logger } from '../utils/logger';
+import { captureException } from '../utils/monitoring';
 
 function parseHour(timeStr?: string, isEnd: boolean = false): number {
   if (!timeStr) return isEnd ? 24 : 6;
@@ -14,7 +16,7 @@ function parseHour(timeStr?: string, isEnd: boolean = false): number {
 
 export async function runAutoSlotGeneratorNow(): Promise<number> {
   try {
-    console.log('auto-slot-generator: running slot generation job...');
+    logger.info('auto-slot-generator: running');
     const activeVenues = await Venue.find({ status: 'active', autoGenerateSlots: { $ne: false } }).lean();
 
     const startDate = dhakaDateStr();
@@ -42,10 +44,11 @@ export async function runAutoSlotGeneratorNow(): Promise<number> {
       }
     }
 
-    console.log(`auto-slot-generator: created ${totalGenerated} slots across ${activeVenues.length} active venues`);
+    logger.info('auto-slot-generator: finished', { slotsCreated: totalGenerated, activeVenues: activeVenues.length });
     return totalGenerated;
   } catch (err) {
-    console.error('auto-slot-generator job error:', err);
+    logger.error('auto-slot-generator job failed', { err });
+    captureException(err, { job: 'auto-slot-generator' });
     return 0;
   }
 }

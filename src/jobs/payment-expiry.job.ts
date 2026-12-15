@@ -5,6 +5,8 @@ import { Slot } from '../models/Slot.model';
 import { sendNotification } from '../services/notification.service';
 import { releaseCouponUse } from '../services/booking.service';
 import { emitSlotUpdate } from '../socket/slot.socket';
+import { logger } from '../utils/logger';
+import { captureException } from '../utils/monitoring';
 
 /**
  * Releases one unpaid booking whose payment window has closed. The check and the release are one
@@ -61,7 +63,8 @@ export async function expirePendingBookings(now: Date = new Date()): Promise<num
       if (await releaseExpiredBooking(String(_id), now)) released++;
     } catch (err) {
       // One bad booking must not stop the rest of the sweep; it is retried on the next run.
-      console.error(`payment-expiry: could not release booking ${_id}:`, err);
+      logger.error('payment-expiry: could not release booking', { bookingId: String(_id), err });
+      captureException(err, { job: 'payment-expiry', bookingId: String(_id) });
     }
   }
   return released;
@@ -72,7 +75,8 @@ export function registerPaymentExpiryJob(): void {
     try {
       await expirePendingBookings();
     } catch (err) {
-      console.error('payment-expiry job error:', err);
+      logger.error('payment-expiry job failed', { err });
+      captureException(err, { job: 'payment-expiry' });
     }
   });
 }

@@ -126,15 +126,17 @@ test('money and access actions by owners and players are audited too', async () 
 
 test('a failing audit write never breaks the request (fail-open) and is reported', async () => {
   const admin = await mkUser('admin');
-  const original = AuditLog.create; const origErr = console.error; const errors = [];
+  const { setLogSink } = require('../../src/utils/logger');
+  const original = AuditLog.create; const errors = [];
   AuditLog.create = async () => { throw new Error('audit store down'); };
-  console.error = (...a) => errors.push(a.join(' '));
+  process.env.LOG_LEVEL = 'error'; process.env.LOG_FORMAT = 'json';
+  const restoreSink = setLogSink((line) => errors.push(line));
   try {
     const r = ALL.find((x) => x.method === 'PUT' && x.path.startsWith('/api/v1/admin/users/') && x.path.endsWith('/block'));
     const res = await send(r, await adminToken(admin), { status: 'blocked' });
     assert.ok([200, 400, 404].includes(res.status), String(res.status));
-  } finally { AuditLog.create = original; console.error = origErr; }
-  assert.ok(errors.some((e) => e.includes('[audit]') && e.includes('audit store down')));
+  } finally { AuditLog.create = original; restoreSink(); delete process.env.LOG_LEVEL; delete process.env.LOG_FORMAT; }
+  assert.ok(errors.some((e) => e.includes('audit log entry could not be written') && e.includes('audit store down')));
 });
 
 test('the audit-log listing itself still works and filters by action and actor', async () => {

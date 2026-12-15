@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { User } from '../models/User.model';
 import { authenticateAccessToken } from '../services/session.service';
 import { ApiError } from '../utils/ApiError';
+import { logger } from '../utils/logger';
 
 const LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -65,7 +66,7 @@ export async function verifyAuthToken(
       next(err);
       return;
     }
-    console.error('[verifyAuthToken] Token verification failed:', err?.message);
+    logger.debug('token verification failed', { reason: err?.message });
     next(new ApiError(401, 'Invalid or expired token', [], 'TOKEN_INVALID'));
   }
 }

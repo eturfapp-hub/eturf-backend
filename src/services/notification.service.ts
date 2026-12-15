@@ -3,6 +3,7 @@ import { messaging } from '../config/firebase';
 import { Notification } from '../models/Notification.model';
 import { Device } from '../models/Device.model';
 import { emitNotification } from '../socket/slot.socket';
+import { logger } from '../utils/logger';
 
 type NotificationType =
   | 'booking_confirmed'
@@ -61,7 +62,7 @@ export async function sendNotification(
           data: { type, refId: meta?.refId ?? '', refType: meta?.refType ?? '' },
         });
       } catch (fcmErr) {
-        console.warn(`FCM send failed for device ${device._id} (non-fatal):`, fcmErr);
+        logger.warn('FCM send failed (non-fatal)', { deviceId: String(device._id), err: fcmErr });
       }
     })
   );

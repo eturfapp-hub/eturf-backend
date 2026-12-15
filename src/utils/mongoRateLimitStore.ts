@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import type { Store, Options, IncrementResponse } from 'express-rate-limit';
+import { logger } from './logger';
 
 /**
  * Rate-limit counters shared by every API instance (ET-030). The default in-memory store is per
@@ -45,7 +46,7 @@ export class MongoRateLimitStore implements Store {
     const now = Date.now();
     if (now - this.lastErrorLog > 60_000) {
       this.lastErrorLog = now;
-      console.error(`[rate-limit:${this.prefix}] store unavailable, allowing request:`, (err as Error)?.message ?? err);
+      logger.error('rate-limit store unavailable, allowing request', { store: this.prefix, err });
     }
     return { totalHits: 1, resetTime: new Date(now + this.windowMs) };
   }
