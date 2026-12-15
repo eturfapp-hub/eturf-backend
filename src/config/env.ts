@@ -27,6 +27,8 @@ const envSchema = z.object({
   // In production only these are allowed (no localhost, no wildcard). Native app requests are unaffected.
   FRONTEND_URL: z.string().default('http://localhost:3000'),
   CORS_ORIGINS: z.string().optional(),
+  // Global API requests per minute per client IP (default 100). Security-sensitive routes have their own, stricter limiters.
+  RATE_LIMIT_GLOBAL_MAX: z.string().regex(/^\d+$/, 'RATE_LIMIT_GLOBAL_MAX must be a number').optional(),
   // The interactive API docs (/docs, /openapi.json) are off in production unless this is 'true'.
   ENABLE_API_DOCS: z.enum(['true', 'false']).optional(),
   API_BACKEND_URL: z.string().default('http://localhost:4000'),

@@ -211,20 +211,9 @@ export const getStaffMember = asyncHandler(async (req: Request, res: Response) =
     .populate('staffId', '_id name email phone lastSeen createdAt')
     .lean();
 
-  if (!assignment) {
-    const user = await User.findById(staffId).lean();
-    if (!user) throw new NotFoundError('Staff member not found');
-    return res.json(new ApiResponse(200, {
-      staff: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        permissions: [],
-      }
-    }));
-  }
+  // Only staff the caller manages are visible. (This used to fall back to returning the name, email and
+  // phone of ANY user id.)
+  if (!assignment) throw new NotFoundError('Staff member not found');
 
   const staffUser: any = assignment.staffId;
   res.json(new ApiResponse(200, {
@@ -261,6 +250,7 @@ export const updateStaffPermissions = asyncHandler(async (req: Request, res: Res
     { permissions },
     { returnDocument: 'after' }
   );
+  if (!assignment) throw new NotFoundError('Staff assignment not found');
 
   const staffUser = await User.findById(staffId).lean();
 
@@ -319,10 +309,12 @@ export const revokeStaff = asyncHandler(async (req: Request, res: Response) => {
     filter.venueId = venueId;
   }
 
-  await StaffAssignment.updateMany(
+  const revoked = await StaffAssignment.updateMany(
     filter,
     { status: 'removed', removedAt: new Date() }
   );
+  // Nothing of the caller's matched: do not touch the user's role and do not pretend it worked.
+  if (revoked.matchedCount === 0) throw new NotFoundError('Staff assignment not found');
 
   // Check if this staff member has any remaining active assignments
   const activeAssignments = await StaffAssignment.countDocuments({

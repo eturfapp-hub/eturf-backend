@@ -103,7 +103,7 @@ if (env.NODE_ENV === 'production' && allowedOrigins.size === 0) {
   console.warn('[security] No browser origins configured (FRONTEND_URL / CORS_ORIGINS): browser clients will be blocked by CORS.');
 }
 
-const limiter = rateLimit({ windowMs: 60 * 1000, max: 100, standardHeaders: true });
+const limiter = rateLimit({ windowMs: 60 * 1000, max: env.RATE_LIMIT_GLOBAL_MAX ? Number(env.RATE_LIMIT_GLOBAL_MAX) : 100, standardHeaders: true });
 app.use('/api', limiter);
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', env: env.NODE_ENV }));

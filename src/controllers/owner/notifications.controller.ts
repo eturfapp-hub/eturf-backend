@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { Notification } from '../../models/Notification.model';
+import { NotFoundError } from '../../utils/ApiError';
 
 /** Map backend notification types → frontend UI category */
 function toFrontendType(type: string): 'booking' | 'payment' | 'review' | 'system' {
@@ -49,7 +50,9 @@ export const getNotifications = asyncHandler(async (req: Request, res: Response)
  */
 export const markNotificationRead = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!._id;
-  await Notification.findOneAndUpdate({ _id: req.params.id, userId }, { isRead: true });
+  // Scoped to the caller; someone else's (or a missing) notification is a 404, never a silent success.
+  const updated = await Notification.findOneAndUpdate({ _id: req.params.id, userId }, { isRead: true });
+  if (!updated) throw new NotFoundError('Notification not found');
   res.json(new ApiResponse(200, null, 'Notification marked as read'));
 });
 
