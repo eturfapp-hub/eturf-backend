@@ -26,6 +26,7 @@ export interface IBooking extends Document {
   cancelledBy?: string;
   cancelReason?: string;
   hasReview: boolean;
+  payoutId?: Types.ObjectId;
   isManual: boolean;
   category?: 'walk-in' | 'maintenance';
   teamName?: string;
@@ -66,6 +67,8 @@ const bookingSchema = new Schema<IBooking>(
     cancelledBy: String,
     cancelReason: String,
     hasReview: { type: Boolean, default: false },
+    // Set once the booking has been included in an owner payout (prevents double settlement).
+    payoutId: { type: Schema.Types.ObjectId, ref: 'Payout', index: true, sparse: true },
     isManual: { type: Boolean, default: false },
     category: { type: String, enum: ['walk-in', 'maintenance'] },
     teamName: String,

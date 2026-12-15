@@ -162,7 +162,13 @@ export async function createBooking(input: CreateBookingInput) {
 
     return booking;
   } catch (err) {
-    await session.abortTransaction();
+    await session.abortTransaction().catch(() => {});
+    // Two players racing for the same slot: the loser's transaction aborts with a write conflict.
+    // That is a normal 'someone else got it' outcome, not a server error.
+    const e = err as { code?: number; hasErrorLabel?: (l: string) => boolean };
+    if (e?.code === 112 || e?.hasErrorLabel?.('TransientTransactionError')) {
+      throw new ConflictError('SLOT_NOT_AVAILABLE', 'Slot is no longer available');
+    }
     throw err;
   } finally {
     session.endSession();

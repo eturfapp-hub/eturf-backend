@@ -221,9 +221,17 @@ export const requestPayout = asyncHandler(async (req: Request, res: Response) =>
     calculatedAt: new Date(),
   });
 
-  // Concurrent requests could each pass the check above; re-check and back out if overshot.
-  const after = await computeOwnerBalance(ownerId);
-  if (after.requested > after.eligible) {
+  // Concurrent requests could each pass the check above. Settle the race deterministically:
+  // requests are honoured oldest-first (by _id) while the running total fits the balance, so
+  // exactly the overshooting later request(s) back out and the owner can never be overdrawn.
+  const { eligible } = await computeOwnerBalance(ownerId);
+  const pending = await Payout.find({ ownerId, status: 'unpaid' }).sort({ _id: 1 }).select('netPayoutAmount').lean();
+  let running = 0;
+  for (const p of pending) {
+    running += p.netPayoutAmount;
+    if (String(p._id) === String(newPayout._id)) break;
+  }
+  if (running > eligible) {
     await Payout.deleteOne({ _id: newPayout._id });
     throw new ApiError(409, 'Requested amount exceeds your available balance', [], 'INSUFFICIENT_BALANCE');
   }
