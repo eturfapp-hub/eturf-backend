@@ -36,5 +36,5 @@ jobs:
         env:
           MONGO_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
         run: npm run test:integration
-      - name: Dependency audit (fails on critical advisories only)
-        run: npm audit --audit-level=critical
+      - name: Dependency audit (fails on high or critical advisories)
+        run: npm audit --audit-level=high

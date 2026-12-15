@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { ZodError } from 'zod';
+import { ZodError, flattenError } from 'zod';
 import { Error as MongooseError } from 'mongoose';
 import { MulterError } from 'multer';
 import { ApiError } from '../utils/ApiError';
@@ -10,7 +10,7 @@ const MAX_UPLOAD_SIZE_MB = MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
 export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ZodError) {
-    res.status(400).json(new ApiResponse(400, { details: err.flatten().fieldErrors }, 'Validation error'));
+    res.status(400).json(new ApiResponse(400, { details: flattenError(err).fieldErrors }, 'Validation error'));
     return;
   }
 

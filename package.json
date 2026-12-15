@@ -17,7 +17,7 @@
     "test:integration": "node --test tests/integration/realdb.integration.js tests/integration/http.integration.js tests/integration/ratelimit.integration.js tests/integration/authz.integration.js tests/integration/account.integration.js tests/integration/financials.integration.js tests/integration/money.integration.js tests/integration/staff.integration.js tests/integration/formats.integration.js tests/integration/booking.integration.js tests/integration/security.integration.js tests/integration/uploads.integration.js tests/integration/perf.integration.js tests/integration/audit.integration.js"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@asteasolutions/zod-to-openapi": "^9.3.0",
     "axios": "^1.7.2",
     "cloudinary": "^2.4.0",
     "cors": "^2.8.5",
@@ -34,7 +34,7 @@
     "nodemailer": "^10.6.7",
     "socket.io": "^4.7.5",
     "swagger-ui-express": "^5.0.1",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

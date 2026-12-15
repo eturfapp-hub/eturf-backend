@@ -1,11 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
-import { AnyZodObject, ZodError } from 'zod';
+import type { ZodObject } from 'zod';
 
 export interface RequestValidationSchemas {
-  body?: AnyZodObject;
-  query?: AnyZodObject;
-  params?: AnyZodObject;
-  headers?: AnyZodObject;
+  body?: ZodObject;
+  query?: ZodObject;
+  params?: ZodObject;
+  headers?: ZodObject;
 }
 
 export function validateRequest(schemas: RequestValidationSchemas) {

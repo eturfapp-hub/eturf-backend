@@ -16,7 +16,7 @@ export const ApproveRefundSchema = z.object({
 });
 
 export const RejectRefundSchema = z.object({
-  adminNote: z.string({ required_error: 'adminNote is required when rejecting a refund' }).min(1, 'adminNote is required when rejecting a refund').openapi({ example: 'Player arrived 30 minutes after reserved match time.' }),
+  adminNote: z.string({ error: (issue) => (issue.input === undefined ? 'adminNote is required when rejecting a refund' : undefined) }).min(1, 'adminNote is required when rejecting a refund').openapi({ example: 'Player arrived 30 minutes after reserved match time.' }),
 });
 
 // Payout Calculation Schema

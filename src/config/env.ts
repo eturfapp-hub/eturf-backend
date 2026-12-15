@@ -33,7 +33,8 @@ const envSchema = z.object({
   ENABLE_API_DOCS: z.enum(['true', 'false']).optional(),
   API_BACKEND_URL: z.string().default('http://localhost:4000'),
   JWT_SECRET: z
-    .string({ required_error: 'JWT_SECRET is required' })
+    // zod 4: `error` replaces required_error/invalid_type_error; the message applies only when the value is missing.
+    .string({ error: (issue) => (issue.input === undefined ? 'JWT_SECRET is required' : undefined) })
     .min(32, 'JWT_SECRET must be at least 32 characters (generate: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))")')
     .refine((v) => !KNOWN_PLACEHOLDER_SECRETS.includes(v.trim().toLowerCase()), 'JWT_SECRET must not be a placeholder value'),
   // Number of reverse-proxy hops in front of the API (e.g. '1' behind one load balancer), or
@@ -63,7 +64,7 @@ const parsed = envSchema.safeParse(process.env);
 // (a silent fallback here previously allowed a public JWT secret in production).
 if (!parsed.success) {
   console.error('❌ Invalid environment variables:');
-  console.error(parsed.error.flatten().fieldErrors);
+  console.error(z.flattenError(parsed.error).fieldErrors);
   if (process.env.VERCEL !== '1') {
     process.exit(1);
   }
