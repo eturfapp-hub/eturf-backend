@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export type RefundStatus = 'pending' | 'approved' | 'rejected';
 
@@ -31,7 +32,7 @@ const refundSchema = new Schema<IRefund>(
     playerName: { type: String, required: true },
     playerPhone: { type: String, required: true },
     venueName: { type: String, required: true },
-    amount: { type: Number, required: true },
+    amount: { ...MONEY_FIELD, required: true },
     reasonCategory: { type: String, required: true },
     reasonDetails: { type: String },
     evidencePhotos: [{ type: String }],

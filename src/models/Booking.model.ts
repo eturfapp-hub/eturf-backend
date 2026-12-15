@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export interface IBooking extends Document {
   bookingRef: string;
@@ -48,12 +49,12 @@ const bookingSchema = new Schema<IBooking>(
     date: { type: String, required: true },
     startTime: { type: String, required: true },
     endTime: { type: String, required: true },
-    totalAmount: { type: Number, required: true },
-    platformFee: { type: Number, required: true },
-    taxesFees: { type: Number, default: 0 },
-    ownerPayout: { type: Number, required: true },
+    totalAmount: { ...MONEY_FIELD, required: true },
+    platformFee: { ...MONEY_FIELD, required: true },
+    taxesFees: { ...MONEY_FIELD, default: 0 },
+    ownerPayout: { ...MONEY_FIELD, required: true },
     couponCode: String,
-    discountAmount: { type: Number, default: 0 },
+    discountAmount: { ...MONEY_FIELD, default: 0 },
     status: {
       type: String,
       enum: ['pending_payment', 'confirmed', 'cancelled', 'completed'],

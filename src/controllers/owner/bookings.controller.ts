@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { takaSchema } from '../../utils/money';
 import mongoose, { Types } from 'mongoose';
 import { Booking } from '../../models/Booking.model';
 import { Slot } from '../../models/Slot.model';
@@ -21,7 +22,7 @@ const manualBookingSchema = z.object({
   teamName: z.string().default('Walk-in'),
   phone: z.string().optional(),
   paymentStatus: z.enum(['paid', 'unpaid']).default('unpaid'),
-  rate: z.number().min(0),
+  rate: takaSchema,
   date: z.string(),
   startTime: z.string(),
   endTime: z.string(),

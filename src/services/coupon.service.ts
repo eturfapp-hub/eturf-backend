@@ -3,6 +3,7 @@ import { Promotion, IPromotion } from '../models/Promotion.model';
 import { IVenue } from '../models/Venue.model';
 import { ISlot } from '../models/Slot.model';
 import { ApiError } from '../utils/ApiError';
+import { roundTaka } from '../utils/money';
 
 interface ResolveCouponInput {
   code: string;
@@ -40,7 +41,7 @@ export async function resolveCoupon(input: ResolveCouponInput): Promise<{ promot
 
   const rawDiscount =
     promotion.type === 'percentage' ? (input.slot.price * promotion.discount) / 100 : promotion.discount;
-  const discountAmount = Math.min(Math.round(rawDiscount), input.slot.price);
+  const discountAmount = Math.min(roundTaka(rawDiscount), input.slot.price);
 
   return { promotion, discountAmount };
 }

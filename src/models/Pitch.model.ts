@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export interface IPitch extends Document {
   venueId: Types.ObjectId;
@@ -16,8 +17,8 @@ const pitchSchema = new Schema<IPitch>(
     name: { type: String, required: true },
     type: { type: String, enum: ['5-a-side', '7-a-side', '11-a-side'], default: '5-a-side' },
     surface: { type: String, enum: ['artificial', 'grass', 'futsal'], default: 'artificial' },
-    defaultDayRate: { type: Number, default: 0 },
-    defaultNightRate: { type: Number, default: 0 },
+    defaultDayRate: { ...MONEY_FIELD, default: 0 },
+    defaultNightRate: { ...MONEY_FIELD, default: 0 },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

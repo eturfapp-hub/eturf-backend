@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export interface ISlot extends Document {
   pitchId: Types.ObjectId;
@@ -23,7 +24,7 @@ const slotSchema = new Schema<ISlot>(
     startTime: { type: String, required: true },
     endTime: { type: String, required: true },
     durationMinutes: { type: Number, default: 60 },
-    price: { type: Number, required: true },
+    price: { ...MONEY_FIELD, required: true },
     isNightRate: { type: Boolean, default: false },
     status: {
       type: String,

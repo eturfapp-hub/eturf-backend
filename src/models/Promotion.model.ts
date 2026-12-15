@@ -31,9 +31,9 @@ const promotionSchema = new Schema<IPromotion>(
       required: true,
       validate: {
         validator(this: any, v: number) {
-          return Number.isFinite(v) && v > 0 && (this.type !== 'percentage' || v <= 100);
+          return Number.isFinite(v) && v > 0 && (this.type !== 'percentage' || v <= 100) && (this.type !== 'fixed' || Number.isInteger(v));
         },
-        message: 'discount must be greater than 0, and at most 100 for a percentage coupon',
+        message: 'discount must be greater than 0, at most 100 for a percentage coupon, and a whole number of taka for a fixed coupon',
       },
     },
     type: { type: String, enum: ['percentage', 'fixed'], required: true },

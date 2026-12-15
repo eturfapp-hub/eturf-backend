@@ -15,6 +15,7 @@ import { sendNotification } from './notification.service';
 import { resolveCoupon } from './coupon.service';
 import { emailService } from './email.service';
 import { Types } from 'mongoose';
+import { splitCommission } from '../utils/money';
 
 /**
  * Awards referral points when a referee completes their first booking.
@@ -123,8 +124,8 @@ export async function createBooking(input: CreateBookingInput) {
     }
 
     const priceAfterDiscount = slot.price - discountAmount;
-    const platformFee = Math.round(priceAfterDiscount * commissionRate);
-    const ownerPayout = priceAfterDiscount - platformFee;
+    // Whole taka: the fee is rounded once and the owner's share is the remainder, so the parts add up exactly.
+    const { platformFee, ownerPayout } = splitCommission(priceAfterDiscount, commissionRate);
 
     const [booking] = await Booking.create(
       [

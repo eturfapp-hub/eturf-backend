@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { positiveTakaSchema } from '../../utils/money';
 import { isValidObjectId } from 'mongoose';
 import { Slot } from '../../models/Slot.model';
 import { Pitch } from '../../models/Pitch.model';
@@ -17,7 +18,7 @@ const createSlotSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
   endTime: z.string().regex(/^\d{2}:\d{2}$/),
-  price: z.number().positive(),
+  price: positiveTakaSchema,
   durationMinutes: z.number().default(60),
 });
 
@@ -89,7 +90,7 @@ export const createBulkSlots = asyncHandler(async (req: Request, res: Response) 
 
 const updateSlotSchema = z
   .object({
-    price: z.number().positive().optional(),
+    price: positiveTakaSchema.optional(),
     // Owners may only open/close a free slot. 'booked'/'reserved' are set by the booking flow only.
     status: z.enum(['available', 'inactive']).optional(),
   })

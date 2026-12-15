@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export interface IVenueAddress {
   street?: string;
@@ -73,8 +74,8 @@ const venueSchema = new Schema<IVenue>(
     coverImage: { type: String, default: '' },
     images: [String],
     amenities: [String],
-    dayRate: { type: Number, default: 0 },
-    nightRate: { type: Number, default: 0 },
+    dayRate: { ...MONEY_FIELD, default: 0 },
+    nightRate: { ...MONEY_FIELD, default: 0 },
     avgRating: { type: Number, default: 0 },
     avgAuthenticityRating: { type: Number, default: 0 },
     avgVisibilityRating: { type: Number, default: 0 },
@@ -86,7 +87,7 @@ const venueSchema = new Schema<IVenue>(
     isApproved: { type: Boolean, default: false, index: true },
     pitchCount: { type: Number, default: 0 },
     occupancyRate: { type: Number, default: 0 },
-    totalRevenue: { type: Number, default: 0 },
+    totalRevenue: { ...MONEY_FIELD, default: 0 },
     autoGenerateSlots: { type: Boolean, default: true },
     slotStartTime: { type: String, default: '06:00' },
     slotEndTime: { type: String, default: '00:00' },

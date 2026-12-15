@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export interface ITransactionVoucher {
   payoutId: Types.ObjectId;
@@ -38,7 +39,7 @@ const disbursementSchema = new Schema<IDisbursement>(
     payoutIds: [{ type: Schema.Types.ObjectId, ref: 'Payout', required: true }],
     disbursementGateway: { type: String, required: true },
     executedCount: { type: Number, required: true },
-    totalDisbursedAmount: { type: Number, required: true },
+    totalDisbursedAmount: { ...MONEY_FIELD, required: true },
     transactionVouchers: [transactionVoucherSchema],
     note: { type: String },
     executedBy: { type: Schema.Types.ObjectId, ref: 'User' },

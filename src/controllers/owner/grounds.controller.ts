@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { positiveTakaSchema } from '../../utils/money';
 import { Venue } from '../../models/Venue.model';
 import { Pitch } from '../../models/Pitch.model';
 import { PricingChangeRequest } from '../../models/PricingChangeRequest.model';
@@ -29,8 +30,8 @@ const createVenueSchema = z.object({
   district: z.string().optional(),
   thana: z.string().optional(),
   street: z.string().optional(),
-  dayRate: z.number().positive(),
-  nightRate: z.number().positive(),
+  dayRate: positiveTakaSchema,
+  nightRate: positiveTakaSchema,
   amenities: z.array(z.string()).default([]),
   status: z.enum(['pending', 'active', 'inactive', 'rejected']).optional(),
   autoGenerateSlots: z.boolean().optional().default(true),
@@ -46,8 +47,8 @@ const pitchSchema = z.object({
   name: z.string().min(1),
   type: z.enum(['5-a-side', '7-a-side', '11-a-side']).default('5-a-side'),
   surface: z.enum(['artificial', 'grass', 'futsal']).default('artificial'),
-  defaultDayRate: z.number().positive(),
-  defaultNightRate: z.number().positive(),
+  defaultDayRate: positiveTakaSchema,
+  defaultNightRate: positiveTakaSchema,
 });
 
 const updatePitchSchema = pitchSchema.partial().extend({
@@ -256,8 +257,8 @@ export const deletePitch = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const pricingRequestSchema = z.object({
-  requestedDayRate: z.number().positive(),
-  requestedNightRate: z.number().positive(),
+  requestedDayRate: positiveTakaSchema,
+  requestedNightRate: positiveTakaSchema,
   reason: z.string().optional(),
 });
 

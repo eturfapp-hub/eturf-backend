@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { MONEY_FIELD } from '../utils/money';
 
 export type PayoutStatus = 'unpaid' | 'queued' | 'disbursed';
 
@@ -35,9 +36,9 @@ const payoutSchema = new Schema<IPayout>(
     venueName: { type: String, required: true },
     period: { type: String, required: true },
     totalBookings: { type: Number, required: true, default: 0 },
-    grossBookingValue: { type: Number, required: true, default: 0 },
-    platformCommission: { type: Number, required: true, default: 0 },
-    netPayoutAmount: { type: Number, required: true, default: 0 },
+    grossBookingValue: { ...MONEY_FIELD, required: true, default: 0 },
+    platformCommission: { ...MONEY_FIELD, required: true, default: 0 },
+    netPayoutAmount: { ...MONEY_FIELD, required: true, default: 0 },
     payoutMethod: {
       type: { type: String, required: true },
       accountNumber: { type: String, required: true },
