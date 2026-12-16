@@ -239,6 +239,9 @@ export interface BookingReceiptEmailData {
   startTime: string;
   endTime: string;
   totalAmount: number;
+  /** Paid online now; defaults to the total. With a half-payment venue the rest is paid in cash at the ground. */
+  amountPaid?: number;
+  balanceDue?: number;
   paymentMethod: string;
   paymentRef?: string;
 }
@@ -266,6 +269,7 @@ export function getBookingReceiptEmailTemplate(receipt: BookingReceiptEmailData)
     ['Time', `${receipt.startTime} – ${receipt.endTime}`],
     ['Payment method', receipt.paymentMethod],
     ...(receipt.paymentRef ? [['Payment reference', receipt.paymentRef]] : []),
+    ...(receipt.balanceDue && receipt.balanceDue > 0 ? [['Booking total', `BDT ${receipt.totalAmount.toLocaleString('en-BD')}`], ['Pay in cash at the ground', `BDT ${receipt.balanceDue.toLocaleString('en-BD')}`]] : []),
   ];
 
   const details = rows.map(([label, value]) => `
@@ -285,7 +289,7 @@ export function getBookingReceiptEmailTemplate(receipt: BookingReceiptEmailData)
     <p style="margin:0 0 24px;color:#4b5563">Hi ${escapeHtml(receipt.playerName)}, here's your Eturf receipt.</p>
     <table style="width:100%;border-collapse:collapse">${details}</table>
     <p style="margin:24px 0 0;padding-top:16px;border-top:2px solid #0b5e3a;font-size:18px;font-weight:bold">
-      Total paid <span style="float:right">BDT ${receipt.totalAmount.toLocaleString('en-BD')}</span>
+      Paid online <span style="float:right">BDT ${(receipt.amountPaid ?? receipt.totalAmount).toLocaleString('en-BD')}</span>
     </p>
   </main>
 </body>

@@ -58,14 +58,14 @@ test.before(async () => {
     asg(F.plain, F.vA, 'active', ['manage_profile']),
     asg(F.invited, F.vA, 'invited', ['view_financials']),
   ]);
-  const b = (venueId, ref, payout) => ({ _id: oid(), venueId, venueName: String(venueId), bookingRef: ref, status: 'completed', paymentStatus: 'paid', category: 'regular', date: today, totalAmount: payout + 100, platformFee: 100, taxesFees: 7, ownerPayout: payout, playerId: oid(), createdAt: new Date() });
+  const b = (venueId, ref, payout) => ({ _id: oid(), venueId, venueName: String(venueId), bookingRef: ref, status: 'completed', paymentStatus: 'paid', category: 'regular', date: today, totalAmount: payout + 100, platformFee: 100, ownerPayout: payout, playerId: oid(), createdAt: new Date() });
   await col('bookings').insertMany([b(F.vA, 'BK-A', 1000), b(F.vB, 'BK-B', 20000), b(F.vC, 'BK-C', 300000), b(F.vX, 'BK-X', 4000000)]);
   F.requests = [F.vA, F.vB, F.vC].map((venueId) => ({ _id: oid(), venueId, ownerId: F.owner._id, requestedBy: F.owner._id, currentDayRate: 1000, currentNightRate: 1200, requestedDayRate: 1100, requestedNightRate: 1300, status: 'pending', createdAt: new Date() }));
   await col('pricingchangerequests').insertMany(F.requests);
 });
 
 const refs = (res) => res.body.data.bookings.map((x) => x.bookingRef).sort();
-const FIN = ['platformFee', 'ownerPayout', 'taxesFees'];
+const FIN = ['platformFee', 'ownerPayout'];
 
 test('owner still sees all of their own venues and money, never another owner\'s', async () => {
   const dash = await get(F.owner, 'owner', '/dashboard');

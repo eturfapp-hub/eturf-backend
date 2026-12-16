@@ -120,7 +120,7 @@ test('the value per point and the percent cap are respected, and a coupon applie
   assert.equal(a.pointsDiscount, 100, '10% of 1000 is the limit'); assert.equal(a.pointsUsed, 50, '2 taka per point');
   assert.equal(a.ownerPayout, 850, 'owner share is unchanged');
   await setRules({ enabled: true, value: 1, percent: 100 });
-  const c = await coupon({ discount: 100 });
+  const c = await coupon({ discount: 100, scope: 'owner', ownerId: v.ownerId });
   const b = await book(p, v.slotIds[1], { usePoints: true, couponCode: c.code });
   // price after the coupon is 900; commission 15% = 135 is the limit; the owner gets 900 - 135 = 765.
   assert.equal(b.discountAmount, 100); assert.equal(b.pointsDiscount, 135); assert.equal(b.totalAmount, 765); assert.equal(b.ownerPayout, 765); assert.equal(b.platformFee, 0);

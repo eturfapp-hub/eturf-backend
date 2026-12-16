@@ -14,6 +14,12 @@ export interface IPlatformConfig extends Document {
   pointsTakaValue: number;
   /** Most of a booking's price points can cover, in percent. */
   pointsMaxPercentPerBooking: number;
+  /** The bKash / Nagad numbers players send their online payment to, and the note shown beside them (D-22). */
+  paymentBkashNumber: string;
+  paymentNagadNumber: string;
+  paymentInstructions: string;
+  /** How long an admin has to check a submitted payment before the booking is released, in hours. */
+  paymentReviewHours: number;
   reviewSubCategories: string[];
   supportPhone: string;
   maintenanceMode: boolean;
@@ -35,6 +41,10 @@ const platformConfigSchema = new Schema<IPlatformConfig>(
     pointsRedemptionEnabled: { type: Boolean, default: false },
     pointsTakaValue: { type: Number, default: 1, min: 1, validate: { validator: Number.isInteger, message: 'pointsTakaValue must be a whole number' } },
     pointsMaxPercentPerBooking: { type: Number, default: 20, min: 0, max: 100 },
+    paymentBkashNumber: { type: String, default: '', trim: true, maxlength: 20 },
+    paymentNagadNumber: { type: String, default: '', trim: true, maxlength: 20 },
+    paymentInstructions: { type: String, default: '', trim: true, maxlength: 300 },
+    paymentReviewHours: { type: Number, default: 24, min: 1, max: 168 },
     reviewSubCategories: {
       type: [String],
       default: ['Authenticity', 'Visibility', 'Hygiene', 'Facility', 'Service'],

@@ -15,7 +15,9 @@ import { captureException } from '../utils/monitoring';
  * Returns true when this call released it.
  */
 export async function releaseExpiredBooking(bookingId: string, now: Date = new Date()): Promise<boolean> {
+  let wasSubmitted = false;
   const booking = await mongoose.connection.transaction(async (session) => {
+    wasSubmitted = false;
     const found = await Booking.findOne({
       _id: bookingId,
       status: 'pending_payment',
@@ -23,8 +25,11 @@ export async function releaseExpiredBooking(bookingId: string, now: Date = new D
     }).session(session);
     if (!found) return null;
 
+    wasSubmitted = found.paymentStatus === 'submitted';
     found.status = 'cancelled';
     found.cancelledBy = 'system';
+    // A payment nobody checked in time is not a payment: the player is told to contact support with the ID.
+    found.paymentStatus = 'unpaid';
     await found.save({ session });
 
     // Only free the slot if it is still held by this booking.
@@ -45,7 +50,9 @@ export async function releaseExpiredBooking(bookingId: string, now: Date = new D
     booking.playerId,
     'payment_expiry',
     'Slot Released',
-    `Your reservation for ${booking.date} expired. The slot is now available again.`,
+    wasSubmitted
+      ? `Your booking for ${booking.date} was released because your payment could not be verified in time. If you did pay, contact support with your transaction ID (${booking.trxId ?? 'see your booking'}).`
+      : `Your reservation for ${booking.date} expired. The slot is now available again.`,
     { refId: booking.bookingRef, refType: 'booking' }
   ).catch(() => {});
 

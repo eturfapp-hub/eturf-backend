@@ -40,6 +40,8 @@ export interface IVenue extends Document {
   pitchCount: number;
   occupancyRate: number;
   totalRevenue: number;
+  /** How players pay: the whole price online, or about half online and the rest in cash at the venue (D-22). */
+  paymentPolicy: 'full' | 'half';
   autoGenerateSlots?: boolean;
   slotStartTime?: string;
   slotEndTime?: string;
@@ -84,6 +86,7 @@ const venueSchema = new Schema<IVenue>(
     avgServiceRating: { type: Number, default: 0 },
     totalReviews: { type: Number, default: 0 },
     status: { type: String, enum: ['pending', 'active', 'inactive', 'suspended', 'rejected'], default: 'pending', index: true },
+    paymentPolicy: { type: String, enum: ['full', 'half'], default: 'full' },
     isApproved: { type: Boolean, default: false, index: true },
     pitchCount: { type: Number, default: 0 },
     occupancyRate: { type: Number, default: 0 },

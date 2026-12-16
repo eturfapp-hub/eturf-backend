@@ -42,7 +42,7 @@ async function user(role) { const _id = oid(); await col('users').insertOne({ _i
 async function venue(ownerId) { const _id = oid(); await col('venues').insertOne({ _id, ownerId, name: 'Arena', address: 'Dhaka', status: 'active', isApproved: true }); return _id; }
 async function booking(venueId, extra = {}) {
   const _id = oid();
-  await col('bookings').insertOne({ _id, bookingRef: `BK-${_id}`, playerId: oid(), venueId, venueName: 'Arena', venueAddress: 'x', pitchName: 'P1', date: dhakaDateStr(), startTime: '18:00', endTime: '19:00', totalAmount: 1000, platformFee: 150, ownerPayout: 850, taxesFees: 0, discountAmount: 0, status: 'confirmed', paymentStatus: 'paid', paymentMethod: 'cash', isManual: false, hasReview: false, createdAt: new Date(), updatedAt: new Date(), ...extra });
+  await col('bookings').insertOne({ _id, bookingRef: `BK-${_id}`, playerId: oid(), venueId, venueName: 'Arena', venueAddress: 'x', pitchName: 'P1', date: dhakaDateStr(), startTime: '18:00', endTime: '19:00', totalAmount: 1000, platformFee: 150, ownerPayout: 850, discountAmount: 0, status: 'confirmed', paymentStatus: 'paid', paymentMethod: 'cash', isManual: false, hasReview: false, createdAt: new Date(), updatedAt: new Date(), ...extra });
   return _id;
 }
 const assign = (staffId, ownerId, venueId, permissions = []) => col('staffassignments').insertOne({ _id: oid(), venueId, staffId, ownerId, status: 'active', permissions });

@@ -145,7 +145,8 @@ test('coupon rules: expired, inactive, wrong-scope and unknown codes are refused
 
 test('coupon discount is capped at the price and the money parts still add up', async () => {
   const v = await seedVenue({ price: 500 });
-  const c = await coupon({ type: 'fixed', discount: 5000 });
+  // An owner's coupon comes off the owner's price, so it may take the whole price (an eTurf coupon is capped at the commission, see payments.integration).
+  const c = await coupon({ type: 'fixed', discount: 5000, scope: 'owner', ownerId: v.ownerId });
   const b = await book(await seedPlayer(), v.slotIds[0], { couponCode: c.code });
   assert.equal(b.totalAmount, 0);
   assert.equal(b.discountAmount, 500);

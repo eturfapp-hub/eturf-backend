@@ -16,6 +16,7 @@ import { resolveCoupon } from './coupon.service';
 import { emailService } from './email.service';
 import { Types } from 'mongoose';
 import { splitCommission } from '../utils/money';
+import { computePaymentPlan } from '../utils/paymentPlan';
 import { computePointsRedemption } from '../utils/pointsRedemption';
 import { logger } from '../utils/logger';
 
@@ -93,7 +94,8 @@ function generateRef(): string {
 interface CreateBookingInput {
   playerId: Types.ObjectId;
   slotId: string;
-  paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
+  /** Players pay online by bKash or Nagad; cash is only for walk-ins the owner enters (D-22). */
+  paymentMethod: 'bkash' | 'nagad';
   couponCode?: string;
   /** Spend as many of the player's points as the rules allow on this booking (ET-084). */
   usePoints?: boolean;
@@ -134,6 +136,9 @@ export async function releasePointsUse(
  * The callbacks can run more than once, so sockets, notifications and emails happen only after commit.
  */
 export async function createBooking(input: CreateBookingInput) {
+  if (input.paymentMethod !== 'bkash' && input.paymentMethod !== 'nagad') {
+    throw new ConflictError('PAYMENT_METHOD_UNAVAILABLE', 'Pay online with bKash or Nagad');
+  }
   const config = await PlatformConfig.findOne().lean();
   const expiryMinutes = config?.paymentExpiryMinutes ?? 15;
   const commissionRate = config?.commissionRate ?? 0.15;
@@ -168,12 +173,15 @@ export async function createBooking(input: CreateBookingInput) {
 
     let discountAmount = 0;
     let appliedCode: string | undefined;
+    let platformFundedCoupon = false;
     if (input.couponCode) {
-      const { promotion, discountAmount: amount } = await resolveCoupon({
+      const { promotion, discountAmount: amount, fundedBy } = await resolveCoupon({
         code: input.couponCode,
         venue,
         slot: { _id: slot._id as Types.ObjectId, price: slot.price },
+        commissionRate,
       });
+      platformFundedCoupon = fundedBy === 'platform';
 
       const incremented = await Promotion.findOneAndUpdate(
         {
@@ -191,8 +199,11 @@ export async function createBooking(input: CreateBookingInput) {
 
     const priceAfterDiscount = slot.price - discountAmount;
     // Whole taka: the fee is rounded once and the owner's share is the remainder, so the parts add up exactly.
-    const split = splitCommission(priceAfterDiscount, commissionRate);
+    // An owner's coupon comes off the owner's price. A coupon eTurf creates comes off eTurf's commission: the owner is
+    // paid as if there were no coupon (D-06).
+    const split = splitCommission(platformFundedCoupon ? slot.price : priceAfterDiscount, commissionRate);
     const { ownerPayout } = split;
+    const couponSubsidy = platformFundedCoupon ? discountAmount : 0;
 
     // Points (ET-084): the player pays less, the owner is paid the same, the platform's commission covers the difference.
     let pointsUsed = 0;
@@ -205,6 +216,7 @@ export async function createBooking(input: CreateBookingInput) {
         commissionRate,
         availablePoints: player?.totalPoints ?? 0,
         config: redemption,
+        commissionAvailable: split.platformFee - couponSubsidy,
       });
       if (spend.pointsUsed > 0) {
         // The balance check and the deduction are one atomic step, so two bookings can never spend the same points.
@@ -218,8 +230,10 @@ export async function createBooking(input: CreateBookingInput) {
         pointsDiscount = spend.discount;
       }
     }
-    const platformFee = split.platformFee - pointsDiscount;
+    const platformFee = split.platformFee - couponSubsidy - pointsDiscount;
     const totalAmount = priceAfterDiscount - pointsDiscount;
+    // What is paid online now and what is left for the venue to collect in cash. The online part always covers the commission.
+    const plan = computePaymentPlan({ totalAmount, platformFee, policy: venue.paymentPolicy === 'half' ? 'half' : 'full' });
 
     const [created] = await Booking.create(
       [
@@ -242,6 +256,9 @@ export async function createBooking(input: CreateBookingInput) {
           discountAmount,
           pointsUsed,
           pointsDiscount,
+          paymentPolicy: venue.paymentPolicy === 'half' ? 'half' : 'full',
+          depositAmount: plan.depositAmount,
+          balanceDue: plan.balanceDue,
           status: 'pending_payment',
           paymentStatus: 'unpaid',
           paymentMethod: input.paymentMethod,
@@ -269,14 +286,103 @@ export async function createBooking(input: CreateBookingInput) {
   return booking;
 }
 
+/**
+ * Confirms a booking whose payment is known to be good. Used by tests/fixtures with a player id, and by an admin
+ * (see confirmSubmittedPayment) after checking the money arrived. The player-facing API never calls it directly:
+ * a player can only SUBMIT a transaction ID, it is never trusted on its own (ET-015 / D-22).
+ */
 export async function confirmPayment(bookingId: string, playerId: Types.ObjectId, paymentRef?: string) {
+  return confirmBooking(bookingId, { playerId, paymentRef });
+}
+
+/** An admin has checked that the money for a submitted transaction ID arrived: the booking becomes confirmed. */
+export async function confirmSubmittedPayment(bookingId: string) {
+  return confirmBooking(bookingId, { fromSubmitted: true });
+}
+
+/**
+ * The player says they paid and gives the bKash / Nagad transaction ID. Nothing is confirmed yet: the booking waits
+ * for an admin to check the ID against the money received. The slot stays held (and the booking is not released by
+ * the normal short payment timer) for the admin review window.
+ */
+export async function submitPayment(bookingId: string, playerId: Types.ObjectId, trxId: string) {
+  const config = await PlatformConfig.findOne().select('paymentReviewHours').lean();
+  const reviewHours = config?.paymentReviewHours ?? 24;
+  try {
+    return await mongoose.connection.transaction(async (session) => {
+      const found = await Booking.findOne({ _id: bookingId, playerId }).session(session);
+      if (!found) throw new NotFoundError('Booking not found');
+      if (found.status !== 'pending_payment') throw new ConflictError('INVALID_STATUS', 'Booking is not awaiting payment');
+      if (found.paymentStatus === 'submitted') {
+        if (found.trxId === trxId) return found; // the same request twice is not an error
+        throw new ConflictError('ALREADY_SUBMITTED', 'Your payment is already waiting to be checked');
+      }
+      if (found.paymentExpiry && found.paymentExpiry < new Date()) {
+        throw new ConflictError('PAYMENT_EXPIRED', 'Payment window has expired');
+      }
+
+      const until = new Date(Date.now() + reviewHours * 60 * 60 * 1000);
+      found.paymentStatus = 'submitted';
+      found.trxId = trxId;
+      found.paymentRef = trxId;
+      found.paymentSubmittedAt = new Date();
+      found.paymentExpiry = until;
+      found.paymentNote = undefined;
+      await found.save({ session });
+      await Slot.updateOne({ _id: found.slotId, bookingId: found._id }, { $set: { reservedUntil: until } }, { session });
+      return found;
+    });
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) {
+      throw new ConflictError('TRX_ID_USED', 'This transaction ID has already been used for another booking');
+    }
+    throw err;
+  }
+}
+
+/**
+ * An admin could not match a submitted transaction ID to money received. The booking goes back to unpaid with the
+ * reason, and the player gets a short window to send a correct ID before the slot is released.
+ */
+export async function rejectSubmittedPayment(bookingId: string, note: string) {
+  const config = await PlatformConfig.findOne().select('paymentExpiryMinutes').lean();
+  const retryMinutes = config?.paymentExpiryMinutes ?? 15;
   const booking = await mongoose.connection.transaction(async (session) => {
-    const found = await Booking.findOne({ _id: bookingId, playerId }).session(session);
+    const found = await Booking.findOne({ _id: bookingId, status: 'pending_payment', paymentStatus: 'submitted' }).session(session);
+    if (!found) throw new ConflictError('NOT_SUBMITTED', 'There is no submitted payment to reject on this booking');
+    const until = new Date(Date.now() + retryMinutes * 60 * 1000);
+    found.paymentStatus = 'unpaid';
+    found.trxId = undefined; // frees the ID: the player may have mistyped it
+    found.paymentRef = undefined;
+    found.paymentNote = note;
+    found.paymentExpiry = until;
+    await found.save({ session });
+    await Slot.updateOne({ _id: found.slotId, bookingId: found._id }, { $set: { reservedUntil: until } }, { session });
+    return found;
+  });
+
+  sendNotification(
+    booking.playerId,
+    'payment_expiry',
+    'Payment not verified',
+    `We could not match your payment for ${booking.venueName} on ${booking.date}: ${note} Send the correct transaction ID soon, or the slot is released.`,
+    { refId: booking.bookingRef, refType: 'booking' }
+  ).catch(() => {});
+  return booking;
+}
+
+async function confirmBooking(bookingId: string, opts: { playerId?: Types.ObjectId; paymentRef?: string; fromSubmitted?: boolean }) {
+  const { paymentRef } = opts;
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const found = await Booking.findOne(opts.playerId ? { _id: bookingId, playerId: opts.playerId } : { _id: bookingId }).session(session);
     if (!found) throw new NotFoundError('Booking not found');
     if (found.status !== 'pending_payment') {
       throw new ConflictError('INVALID_STATUS', 'Booking is not awaiting payment');
     }
-    if (found.paymentExpiry && found.paymentExpiry < new Date()) {
+    if (opts.fromSubmitted) {
+      // An admin confirming does not need the short payment timer: the booking is held for the review window instead.
+      if (found.paymentStatus !== 'submitted') throw new ConflictError('NOT_SUBMITTED', 'No payment has been submitted for this booking');
+    } else if (found.paymentExpiry && found.paymentExpiry < new Date()) {
       throw new ConflictError('PAYMENT_EXPIRED', 'Payment window has expired');
     }
 
@@ -291,12 +397,14 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
     found.status = 'confirmed';
     found.paymentStatus = 'paid';
     if (paymentRef) found.paymentRef = paymentRef;
+    found.paymentNote = undefined;
     await found.save({ session });
 
     // Update cached booking count on User (totalBookings is a cached stat only)
-    await User.updateOne({ _id: playerId }, { $inc: { totalBookings: 1 } }, { session });
+    await User.updateOne({ _id: found.playerId }, { $inc: { totalBookings: 1 } }, { session });
     return found;
   });
+  const playerId = booking.playerId as Types.ObjectId;
 
   let receiptEmailSent = false;
   const player = await User.findById(playerId).select('email name').lean().catch((error) => {
@@ -314,6 +422,8 @@ export async function confirmPayment(bookingId: string, playerId: Types.ObjectId
       startTime: booking.startTime,
       endTime: booking.endTime,
       totalAmount: booking.totalAmount,
+      amountPaid: booking.depositAmount ?? booking.totalAmount,
+      balanceDue: booking.balanceDue ?? 0,
       paymentMethod: booking.paymentMethod,
       paymentRef: booking.paymentRef,
     });
@@ -370,6 +480,10 @@ export async function cancelBooking(
     if (!found) throw new NotFoundError('Booking not found');
     if (!['pending_payment', 'confirmed'].includes(found.status)) {
       throw new ConflictError('INVALID_STATUS', 'Booking cannot be cancelled');
+    }
+    // The player may already have sent money: cancelling would drop the booking while an admin is still checking it.
+    if (!options.asAdmin && found.paymentStatus === 'submitted') {
+      throw new ConflictError('PAYMENT_UNDER_REVIEW', 'Your payment is being checked. Contact support if you need to cancel.');
     }
 
     found.status = 'cancelled';

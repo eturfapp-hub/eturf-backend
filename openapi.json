@@ -896,9 +896,36 @@
             "type": "number",
             "default": 0
           },
-          "taxesFees": {
+          "depositAmount": {
             "type": "number",
-            "default": 0
+            "description": "Paid online now. Absent on bookings made before deposits existed (the whole price was online).",
+            "example": 1250
+          },
+          "balanceDue": {
+            "type": "number",
+            "default": 0,
+            "description": "Paid in cash at the ground (half-payment venues).",
+            "example": 1250
+          },
+          "paymentPolicy": {
+            "type": "string",
+            "enum": [
+              "full",
+              "half"
+            ],
+            "default": "full"
+          },
+          "trxId": {
+            "type": "string",
+            "example": "8N7A6D5EE7"
+          },
+          "paymentSubmittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentNote": {
+            "type": "string",
+            "description": "Why the last submitted payment was rejected"
           },
           "ownerPayout": {
             "type": "number",
@@ -919,6 +946,7 @@
             "type": "string",
             "enum": [
               "unpaid",
+              "submitted",
               "paid",
               "refunded"
             ],
@@ -2677,7 +2705,7 @@
       },
       "post": {
         "summary": "Create & Reserve Slot Booking",
-        "description": "Locks target slot and initiates booking creation for the authenticated player.",
+        "description": "Holds a slot for the player and creates the booking, unpaid. Players pay online by bKash or Nagad (cash is only for walk-ins an owner enters; card waits for a payment gateway). 409 PAYMENT_NOT_CONFIGURED when that method has no receiving number set up. The response carries depositAmount (to pay online now) and balanceDue (cash at the ground): a venue set to \"half\" takes about half online, never less than eTurf's commission. After paying, send the transaction ID to POST /bookings/{bookingId}/pay.",
         "tags": [
           "Player - Bookings"
         ],
@@ -2688,68 +2716,21 @@
         ],
         "requestBody": {
           "content": {
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "venueId": {
-                    "type": "string",
-                    "description": "Venue MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
-                  },
-                  "pitchId": {
-                    "type": "string",
-                    "description": "Pitch MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e3"
-                  },
-                  "slotId": {
-                    "type": "string",
-                    "description": "Slot MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e4"
-                  },
-                  "date": {
-                    "type": "string",
-                    "example": "2026-08-01"
-                  },
-                  "couponCode": {
-                    "type": "string",
-                    "example": "WELCOME100"
-                  },
-                  "usePoints": {
-                    "type": "boolean",
-                    "description": "Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same."
-                  }
-                },
-                "required": [
-                  "venueId",
-                  "pitchId",
-                  "slotId",
-                  "date"
-                ]
-              }
-            },
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
-                  "venueId": {
-                    "type": "string",
-                    "description": "Venue MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
-                  },
-                  "pitchId": {
-                    "type": "string",
-                    "description": "Pitch MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e3"
-                  },
                   "slotId": {
                     "type": "string",
-                    "description": "Slot MongoDB ObjectId",
                     "example": "66a1b2c3d4e5f6a7b8c9d0e4"
                   },
-                  "date": {
+                  "paymentMethod": {
                     "type": "string",
-                    "example": "2026-08-01"
+                    "enum": [
+                      "bkash",
+                      "nagad"
+                    ],
+                    "example": "bkash"
                   },
                   "couponCode": {
                     "type": "string",
@@ -2757,14 +2738,12 @@
                   },
                   "usePoints": {
                     "type": "boolean",
-                    "description": "Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same."
+                    "description": "Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform pays for the discount; the owner is paid the same."
                   }
                 },
                 "required": [
-                  "venueId",
-                  "pitchId",
                   "slotId",
-                  "date"
+                  "paymentMethod"
                 ]
               }
             }
@@ -2824,8 +2803,8 @@
     },
     "/api/v1/bookings/{bookingId}/pay": {
       "post": {
-        "summary": "Process Booking Payment",
-        "description": "Submits payment details via Mobile Financial Services (bKash/Nagad) or Card.",
+        "summary": "Submit the Online Payment",
+        "description": "The player has sent the deposit by bKash or Nagad and gives the transaction ID. This does NOT confirm the booking: the payment is marked \"submitted\" and an admin checks the ID against the money received (see /admin/payment-reviews). The slot stays held for the review window. 409 TRX_ID_USED when that ID already backs another booking; 409 ALREADY_SUBMITTED when another ID is already waiting; 409 PAYMENT_EXPIRED when the payment window has closed. Sending the same ID twice is accepted.",
         "tags": [
           "Player - Bookings"
         ],
@@ -2847,51 +2826,18 @@
         ],
         "requestBody": {
           "content": {
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "method": {
-                    "type": "string",
-                    "enum": [
-                      "BKASH",
-                      "NAGAD",
-                      "CARD",
-                      "CASH_AT_TURF"
-                    ],
-                    "example": "BKASH"
-                  },
-                  "transactionId": {
-                    "type": "string",
-                    "example": "TRX982341"
-                  }
-                },
-                "required": [
-                  "method"
-                ]
-              }
-            },
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
-                  "method": {
+                  "trxId": {
                     "type": "string",
-                    "enum": [
-                      "BKASH",
-                      "NAGAD",
-                      "CARD",
-                      "CASH_AT_TURF"
-                    ],
-                    "example": "BKASH"
-                  },
-                  "transactionId": {
-                    "type": "string",
-                    "example": "TRX982341"
+                    "example": "8N7A6D5EE7",
+                    "description": "6 to 20 letters and digits, from the bKash or Nagad confirmation message"
                   }
                 },
                 "required": [
-                  "method"
+                  "trxId"
                 ]
               }
             }
@@ -2906,6 +2852,12 @@
           },
           "401": {
             "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
           }
         }
       }
@@ -3979,6 +3931,28 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/payment-instructions": {
+      "get": {
+        "summary": "Where to Send the Online Payment",
+        "description": "The bKash / Nagad numbers players send their deposit to, the note to show beside them, and how long a submitted payment may wait for checking. Only methods with a number set up are listed; an empty list means online booking is switched off.",
+        "tags": [
+          "Player - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
           }
         }
       }
@@ -8108,6 +8082,171 @@
           },
           "403": {
             "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/platform-config/payment-settings": {
+      "get": {
+        "summary": "Read the Online Payment Settings",
+        "description": "The bKash and Nagad numbers players pay into, the note shown beside them, and the hours an admin has to check a submitted payment.",
+        "tags": [
+          "Admin - Platform Settings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the Online Payment Settings",
+        "description": "Sets the receiving numbers (Bangladesh mobile numbers; leave one empty to stop offering that method), a short instruction note (max 300 characters) and the review window in hours (1 to 168, default 24). With both numbers empty, players cannot book online.",
+        "tags": [
+          "Admin - Platform Settings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bkashNumber": {
+                    "type": "string",
+                    "example": "01712345678"
+                  },
+                  "nagadNumber": {
+                    "type": "string",
+                    "example": "01812345678"
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "reviewHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 168
+                  }
+                },
+                "required": [
+                  "bkashNumber",
+                  "nagadNumber"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payment-reviews": {
+      "get": {
+        "summary": "Payments Waiting to Be Checked",
+        "description": "Bookings where the player submitted a transaction ID, oldest first. amountToVerify is what should have arrived in eTurf's account under that ID. The booking is released automatically when the review window passes.",
+        "tags": [
+          "Admin - Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payment-reviews/{bookingId}/resolve": {
+      "put": {
+        "summary": "Confirm or Reject a Submitted Payment",
+        "description": "confirm: the money arrived, the booking becomes confirmed and the slot booked. reject: it did not; a reason is required, the player is told, and gets a short window to send a correct ID. 409 NOT_SUBMITTED when no payment is waiting on that booking.",
+        "tags": [
+          "Admin - Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0e5"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "confirm",
+                      "reject"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Required for reject (3 to 200 characters)"
+                  }
+                },
+                "required": [
+                  "action"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
           }
         }
       }

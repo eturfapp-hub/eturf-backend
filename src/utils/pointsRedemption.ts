@@ -28,12 +28,14 @@ export function computePointsRedemption(opts: {
   commissionRate: number;
   availablePoints: number;
   config: PointsRedemptionConfig;
+  /** Commission still available to fund a discount, when a platform-funded coupon has already used some of it. */
+  commissionAvailable?: number;
 }): PointsRedemption {
   const { priceAfterCoupon, commissionRate, availablePoints, config } = opts;
   const value = Math.floor(config.takaPerPoint);
   if (!config.enabled || value < 1 || availablePoints < 1 || priceAfterCoupon < 1) return { pointsUsed: 0, discount: 0 };
 
-  const commission = splitCommission(priceAfterCoupon, commissionRate).platformFee;
+  const commission = Math.max(0, opts.commissionAvailable ?? splitCommission(priceAfterCoupon, commissionRate).platformFee);
   const percentCap = percentOf(priceAfterCoupon, Math.max(0, config.maxPercentPerBooking) / 100);
   const maxDiscount = Math.min(percentCap, commission, priceAfterCoupon);
   const pointsUsed = Math.min(Math.floor(availablePoints), Math.floor(maxDiscount / value));

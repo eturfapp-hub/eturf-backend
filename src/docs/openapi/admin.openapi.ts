@@ -1062,3 +1062,74 @@ registry.registerPath({
   },
   responses: { 200: { $ref: '#/components/responses/200_OK' }, 400: { $ref: '#/components/responses/400_BadRequest' }, 403: { $ref: '#/components/responses/403_Forbidden' } },
 });
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/platform-config/payment-settings',
+  summary: 'Read the Online Payment Settings',
+  description: 'The bKash and Nagad numbers players pay into, the note shown beside them, and the hours an admin has to check a submitted payment.',
+  tags: ['Admin - Platform Settings'],
+  security: [{ bearerAuth: [] }],
+  responses: { 200: { $ref: '#/components/responses/200_OK' },
+403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/admin/platform-config/payment-settings',
+  summary: 'Set the Online Payment Settings',
+  description: 'Sets the receiving numbers (Bangladesh mobile numbers; leave one empty to stop offering that method), a short instruction note (max 300 characters) and the review window in hours (1 to 168, default 24). With both numbers empty, players cannot book online.',
+  tags: ['Admin - Platform Settings'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({ bkashNumber: z.string().openapi({ example: '01712345678' }), nagadNumber: z.string().openapi({ example: '01812345678' }), instructions: z.string().optional(), reviewHours: z.number().int().min(1).max(168).optional() }),
+        },
+      },
+    },
+  },
+  responses: { 200: { $ref: '#/components/responses/200_OK' },
+400: { $ref: '#/components/responses/400_BadRequest' },
+403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/payment-reviews',
+  summary: 'Payments Waiting to Be Checked',
+  description: 'Bookings where the player submitted a transaction ID, oldest first. amountToVerify is what should have arrived in eTurf\'s account under that ID. The booking is released automatically when the review window passes.',
+  tags: ['Admin - Payments'],
+  security: [{ bearerAuth: [] }],
+  responses: { 200: { $ref: '#/components/responses/200_OK' },
+403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/admin/payment-reviews/{bookingId}/resolve',
+  summary: 'Confirm or Reject a Submitted Payment',
+  description: 'confirm: the money arrived, the booking becomes confirmed and the slot booked. reject: it did not; a reason is required, the player is told, and gets a short window to send a correct ID. 409 NOT_SUBMITTED when no payment is waiting on that booking.',
+  tags: ['Admin - Payments'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ bookingId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e5' }) }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({ action: z.enum(['confirm', 'reject']), note: z.string().optional().openapi({ description: 'Required for reject (3 to 200 characters)' }) }),
+        },
+      },
+    },
+  },
+  responses: { 200: { $ref: '#/components/responses/200_OK' },
+400: { $ref: '#/components/responses/400_BadRequest' },
+403: { $ref: '#/components/responses/403_Forbidden' },
+404: { $ref: '#/components/responses/404_NotFound' },
+409: { $ref: '#/components/responses/409_Conflict' },
+  },
+});

@@ -5,7 +5,7 @@ export const BookingStatusSchema = z.enum(['pending_payment', 'confirmed', 'canc
   example: 'confirmed',
 });
 
-export const PaymentStatusSchema = z.enum(['unpaid', 'paid', 'refunded']).openapi({
+export const PaymentStatusSchema = z.enum(['unpaid', 'submitted', 'paid', 'refunded']).openapi({
   example: 'paid',
 });
 
@@ -28,7 +28,12 @@ export const BookingSchema = z.object({
   endTime: z.string().openapi({ example: '19:00' }),
   totalAmount: z.number().openapi({ example: 2500 }),
   platformFee: z.number().default(0),
-  taxesFees: z.number().default(0),
+  depositAmount: z.number().optional().openapi({ description: 'Paid online now. Absent on bookings made before deposits existed (the whole price was online).', example: 1250 }),
+  balanceDue: z.number().default(0).openapi({ description: 'Paid in cash at the ground (half-payment venues).', example: 1250 }),
+  paymentPolicy: z.enum(['full', 'half']).default('full'),
+  trxId: z.string().optional().openapi({ example: '8N7A6D5EE7' }),
+  paymentSubmittedAt: z.string().datetime().optional(),
+  paymentNote: z.string().optional().openapi({ description: 'Why the last submitted payment was rejected' }),
   ownerPayout: z.number().default(0),
   status: BookingStatusSchema.default('pending_payment'),
   paymentStatus: PaymentStatusSchema.default('unpaid'),

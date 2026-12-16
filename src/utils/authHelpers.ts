@@ -107,7 +107,7 @@ export async function getVenueScope(req: Request, select = '_id') {
 }
 
 /** Money fields a staff member without 'view_financials' on the booking's venue must not receive. */
-const BOOKING_FINANCIAL_FIELDS = ['platformFee', 'ownerPayout', 'taxesFees'] as const;
+const BOOKING_FINANCIAL_FIELDS = ['platformFee', 'ownerPayout'] as const;
 
 /** Returns a copy of the booking without the platform/owner money split when the caller is staff without view_financials for that venue. */
 export function redactBookingFinancials<T extends Record<string, any>>(

@@ -36,6 +36,8 @@ const createVenueSchema = z.object({
   nightRate: positiveTakaSchema,
   amenities: z.array(z.string()).default([]),
   status: z.enum(['pending', 'active', 'inactive', 'rejected']).optional(),
+  // 'full': players pay the whole price online. 'half': about half online, the rest in cash at the ground (D-22).
+  paymentPolicy: z.enum(['full', 'half']).optional(),
   autoGenerateSlots: z.boolean().optional().default(true),
   slotStartTime: z.string().optional().default('06:00'),
   slotEndTime: z.string().optional().default('00:00'),
@@ -120,6 +122,10 @@ export function ownerAllowedStatusChange(
 
 export const updateVenue = asyncHandler(async (req: Request, res: Response) => {
   const { status: requestedStatus, ...body } = updateVenueSchema.parse(req.body);
+  // How players pay is a commercial setting: only the owner changes it, not staff who may edit the venue profile.
+  if (body.paymentPolicy !== undefined && req.user!.role !== 'owner') {
+    throw new ApiError(403, 'Only the owner can change how players pay for this venue', [], 'OWNER_ONLY');
+  }
   const update: Record<string, any> = { ...body };
   if (body.lat !== undefined && body.lng !== undefined) {
     update.location = { type: 'Point', coordinates: [body.lng, body.lat] };

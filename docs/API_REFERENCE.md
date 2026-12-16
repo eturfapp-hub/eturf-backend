@@ -4,7 +4,7 @@
 > `tests/contract.test.js` fails when this document describes a route the API does not serve, or when a route is missing from it.
 > Interactive version: `/docs` (Swagger UI) and `openapi.json`. Hand-written background (envelope, errors, realtime events, jobs) is in `API_DOCUMENTATION.md`.
 
-Base path: `/api/v1` · 193 operations
+Base path: `/api/v1` · 198 operations
 
 ## Contents
 
@@ -17,7 +17,8 @@ Base path: `/api/v1` · 193 operations
 - [Admin - Notifications](#admin---notifications) (1)
 - [Admin - Owner Applications](#admin---owner-applications) (5)
 - [Admin - Owner Payouts](#admin---owner-payouts) (2)
-- [Admin - Platform Settings](#admin---platform-settings) (2)
+- [Admin - Payments](#admin---payments) (2)
+- [Admin - Platform Settings](#admin---platform-settings) (4)
 - [Admin - Refunds](#admin---refunds) (4)
 - [Admin - Review Moderation](#admin---review-moderation) (2)
 - [Admin - Security Audit Logs](#admin---security-audit-logs) (1)
@@ -33,7 +34,7 @@ Base path: `/api/v1` · 193 operations
 - [Owner - Reviews](#owner---reviews) (2)
 - [Owner - Slots](#owner---slots) (5)
 - [Owner - Staff Management](#owner---staff-management) (20)
-- [Player - Bookings](#player---bookings) (6)
+- [Player - Bookings](#player---bookings) (7)
 - [Player - Friends](#player---friends) (9)
 - [Player - Profile](#player---profile) (26)
 - [Player - Reviews](#player---reviews) (2)
@@ -500,7 +501,67 @@ endDate: string
 
 Responses: 201, 400
 
+## Admin - Payments
+
+### `GET /admin/payment-reviews`
+
+**Payments Waiting to Be Checked**
+
+Bookings where the player submitted a transaction ID, oldest first. amountToVerify is what should have arrived in eTurf's account under that ID. The booking is released automatically when the review window passes.
+
+Auth: Bearer token required
+
+Responses: 200, 403
+
+### `PUT /admin/payment-reviews/{bookingId}/resolve`
+
+**Confirm or Reject a Submitted Payment**
+
+confirm: the money arrived, the booking becomes confirmed and the slot booked. reject: it did not; a reason is required, the player is told, and gets a short window to send a correct ID. 409 NOT_SUBMITTED when no payment is waiting on that booking.
+
+Auth: Bearer token required
+
+Parameters: `bookingId` (path, required)
+
+Body:
+
+```
+action: "confirm" | "reject"
+note?: string
+```
+
+Responses: 200, 400, 403, 404, 409
+
 ## Admin - Platform Settings
+
+### `GET /admin/platform-config/payment-settings`
+
+**Read the Online Payment Settings**
+
+The bKash and Nagad numbers players pay into, the note shown beside them, and the hours an admin has to check a submitted payment.
+
+Auth: Bearer token required
+
+Responses: 200, 403
+
+### `PUT /admin/platform-config/payment-settings`
+
+**Set the Online Payment Settings**
+
+Sets the receiving numbers (Bangladesh mobile numbers; leave one empty to stop offering that method), a short instruction note (max 300 characters) and the review window in hours (1 to 168, default 24). With both numbers empty, players cannot book online.
+
+Auth: Bearer token required
+
+Body:
+
+```
+bkashNumber: string
+nagadNumber: string
+instructions?: string
+reviewHours?: integer
+```
+
+Responses: 200, 400, 403
 
 ### `GET /admin/platform-config/points-redemption`
 
@@ -2062,17 +2123,15 @@ Responses: 200, 401
 
 **Create & Reserve Slot Booking**
 
-Locks target slot and initiates booking creation for the authenticated player.
+Holds a slot for the player and creates the booking, unpaid. Players pay online by bKash or Nagad (cash is only for walk-ins an owner enters; card waits for a payment gateway). 409 PAYMENT_NOT_CONFIGURED when that method has no receiving number set up. The response carries depositAmount (to pay online now) and balanceDue (cash at the ground): a venue set to "half" takes about half online, never less than eTurf's commission. After paying, send the transaction ID to POST /bookings/{bookingId}/pay.
 
 Auth: Bearer token required
 
 Body:
 
 ```
-venueId: string
-pitchId: string
 slotId: string
-date: string
+paymentMethod: "bkash" | "nagad"
 couponCode?: string
 usePoints?: boolean
 ```
@@ -2105,9 +2164,9 @@ Responses: 200, 401
 
 ### `POST /bookings/{bookingId}/pay`
 
-**Process Booking Payment**
+**Submit the Online Payment**
 
-Submits payment details via Mobile Financial Services (bKash/Nagad) or Card.
+The player has sent the deposit by bKash or Nagad and gives the transaction ID. This does NOT confirm the booking: the payment is marked "submitted" and an admin checks the ID against the money received (see /admin/payment-reviews). The slot stays held for the review window. 409 TRX_ID_USED when that ID already backs another booking; 409 ALREADY_SUBMITTED when another ID is already waiting; 409 PAYMENT_EXPIRED when the payment window has closed. Sending the same ID twice is accepted.
 
 Auth: Bearer token required
 
@@ -2116,11 +2175,20 @@ Parameters: `bookingId` (path, required)
 Body:
 
 ```
-method: "BKASH" | "NAGAD" | "CARD" | "CASH_AT_TURF"
-transactionId?: string
+trxId: string
 ```
 
-Responses: 200, 400, 401
+Responses: 200, 400, 401, 404, 409
+
+### `GET /bookings/payment-instructions`
+
+**Where to Send the Online Payment**
+
+The bKash / Nagad numbers players send their deposit to, the note to show beside them, and how long a submitted payment may wait for checking. Only methods with a number set up are listed; an empty list means online booking is switched off.
+
+Auth: Bearer token required
+
+Responses: 200, 401
 
 ### `POST /bookings/validate-coupon`
 

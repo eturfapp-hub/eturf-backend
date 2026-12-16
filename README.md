@@ -12,6 +12,7 @@ Node.js, Express and TypeScript API on MongoDB for the Eturf turf-booking platfo
 | [docs/security.md](./docs/security.md) | Controls in place and known gaps |
 | [docs/error-codes.md](./docs/error-codes.md) | Response envelope and every emitted code |
 | [docs/observability.md](./docs/observability.md) | Logging, request ids, error hook, health checks |
+| [docs/payments.md](./docs/payments.md) | bKash/Nagad payment with admin confirmation, full or half payment, fees, payouts (D-22) |
 | [docs/openapi.md](./docs/openapi.md), [docs/contributing.md](./docs/contributing.md), [docs/versioning.md](./docs/versioning.md) | Working on the API |
 | [STAFF_DOCUMENTATION.md](./STAFF_DOCUMENTATION.md) | Staff role and per-venue permissions |
 | [ENDPOINT_DATABASE_MAP.md](./ENDPOINT_DATABASE_MAP.md) | Models and background jobs (endpoint rows are partly dated; see its banner) |

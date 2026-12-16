@@ -8,6 +8,7 @@ import {
   payBooking,
   cancelMyBooking,
   validateCoupon,
+  getPaymentInstructions,
 } from '../../controllers/player/bookings.controller';
 
 const router = Router();
@@ -20,6 +21,7 @@ const couponChecks = makeLimiter('coupon-check', { windowMs: 60 * 1000, max: 20,
 router.get('/', listMyBookings);
 router.post('/', bookingWrites, makeBooking);
 router.post('/validate-coupon', couponChecks, validateCoupon);
+router.get('/payment-instructions', getPaymentInstructions);
 router.get('/:bookingId', getBooking);
 router.post('/:bookingId/pay', bookingWrites, payBooking);
 router.put('/:bookingId/cancel', cancelMyBooking);

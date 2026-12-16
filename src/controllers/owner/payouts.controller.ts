@@ -136,7 +136,8 @@ export async function computeOwnerBalance(ownerId: Types.ObjectId, session?: Cli
           payoutId: { $exists: false },
         },
       },
-      { $group: { _id: null, total: { $sum: '$ownerPayout' } } },
+      // The venue's share minus the cash it collected itself from half-payment bookings: eTurf only owes what it collected.
+      { $group: { _id: null, total: { $sum: { $max: [0, { $subtract: ['$ownerPayout', { $ifNull: ['$balanceDue', 0] }] }] } } } },
     ]).session(session ?? null),
     // Summed in the database: the number of payouts an owner has grows forever, the 3 totals do not.
     Payout.aggregate([{ $match: { ownerId } }, { $group: { _id: '$status', total: { $sum: '$netPayoutAmount' } } }]).session(session ?? null),

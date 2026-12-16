@@ -3,12 +3,14 @@ import { Promotion, IPromotion } from '../models/Promotion.model';
 import { IVenue } from '../models/Venue.model';
 import { ISlot } from '../models/Slot.model';
 import { ApiError } from '../utils/ApiError';
-import { roundTaka } from '../utils/money';
+import { roundTaka, splitCommission } from '../utils/money';
 
 interface ResolveCouponInput {
   code: string;
   venue: Pick<IVenue, '_id' | 'ownerId'>;
   slot: Pick<ISlot, '_id'> & { price: number };
+  /** Needed to cap a platform-funded coupon at eTurf's commission; without it no cap is applied. */
+  commissionRate?: number;
 }
 
 /**
@@ -17,7 +19,7 @@ interface ResolveCouponInput {
  * 'venue'/'slot' must match the exact venue/slot being booked.
  * Throws ApiError(400) on any invalid/expired/exhausted/out-of-scope code.
  */
-export async function resolveCoupon(input: ResolveCouponInput): Promise<{ promotion: IPromotion; discountAmount: number }> {
+export async function resolveCoupon(input: ResolveCouponInput): Promise<{ promotion: IPromotion; discountAmount: number; fundedBy: 'platform' | 'owner' }> {
   const promotion = await Promotion.findOne({ code: input.code.trim().toUpperCase(), isActive: true });
   if (!promotion) throw new ApiError(400, 'Invalid or inactive coupon code', [], 'COUPON_INVALID');
 
@@ -41,7 +43,15 @@ export async function resolveCoupon(input: ResolveCouponInput): Promise<{ promot
 
   const rawDiscount =
     promotion.type === 'percentage' ? (input.slot.price * promotion.discount) / 100 : promotion.discount;
-  const discountAmount = Math.min(roundTaka(rawDiscount), input.slot.price);
+  let discountAmount = Math.min(roundTaka(rawDiscount), input.slot.price);
 
-  return { promotion, discountAmount };
+  // Coupons eTurf creates (scope 'global') are paid for by eTurf out of its commission (D-06): the owner is paid as if
+  // there were no coupon, so the discount can never be more than the commission on the booking. Coupons an owner
+  // creates come off the owner's price, as before.
+  const fundedBy = promotion.scope === 'global' ? 'platform' : 'owner';
+  if (fundedBy === 'platform' && input.commissionRate !== undefined) {
+    discountAmount = Math.min(discountAmount, splitCommission(input.slot.price, input.commissionRate).platformFee);
+  }
+
+  return { promotion, discountAmount, fundedBy };
 }

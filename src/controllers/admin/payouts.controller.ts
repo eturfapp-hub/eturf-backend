@@ -9,6 +9,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { CalculatePayoutSchema } from '../../schemas/admin.schema';
 import { nanoid } from 'nanoid';
+import { collectedOnline, payoutDue } from '../../utils/paymentPlan';
 
 export const listPayoutsAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { status, ownerId, page = '1', limit = '20' } = req.query as Record<string, string>;
@@ -106,10 +107,12 @@ export const calculatePayouts = asyncHandler(async (req: Request, res: Response)
     if (claim.modifiedCount === 0) continue;
 
     try {
-      const claimed = await Booking.find({ payoutId }).select('totalAmount platformFee ownerPayout venueName').lean();
-      const gross = claimed.reduce((s, b) => s + (b.totalAmount || 0), 0);
+      const claimed = await Booking.find({ payoutId }).select('totalAmount depositAmount balanceDue platformFee ownerPayout venueName').lean();
+      // What eTurf collected online (the deposit; the whole price for older bookings). The cash a half-payment venue
+      // collected itself is not eTurf's to pay out, so it is taken off the venue's share: gross = commission + net.
+      const gross = claimed.reduce((s, b) => s + collectedOnline(b), 0);
       const commission = claimed.reduce((s, b) => s + (b.platformFee || 0), 0);
-      const net = claimed.reduce((s, b) => s + (b.ownerPayout || 0), 0);
+      const net = claimed.reduce((s, b) => s + payoutDue(b), 0);
       const names = [...new Set(claimed.map((b) => b.venueName).filter(Boolean))];
 
       await Payout.create({

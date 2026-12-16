@@ -95,6 +95,7 @@ Represents turf complexes owned by an owner.
 * **`totalReviews`** (`Number`): Count of reviews.
 * **`status`** (`String`): `'pending' | 'active' | 'suspended' | 'rejected'`.
 * **`isApproved`** (`Boolean`): Approval status.
+* **`paymentPolicy`** (`String`): `'full'` (default) or `'half'`: how players pay for this venue. Owner only.
 * **`pitchCount`** (`Number`): Number of pitches inside the venue.
 * **`occupancyRate`** (`Number`): Statistics calculations.
 * **`totalRevenue`** (`Number`): Statistics calculations.
@@ -133,16 +134,22 @@ Reservations and transactions.
 * **`slotId`** (`ObjectId` → `Slot`): Slot reserved.
 * **`venueName` | `venueAddress` | `pitchName`** (`String`): Snapshot fields to preserve history.
 * **`date` | `startTime` | `endTime`** (`String`): Event timing snapshot.
-* **`totalAmount`** (`Number`): Total price paid.
+* **`totalAmount`** (`Number`): Total price the player pays (online part plus any cash part).
 * **`platformFee`** (`Number`): Platform commission cut.
-* **`taxesFees`** (`Number`): Municipal/processing fees.
 * **`ownerPayout`** (`Number`): Remaining net payout for the owner.
 * **`couponCode`** (`String`): Applied `Promotion.code`, if any (uppercased snapshot).
 * **`discountAmount`** (`Number`): BDT deducted from `totalAmount` by the coupon. Defaults to `0`.
 * **`status`** (`String`): `'pending_payment' | 'confirmed' | 'cancelled' | 'completed'`.
-* **`paymentStatus`** (`String`): `'unpaid' | 'paid' | 'refunded'`.
-* **`paymentMethod`** (`String`): `'bkash' | 'nagad' | 'card' | 'cash'`.
-* **`paymentRef`** (`String`): Gateway transaction ID.
+* **`paymentStatus`** (`String`): `'unpaid' | 'submitted' | 'paid' | 'refunded'`. `submitted` = the player sent a transaction ID and an admin has not checked it yet.
+* **`paymentMethod`** (`String`): `'bkash' | 'nagad' | 'card' | 'cash'`. Players use bkash/nagad; cash is walk-ins an owner enters.
+* **`paymentRef`** (`String`): The transaction ID the player sent (a copy of `trxId`).
+* **`trxId`** (`String`): The bKash/Nagad transaction ID; unique across bookings (partial unique index). Freed when an admin rejects it.
+* **`paymentPolicy`** (`String`): `'full' | 'half'`, copied from the venue when the booking is made.
+* **`depositAmount`** (`Number`): Paid online now. Absent on older bookings (the whole price was online).
+* **`balanceDue`** (`Number`): Paid in cash at the ground (half-payment venues). eTurf pays the owner `ownerPayout - balanceDue`.
+* **`paymentSubmittedAt`** (`Date`) | **`paymentNote`** (`String`): When the ID was sent; why an admin rejected the last one.
+* **`pointsUsed`** | **`pointsDiscount`** (`Number`): Points spent and the taka they saved (paid from the commission).
+* **`checkedInAt`** | **`checkedInBy`**: When venue staff checked the players in.
 * **`paymentExpiry`** (`Date`): Absolute deadline for paying pending reservations.
 * **`cancelledBy`** (`String`): Whom cancelled the booking ('player' | 'owner' | 'admin').
 * **`cancelReason`** (`String`): Reasoning details.
@@ -233,6 +240,10 @@ Global variables and parameters.
 * **`nightRateStartHour`** (`Number`): Hour (0-23) triggering night rate (defaults to 18).
 * **`referralRewardBDT`** (`Number`): BDT reward per referral (defaults to 20).
 * **`maxReviewPhotos`** (`Number`): Defaults to 3.
+* **`paymentBkashNumber`** | **`paymentNagadNumber`** (`String`): Where players send their online payment; empty = that method is not offered.
+* **`paymentInstructions`** (`String`): A short note shown beside the number (max 300).
+* **`paymentReviewHours`** (`Number`): Hours an admin has to check a submitted payment (default 24).
+* **`pointsRedemptionEnabled`** | **`pointsTakaValue`** | **`pointsMaxPercentPerBooking`**: Spending points on bookings (off by default).
 * **`reviewSubCategories`** (`String[]`): Subcategories breakdown.
 * **`supportPhone`** (`String`): Contact phone.
 * **`maintenanceMode`** (`Boolean`): Blocks access when `true`.

@@ -44,15 +44,15 @@ const errorPaths = async (doc) => { try { await doc.validate(); return []; } cat
 
 // ---------------------------------------------------------------------------------------------
 test('models refuse fractional and negative amounts, and accept whole ones', async () => {
-  const bad = new Booking({ totalAmount: 100.5, platformFee: 15.2, ownerPayout: 85.3, taxesFees: -1, discountAmount: 0.1 });
+  const bad = new Booking({ totalAmount: 100.5, platformFee: 15.2, ownerPayout: 85.3, discountAmount: 0.1 });
   const paths = await errorPaths(bad);
-  for (const p of ['totalAmount', 'platformFee', 'ownerPayout', 'taxesFees', 'discountAmount']) assert.ok(paths.includes(p), `${p} accepted a bad amount`);
+  for (const p of ['totalAmount', 'platformFee', 'ownerPayout', 'discountAmount']) assert.ok(paths.includes(p), `${p} accepted a bad amount`);
   assert.ok((await errorPaths(new Slot({ price: 99.9 }))).includes('price'));
   assert.ok((await errorPaths(new Slot({ price: -5 }))).includes('price'));
   assert.ok((await errorPaths(new Pitch({ defaultDayRate: 10.5 }))).includes('defaultDayRate'));
-  const good = new Booking({ totalAmount: 1000, platformFee: 150, ownerPayout: 850, taxesFees: 0, discountAmount: 0 });
+  const good = new Booking({ totalAmount: 1000, platformFee: 150, ownerPayout: 850, discountAmount: 0 });
   const goodPaths = await errorPaths(good);
-  for (const p of ['totalAmount', 'platformFee', 'ownerPayout', 'taxesFees', 'discountAmount']) assert.ok(!goodPaths.includes(p), `${p} rejected a whole amount`);
+  for (const p of ['totalAmount', 'platformFee', 'ownerPayout', 'discountAmount']) assert.ok(!goodPaths.includes(p), `${p} rejected a whole amount`);
 });
 
 test('a fixed coupon must be a whole number of taka; a percentage may have decimals', async () => {
@@ -91,6 +91,7 @@ test('every booking splits into whole-taka fee + owner share that add up to the 
   await col('pitches').insertOne({ _id: pitchId, venueId, name: 'P', isActive: true });
   await Promotion.create({ code: 'PCT125', title: 't', type: 'percentage', discount: 12.5, scope: 'global', isActive: true, isPublic: true });
 
+  await col('platformconfigs').updateOne({}, { $set: { paymentBkashNumber: '01712345678' } }, { upsert: true });
   const prices = [999, 1001, 1003, 1010, 1234, 2501, 3333];
   let n = 0;
   for (const price of prices) {
@@ -98,7 +99,7 @@ test('every booking splits into whole-taka fee + owner share that add up to the 
       const player = await mkUser('player'); const pt = await tokenFor(player, 'player');
       const slotId = oid(); n += 1;
       await col('slots').insertOne({ _id: slotId, pitchId, venueId, date: '2099-03-01', startTime: `${String(6 + (n % 15)).padStart(2, '0')}:00`, endTime: '23:59', price, status: 'available' });
-      const res = await request(app).post('/api/v1/bookings').set(auth(pt)).send({ slotId: String(slotId), paymentMethod: 'cash', ...(coupon ? { couponCode: coupon } : {}) });
+      const res = await request(app).post('/api/v1/bookings').set(auth(pt)).send({ slotId: String(slotId), paymentMethod: 'bkash', ...(coupon ? { couponCode: coupon } : {}) });
       assert.equal(res.status, 201, `${price}/${coupon}: ${JSON.stringify(res.body)}`);
       const b = res.body.data.booking;
       for (const f of ['totalAmount', 'platformFee', 'ownerPayout', 'discountAmount']) assert.ok(Number.isInteger(b[f]), `${price}/${coupon}: ${f}=${b[f]} is not whole taka`);

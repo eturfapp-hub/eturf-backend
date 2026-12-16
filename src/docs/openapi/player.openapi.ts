@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { registry } from './registry';
 import { SearchQuerySchema } from '../../schemas/search.schema';
-import { BookingSchema } from '../../schemas/booking.schema';
 
 // ==========================================
 // PLAYER - VENUES
@@ -94,22 +93,19 @@ registry.registerPath({
   method: 'post',
   path: '/api/v1/bookings',
   summary: 'Create & Reserve Slot Booking',
-  description: 'Locks target slot and initiates booking creation for the authenticated player.',
+  description:
+    'Holds a slot for the player and creates the booking, unpaid. Players pay online by bKash or Nagad (cash is only for walk-ins an owner enters; card waits for a payment gateway). 409 PAYMENT_NOT_CONFIGURED when that method has no receiving number set up. The response carries depositAmount (to pay online now) and balanceDue (cash at the ground): a venue set to "half" takes about half online, never less than eTurf\'s commission. After paying, send the transaction ID to POST /bookings/{bookingId}/pay.',
   tags: ['Player - Bookings'],
   security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
-        'application/x-www-form-urlencoded': {
-          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }).extend({
-            couponCode: z.string().optional().openapi({ example: 'WELCOME100' }),
-            usePoints: z.boolean().optional().openapi({ description: 'Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same.' }),
-          }),
-        },
         'application/json': {
-          schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }).extend({
+          schema: z.object({
+            slotId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0e4' }),
+            paymentMethod: z.enum(['bkash', 'nagad']).openapi({ example: 'bkash' }),
             couponCode: z.string().optional().openapi({ example: 'WELCOME100' }),
-            usePoints: z.boolean().optional().openapi({ description: 'Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same.' }),
+            usePoints: z.boolean().optional().openapi({ description: 'Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform pays for the discount; the owner is paid the same.' }),
           }),
         },
       },
@@ -145,8 +141,9 @@ registry.registerPath({
 registry.registerPath({
   method: 'post',
   path: '/api/v1/bookings/{bookingId}/pay',
-  summary: 'Process Booking Payment',
-  description: 'Submits payment details via Mobile Financial Services (bKash/Nagad) or Card.',
+  summary: 'Submit the Online Payment',
+  description:
+    'The player has sent the deposit by bKash or Nagad and gives the transaction ID. This does NOT confirm the booking: the payment is marked "submitted" and an admin checks the ID against the money received (see /admin/payment-reviews). The slot stays held for the review window. 409 TRX_ID_USED when that ID already backs another booking; 409 ALREADY_SUBMITTED when another ID is already waiting; 409 PAYMENT_EXPIRED when the payment window has closed. Sending the same ID twice is accepted.',
   tags: ['Player - Bookings'],
   security: [{ bearerAuth: [] }],
   request: {
@@ -155,25 +152,20 @@ registry.registerPath({
     }),
     body: {
       content: {
-        'application/x-www-form-urlencoded': {
-          schema: z.object({
-            method: z.enum(['BKASH', 'NAGAD', 'CARD', 'CASH_AT_TURF']).openapi({ example: 'BKASH' }),
-            transactionId: z.string().optional().openapi({ example: 'TRX982341' }),
-          }),
-        },
         'application/json': {
           schema: z.object({
-            method: z.enum(['BKASH', 'NAGAD', 'CARD', 'CASH_AT_TURF']).openapi({ example: 'BKASH' }),
-            transactionId: z.string().optional().openapi({ example: 'TRX982341' }),
+            trxId: z.string().openapi({ example: '8N7A6D5EE7', description: '6 to 20 letters and digits, from the bKash or Nagad confirmation message' }),
           }),
         },
       },
     },
   },
   responses: {
-    200: { $ref: '#/components/responses/200_OK' },
+200: { $ref: '#/components/responses/200_OK' },
     400: { $ref: '#/components/responses/400_BadRequest' },
     401: { $ref: '#/components/responses/401_Unauthorized' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+    409: { $ref: '#/components/responses/409_Conflict' },
   },
 });
 
@@ -748,4 +740,17 @@ registry.registerPath({
   tags: ['Public - Ads'],
   request: { query: z.object({ position: z.string().optional().openapi({ example: 'home_hero' }) }) },
   responses: { 200: { $ref: '#/components/responses/200_OK' } },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/bookings/payment-instructions',
+  summary: 'Where to Send the Online Payment',
+  description: 'The bKash / Nagad numbers players send their deposit to, the note to show beside them, and how long a submitted payment may wait for checking. Only methods with a number set up are listed; an empty list means online booking is switched off.',
+  tags: ['Player - Bookings'],
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+  },
 });

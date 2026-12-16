@@ -66,10 +66,10 @@ export const exportTransactions = asyncHandler(async (req: Request, res: Respons
   const transactions = await Booking.find(filter).sort({ createdAt: -1 }).lean();
 
   if (req.query.format === 'csv') {
-    const header = 'bookingRef,venueName,date,totalAmount,platformFee,taxesFees,ownerPayout,paymentStatus,status\n';
+    const header = 'bookingRef,venueName,date,totalAmount,platformFee,ownerPayout,paymentStatus,status\n';
     const rows = transactions
       .map((t) =>
-        [t.bookingRef, t.venueName, t.date, t.totalAmount, t.platformFee, t.taxesFees ?? 0, t.ownerPayout, t.paymentStatus, t.status]
+        [t.bookingRef, t.venueName, t.date, t.totalAmount, t.platformFee, t.ownerPayout, t.paymentStatus, t.status]
           .map((v) => `"${String(v).replace(/"/g, '""')}"`)
           .join(',')
       )

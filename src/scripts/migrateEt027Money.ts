@@ -15,7 +15,7 @@ import { MAX_TAKA } from '../utils/money';
 
 /** collection name -> money fields */
 export const MONEY_FIELDS: Record<string, string[]> = {
-  bookings: ['totalAmount', 'platformFee', 'taxesFees', 'ownerPayout', 'discountAmount'],
+  bookings: ['totalAmount', 'platformFee', 'ownerPayout', 'discountAmount'],
   disbursements: ['totalDisbursedAmount'],
   payouts: ['grossBookingValue', 'platformCommission', 'netPayoutAmount'],
   pitches: ['defaultDayRate', 'defaultNightRate'],

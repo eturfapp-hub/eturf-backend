@@ -15,7 +15,6 @@ export interface IBooking extends Document {
   endTime: string;
   totalAmount: number;
   platformFee: number;
-  taxesFees: number;
   ownerPayout: number;
   couponCode?: string;
   discountAmount: number;
@@ -23,7 +22,19 @@ export interface IBooking extends Document {
   pointsUsed: number;
   pointsDiscount: number;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'completed';
-  paymentStatus: 'unpaid' | 'paid' | 'refunded';
+  /** 'submitted' = the player sent a transaction ID and an admin has not yet checked it against the money received. */
+  paymentStatus: 'unpaid' | 'submitted' | 'paid' | 'refunded';
+  /** The venue's payment rule when this booking was made, and the split it produced (D-22). Both stay fixed afterwards. */
+  paymentPolicy: 'full' | 'half';
+  /** Paid online now. Absent on bookings made before deposits existed, where the whole price was the online amount. */
+  depositAmount?: number;
+  /** Paid in cash to the venue. The venue collects this itself, so it is taken off what eTurf pays the venue. */
+  balanceDue: number;
+  /** Transaction ID the player sent for the online payment; unique across bookings so one payment cannot back two bookings. */
+  trxId?: string;
+  paymentSubmittedAt?: Date;
+  /** Why an admin rejected the last submission, shown to the player. */
+  paymentNote?: string;
   paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
   paymentRef?: string;
   paymentExpiry?: Date;
@@ -57,7 +68,6 @@ const bookingSchema = new Schema<IBooking>(
     endTime: { type: String, required: true },
     totalAmount: { ...MONEY_FIELD, required: true },
     platformFee: { ...MONEY_FIELD, required: true },
-    taxesFees: { ...MONEY_FIELD, default: 0 },
     ownerPayout: { ...MONEY_FIELD, required: true },
     couponCode: String,
     discountAmount: { ...MONEY_FIELD, default: 0 },
@@ -69,7 +79,13 @@ const bookingSchema = new Schema<IBooking>(
       default: 'pending_payment',
       index: true,
     },
-    paymentStatus: { type: String, enum: ['unpaid', 'paid', 'refunded'], default: 'unpaid' },
+    paymentStatus: { type: String, enum: ['unpaid', 'submitted', 'paid', 'refunded'], default: 'unpaid' },
+    paymentPolicy: { type: String, enum: ['full', 'half'], default: 'full' },
+    depositAmount: { ...MONEY_FIELD },
+    balanceDue: { ...MONEY_FIELD, default: 0 },
+    trxId: { type: String },
+    paymentSubmittedAt: { type: Date },
+    paymentNote: { type: String },
     paymentMethod: { type: String, enum: ['bkash', 'nagad', 'card', 'cash'], default: 'bkash' },
     paymentRef: String,
     paymentExpiry: Date,
@@ -89,6 +105,9 @@ const bookingSchema = new Schema<IBooking>(
 );
 
 bookingSchema.index({ paymentExpiry: 1 });
+// One transaction ID backs one booking. Only the new submit flow sets trxId, so older bookings are unaffected.
+bookingSchema.index({ trxId: 1 }, { unique: true, partialFilterExpression: { trxId: { $type: 'string' } }, name: 'trxId_unique' });
+bookingSchema.index({ paymentStatus: 1, paymentSubmittedAt: 1 }); // admin review queue
 bookingSchema.index({ venueId: 1, date: 1 });       // owner/venue calendar + overlap checks
 bookingSchema.index({ playerId: 1, createdAt: -1 }); // "my bookings" list
 // A slot can have at most one live booking. Cancelled/completed bookings free it up again.

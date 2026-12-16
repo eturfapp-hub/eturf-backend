@@ -107,11 +107,27 @@
     },
     {
       "method": "GET",
+      "path": "/admin/payment-reviews"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/payment-reviews/:bookingId/resolve"
+    },
+    {
+      "method": "GET",
       "path": "/admin/payouts"
     },
     {
       "method": "POST",
       "path": "/admin/payouts/calculate"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/platform-config/payment-settings"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/platform-config/payment-settings"
     },
     {
       "method": "GET",
@@ -280,6 +296,10 @@
     {
       "method": "POST",
       "path": "/bookings/:bookingId/pay"
+    },
+    {
+      "method": "GET",
+      "path": "/bookings/payment-instructions"
     },
     {
       "method": "POST",

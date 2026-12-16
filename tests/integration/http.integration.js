@@ -96,6 +96,7 @@ test('input validation: malformed booking and OTP bodies answer 400 with details
 });
 
 test('player journey over HTTP: book a slot, a second player loses (409), cannot cancel it (404), the owner cannot be impersonated', async () => {
+  await col('platformconfigs').updateOne({}, { $set: { paymentBkashNumber: '01712345678' } }, { upsert: true });
   const s = await seedOwnerWithSlot();
   const a = await loginPlayer('player-a@example.test');
   const b = await loginPlayer('player-b@example.test');
