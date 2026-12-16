@@ -434,7 +434,8 @@ Server-side login session (ET-037). `userId`, `deviceId`, `refreshHash` and `pre
 #### Friends (`/api/v1/friends`)
 | Method | Path | Authentication / Role | Description | Interacts With (Collections) | Operations |
 |---|---|---|---|---|---|
-| **`GET`** | `/` | Player | Lists accepted friendships. | `Friendship`, `User` | **Read**: Queries Friendships where status is `'accepted'`. |
+| **`GET`** | `/` | Player | Lists accepted friends (active accounts only), each with its `friendshipId`. | `Friendship`, `User` | **Read**: Queries Friendships where status is `'accepted'`. |
+| **`GET`** | `/lookup?code=` | Player | Finds an active player by referral code (PITCH-XXXX-XX); returns only name, photo, city and your relationship with them. 30 lookups per 15 min. | `User`, `Friendship` | **Read**: a blocked pair, an inactive account and an unknown code all answer 404. |
 | **`GET`** | `/requests` | Player | Lists pending incoming friend requests. | `Friendship`, `User` | **Read**: Queries Friendships where status is `'pending'`. |
 | **`POST`** | `/request/:userId` | Player | Sends a friend request. | `Friendship` | **Create**: Creates a pending Friendship between users. |
 | **`PUT`** | `/:friendshipId/accept`| Player | Approves a friend request. | `Friendship` | **Update**: Sets status to `'accepted'`. |

@@ -290,6 +290,10 @@
       "path": "/friends/block/:userId"
     },
     {
+      "method": "GET",
+      "path": "/friends/lookup"
+    },
+    {
       "method": "POST",
       "path": "/friends/request/:userId"
     },

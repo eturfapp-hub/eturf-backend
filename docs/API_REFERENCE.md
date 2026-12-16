@@ -4,7 +4,7 @@
 > `tests/contract.test.js` fails when this document describes a route the API does not serve, or when a route is missing from it.
 > Interactive version: `/docs` (Swagger UI) and `openapi.json`. Hand-written background (envelope, errors, realtime events, jobs) is in `API_DOCUMENTATION.md`.
 
-Base path: `/api/v1` · 184 operations
+Base path: `/api/v1` · 185 operations
 
 ## Contents
 
@@ -32,7 +32,7 @@ Base path: `/api/v1` · 184 operations
 - [Owner - Slots](#owner---slots) (5)
 - [Owner - Staff Management](#owner---staff-management) (20)
 - [Player - Bookings](#player---bookings) (6)
-- [Player - Friends](#player---friends) (8)
+- [Player - Friends](#player---friends) (9)
 - [Player - Profile](#player---profile) (25)
 - [Player - Reviews](#player---reviews) (1)
 - [Player - Venues](#player---venues) (4)
@@ -2135,11 +2135,23 @@ Parameters: `userId` (path, required)
 
 Responses: 200, 400, 401, 403, 404
 
+### `GET /friends/lookup`
+
+**Find a Player by Referral Code**
+
+Finds an active player by their referral code (PITCH-XXXX-XX) so you can send them a friend request. Returns only name, photo and city, plus your relationship with them (none, friends, request_sent, request_received). A code that does not exist, a player who blocked you, one you blocked and an inactive account all answer 404. Your own code answers 400. Limited to 30 lookups per 15 minutes.
+
+Auth: Bearer token required
+
+Parameters: `code` (query, required)
+
+Responses: 200
+
 ### `POST /friends/request/{userId}`
 
 **Send Friend Request**
 
-Sends a match connection request to another player.
+Sends a match connection request to another active player. A blocked pair answers 404 like an unknown user. Limited to 30 requests per hour.
 
 Auth: Bearer token required
 

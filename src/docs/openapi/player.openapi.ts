@@ -560,10 +560,28 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: 'get',
+  path: '/api/v1/friends/lookup',
+  summary: 'Find a Player by Referral Code',
+  description:
+    'Finds an active player by their referral code (PITCH-XXXX-XX) so you can send them a friend request. Returns only name, photo and city, plus your relationship with them (none, friends, request_sent, request_received). A code that does not exist, a player who blocked you, one you blocked and an inactive account all answer 404. Your own code answers 400. Limited to 30 lookups per 15 minutes.',
+  tags: ['Player - Friends'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    query: z.object({
+      code: z.string().openapi({ example: 'PITCH-AB3D-7K' }),
+    }),
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+  },
+});
+
+registry.registerPath({
   method: 'post',
   path: '/api/v1/friends/request/{userId}',
   summary: 'Send Friend Request',
-  description: 'Sends a match connection request to another player.',
+  description: 'Sends a match connection request to another active player. A blocked pair answers 404 like an unknown user. Limited to 30 requests per hour.',
   tags: ['Player - Friends'],
   security: [{ bearerAuth: [] }],
   request: {
