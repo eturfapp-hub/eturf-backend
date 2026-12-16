@@ -13,11 +13,6 @@ function loadServiceAccount(): admin.ServiceAccount | null {
       const raw = Buffer.from(env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf-8');
       return JSON.parse(raw);
     }
-    const defaultLocalPath = 'turf-b2bd5-firebase-adminsdk-fbsvc-c893932c44.json';
-    if (fs.existsSync(defaultLocalPath)) {
-      const raw = fs.readFileSync(defaultLocalPath, 'utf-8');
-      return JSON.parse(raw);
-    }
   } catch (err) {
     logger.error('Firebase service account load error', { err });
   }
@@ -36,6 +31,5 @@ if (!admin.apps.length) {
   }
 }
 
-export const firebaseAdmin = admin;
-export const auth = admin.auth();
+// Firebase is used only for push (FCM). Login is email code + server sessions, not Firebase Auth.
 export const messaging = admin.messaging();
