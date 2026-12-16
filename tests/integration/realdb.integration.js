@@ -152,6 +152,54 @@ test('disbursement: two concurrent executions settle a queued payout once', asyn
   assert.equal(await col('disbursements').countDocuments({ payoutIds: p }), 1);
 });
 
+// ET-017: marking payouts disbursed and writing the disbursement record are one transaction.
+const mkPayout = async (status = 'queued', amount = 900) => {
+  const _id = oid();
+  await col('payouts').insertOne({ _id, payoutRef: `PAY-${_id}`, ownerId: oid(), ownerName: 'O', venueName: 'V', period: 'x', totalBookings: 1, grossBookingValue: amount, platformCommission: 0, netPayoutAmount: amount, payoutMethod: { type: 'bkash', accountNumber: '01800000018' }, status });
+  return _id;
+};
+const disburse = (items) => call(executeDisbursement, { body: { payments: items.map(([id, ref]) => ({ payoutId: String(id), transactionRef: ref })), disbursementGateway: 'manual' } });
+
+test('disbursement: if the record cannot be written, no payout is left marked as disbursed (rollback)', async () => {
+  const { Disbursement } = require('../../src/models/Disbursement.model');
+  const a = await mkPayout(); const b = await mkPayout();
+  const real = Disbursement.create; Disbursement.create = async () => { throw new Error('disk full'); };
+  try { await assert.rejects(disburse([[a, 'REF-ROLL-A'], [b, 'REF-ROLL-B']]), /disk full/); } finally { Disbursement.create = real; }
+  for (const id of [a, b]) {
+    const p = await col('payouts').findOne({ _id: id });
+    assert.equal(p.status, 'queued', 'rolled back to queued'); assert.equal(p.disbursedAt, undefined);
+  }
+  assert.equal(await col('disbursements').countDocuments({ payoutIds: { $in: [a, b] } }), 0);
+  const again = await disburse([[a, 'REF-ROLL-A2']]);
+  assert.equal(again.executedCount, 1, 'and they can be disbursed afterwards');
+});
+
+test('disbursement: a record written just before a failure disappears with the payouts (it shares the transaction)', async () => {
+  const { Disbursement } = require('../../src/models/Disbursement.model');
+  const a = await mkPayout();
+  const real = Disbursement.create;
+  Disbursement.create = async (...args) => { await real.apply(Disbursement, args); throw new Error('crash after write'); };
+  try { await assert.rejects(disburse([[a, 'REF-ATOM-1']]), /crash after write/); } finally { Disbursement.create = real; }
+  assert.equal((await col('payouts').findOne({ _id: a })).status, 'queued');
+  assert.equal(await col('disbursements').countDocuments({ payoutIds: a }), 0, 'no orphan disbursement record');
+});
+
+test('disbursement: a batch settles the queued payouts, reports the rest, and the totals match', async () => {
+  const q1 = await mkPayout('queued', 700); const q2 = await mkPayout('queued', 300); const done = await mkPayout('disbursed', 500);
+  const r = await disburse([[q1, 'REF-MIX-1'], [done, 'REF-MIX-2'], [q2, 'REF-MIX-3']]);
+  assert.equal(r.executedCount, 2); assert.equal(r.totalDisbursedAmount, 1000);
+  assert.deepEqual(r.rejected.map((x) => x.payoutId), [String(done)]);
+  assert.deepEqual(r.transactionVouchers.map((v) => v.trxId).sort(), ['REF-MIX-1', 'REF-MIX-3']);
+  const row = await col('disbursements').findOne({ payoutIds: q1 });
+  assert.equal(row.executedCount, 2); assert.equal(row.payoutIds.length, 2, 'the rejected payout is not in the record');
+});
+
+test('disbursement: a batch where nothing is queued is refused (409) and writes nothing', async () => {
+  const done = await mkPayout('disbursed'); const before = await col('disbursements').countDocuments();
+  await assert.rejects(disburse([[done, 'REF-NONE-1']]), (e) => e.statusCode === 409);
+  assert.equal(await col('disbursements').countDocuments(), before);
+});
+
 test('booking: two players racing for one slot, exactly one wins (real transaction)', async () => {
   const { ownerId, venueId } = await seedVenue({ withMethod: false });
   const pitchId = oid(); const slotId = oid();

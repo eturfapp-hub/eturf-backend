@@ -11,24 +11,26 @@ process.env.SMTP_PASS = '';
 require('ts-node').register({ transpileOnly: true });
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Types } = require('mongoose');
+const mongoose = require('mongoose');
+const { Types } = mongoose;
 const { Payout } = require('../src/models/Payout.model');
 const { Disbursement } = require('../src/models/Disbursement.model');
 const { executeDisbursement } = require('../src/controllers/admin/disbursements.controller');
 const { ExecuteDisbursementSchema } = require('../src/schemas/admin.schema');
 
+// The settlement runs inside a database transaction. These tests stub the models and run the callback directly; that
+// the transaction really rolls back (record fails -> payouts stay queued) is proved against a real replica set in
+// tests/integration/realdb.integration.js.
 function setup(payouts, { failCreate = false } = {}) {
   const created = [];
+  mongoose.connection.transaction = async (fn) => fn({});
   Payout.findOneAndUpdate = async (f, u) => {
     const p = payouts.find((x) => String(x._id) === String(f._id) && x.status === f.status);
     if (!p) return null;
     Object.assign(p, u.$set);
     return p;
   };
-  Payout.updateMany = async (f, u) => {
-    for (const p of payouts) if (f._id.$in.some((i) => String(i) === String(p._id)) && p.status === 'disbursed') { p.status = 'queued'; delete p.disbursedAt; }
-  };
-  Disbursement.create = async (d) => { if (failCreate) throw new Error('db down'); created.push(d); return d; };
+  Disbursement.create = async (docs) => { if (failCreate) throw new Error('db down'); created.push(...docs); return docs; };
   return created;
 }
 const run = (body) => new Promise((resolve, reject) => {
@@ -63,11 +65,10 @@ test('unpaid and already-disbursed payouts are rejected, queued ones in the same
   assert.equal(unpaid.status, 'unpaid');
 });
 
-test('payouts return to the queue if the ledger write fails', async () => {
+test('a failure while writing the record is reported, not swallowed (rollback itself: see the real-database test)', async () => {
   const p = mk();
   setup([p], { failCreate: true });
   await assert.rejects(run({ payments: [{ payoutId: String(p._id), transactionRef: 'REF-0001' }] }), /db down/);
-  assert.equal(p.status, 'queued');
 });
 
 test('request must carry real references: no missing, short or duplicate values', () => {
