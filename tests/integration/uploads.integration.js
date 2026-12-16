@@ -14,6 +14,10 @@ process.env.SMTP_USER = '';
 process.env.SMTP_PASS = '';
 process.env.VERCEL = '1';
 process.env.RATE_LIMIT_GLOBAL_MAX = '100000';
+// A private temp folder: other integration files upload in parallel and share the system one, which made the
+// "no temp files left behind" checks below flaky.
+const privateTmp = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'eturf-uploads-test-'));
+process.env.TEMP = privateTmp; process.env.TMP = privateTmp; process.env.TMPDIR = privateTmp;
 
 require('ts-node').register({ transpileOnly: true });
 const assert = require('node:assert/strict');
@@ -49,7 +53,7 @@ const oid = () => new mongoose.Types.ObjectId();
 const col = (c) => mongoose.connection.collection(c);
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 test.before(async () => { await mongoose.connect(uri, { dbName }); await Promise.all(Object.values(mongoose.models).map((m) => m.init())); });
-test.after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
+test.after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); fs.rmSync(privateTmp, { recursive: true, force: true }); });
 test.beforeEach(() => { uploads.length = 0; destroyed.length = 0; });
 
 async function ownerWithVenue(images = []) {

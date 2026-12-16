@@ -12,7 +12,8 @@ type NotificationType =
   | 'friend_request'
   | 'match_invite'
   | 'owner_approved'
-  | 'review_reminder';
+  | 'review_reminder'
+  | 'broadcast';
 
 /**
  * Sends a push notification to all active devices for a user.

@@ -3840,6 +3840,78 @@
         }
       }
     },
+    "/api/v1/reviews/{reviewId}/photos/report": {
+      "post": {
+        "summary": "Report a Review Photo",
+        "description": "Flags one photo on someone else's review for an admin to look at (inappropriate, not this venue, personal information, spam, other). The photo must be on that review, you cannot report your own review, and each photo can be reported once per person (409 ALREADY_REPORTED). Limited to 15 per hour.",
+        "tags": [
+          "Player - Reviews"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ee"
+            },
+            "required": true,
+            "name": "reviewId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photoUrl": {
+                    "type": "string",
+                    "example": "https://res.cloudinary.com/demo/image/upload/v1/eturf/reviews/abc.jpg"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "inappropriate",
+                      "not_this_venue",
+                      "personal_info",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "photoUrl",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/201_Created"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
     "/api/v1/owner/grounds": {
       "get": {
         "summary": "List Owner Turf Venues & Grounds",
@@ -7767,6 +7839,85 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/review-reports": {
+      "get": {
+        "summary": "List Reported Review Photos",
+        "description": "The moderation queue: reports about review photos, oldest open first. Filter with ?status=open|actioned|dismissed (default open). Paged with ?page and ?limit (max 100).",
+        "tags": [
+          "Admin - Review Moderation"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/review-reports/{reportId}/resolve": {
+      "put": {
+        "summary": "Resolve a Review Photo Report",
+        "description": "remove_photo takes the photo off the review, deletes the stored image, closes every open report about that photo and tells the author. dismiss closes only this report and keeps the photo. A report that is already handled answers 409 ALREADY_HANDLED.",
+        "tags": [
+          "Admin - Review Moderation"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66ab0e1f2a3b4c5d6e7f8a9b"
+            },
+            "required": true,
+            "name": "reportId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "remove_photo",
+                      "dismiss"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
           }
         }
       }

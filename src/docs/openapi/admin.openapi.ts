@@ -992,3 +992,39 @@ registry.registerPath({
     200: { $ref: '#/components/responses/200_OK' },
   },
 });
+
+// ==========================================
+// ADMIN - REVIEW PHOTO MODERATION
+// ==========================================
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/review-reports',
+  summary: 'List Reported Review Photos',
+  description: 'The moderation queue: reports about review photos, oldest open first. Filter with ?status=open|actioned|dismissed (default open). Paged with ?page and ?limit (max 100).',
+  tags: ['Admin - Review Moderation'],
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/admin/review-reports/{reportId}/resolve',
+  summary: 'Resolve a Review Photo Report',
+  description:
+    'remove_photo takes the photo off the review, deletes the stored image, closes every open report about that photo and tells the author. dismiss closes only this report and keeps the photo. A report that is already handled answers 409 ALREADY_HANDLED.',
+  tags: ['Admin - Review Moderation'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ reportId: z.string().openapi({ example: '66ab0e1f2a3b4c5d6e7f8a9b' }) }),
+    body: { content: { 'application/json': { schema: z.object({ action: z.enum(['remove_photo', 'dismiss']) }) } } },
+  },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+    409: { $ref: '#/components/responses/409_Conflict' },
+  },
+});

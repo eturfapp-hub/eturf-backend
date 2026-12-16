@@ -690,3 +690,33 @@ registry.registerPath({
     401: { $ref: '#/components/responses/401_Unauthorized' },
   },
 });
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/reviews/{reviewId}/photos/report',
+  summary: 'Report a Review Photo',
+  description:
+    'Flags one photo on someone else\'s review for an admin to look at (inappropriate, not this venue, personal information, spam, other). The photo must be on that review, you cannot report your own review, and each photo can be reported once per person (409 ALREADY_REPORTED). Limited to 15 per hour.',
+  tags: ['Player - Reviews'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ reviewId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0ee' }) }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            photoUrl: z.string().openapi({ example: 'https://res.cloudinary.com/demo/image/upload/v1/eturf/reviews/abc.jpg' }),
+            reason: z.enum(['inappropriate', 'not_this_venue', 'personal_info', 'spam', 'other']),
+            note: z.string().max(300).optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: { $ref: '#/components/responses/201_Created' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+  },
+});

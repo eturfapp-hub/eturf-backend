@@ -151,6 +151,14 @@
     },
     {
       "method": "GET",
+      "path": "/admin/review-reports"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/review-reports/:reportId/resolve"
+    },
+    {
+      "method": "GET",
       "path": "/admin/systems-status"
     },
     {
@@ -724,6 +732,10 @@
     {
       "method": "POST",
       "path": "/reviews"
+    },
+    {
+      "method": "POST",
+      "path": "/reviews/:reviewId/photos/report"
     },
     {
       "method": "GET",

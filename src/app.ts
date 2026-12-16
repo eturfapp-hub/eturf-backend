@@ -51,6 +51,7 @@ import adminDisbursementRoutes from './routes/admin/disbursements.routes';
 import adminAdRoutes from './routes/admin/ads.routes';
 import adminNotificationRoutes from './routes/admin/notifications.routes';
 import adminDisputeRoutes from './routes/admin/disputes.routes';
+import adminReviewReportRoutes from './routes/admin/reviewReports.routes';
 import adminAuditLogRoutes from './routes/admin/auditLogs.routes';
 import adminSystemsStatusRoutes from './routes/admin/systemsStatus.routes';
 
@@ -166,6 +167,7 @@ app.use('/api/v1/admin/disbursements', adminDisbursementRoutes);
 app.use('/api/v1/admin/ads', adminAdRoutes);
 app.use('/api/v1/admin/notifications', adminNotificationRoutes);
 app.use('/api/v1/admin/disputes', adminDisputeRoutes);
+app.use('/api/v1/admin/review-reports', adminReviewReportRoutes);
 app.use('/api/v1/admin/audit-logs', adminAuditLogRoutes);
 app.use('/api/v1/admin/systems-status', adminSystemsStatusRoutes);
 

@@ -4,7 +4,7 @@
 > `tests/contract.test.js` fails when this document describes a route the API does not serve, or when a route is missing from it.
 > Interactive version: `/docs` (Swagger UI) and `openapi.json`. Hand-written background (envelope, errors, realtime events, jobs) is in `API_DOCUMENTATION.md`.
 
-Base path: `/api/v1` · 185 operations
+Base path: `/api/v1` · 188 operations
 
 ## Contents
 
@@ -18,6 +18,7 @@ Base path: `/api/v1` · 185 operations
 - [Admin - Owner Applications](#admin---owner-applications) (5)
 - [Admin - Owner Payouts](#admin---owner-payouts) (2)
 - [Admin - Refunds](#admin---refunds) (4)
+- [Admin - Review Moderation](#admin---review-moderation) (2)
 - [Admin - Security Audit Logs](#admin---security-audit-logs) (1)
 - [Admin - Systems Health](#admin---systems-health) (1)
 - [Admin - User & Venue Management](#admin---user--venue-management) (13)
@@ -34,7 +35,7 @@ Base path: `/api/v1` · 185 operations
 - [Player - Bookings](#player---bookings) (6)
 - [Player - Friends](#player---friends) (9)
 - [Player - Profile](#player---profile) (25)
-- [Player - Reviews](#player---reviews) (1)
+- [Player - Reviews](#player---reviews) (2)
 - [Player - Venues](#player---venues) (4)
 
 ## Admin - Ads
@@ -558,6 +559,36 @@ adminNote: string
 ```
 
 Responses: 200, 400, 404
+
+## Admin - Review Moderation
+
+### `GET /admin/review-reports`
+
+**List Reported Review Photos**
+
+The moderation queue: reports about review photos, oldest open first. Filter with ?status=open|actioned|dismissed (default open). Paged with ?page and ?limit (max 100).
+
+Auth: Bearer token required
+
+Responses: 200, 403
+
+### `PUT /admin/review-reports/{reportId}/resolve`
+
+**Resolve a Review Photo Report**
+
+remove_photo takes the photo off the review, deletes the stored image, closes every open report about that photo and tells the author. dismiss closes only this report and keeps the photo. A report that is already handled answers 409 ALREADY_HANDLED.
+
+Auth: Bearer token required
+
+Parameters: `reportId` (path, required)
+
+Body:
+
+```
+action: "remove_photo" | "dismiss"
+```
+
+Responses: 200, 404, 409
 
 ## Admin - Security Audit Logs
 
@@ -2502,6 +2533,26 @@ comment?: string
 ```
 
 Responses: 201, 401
+
+### `POST /reviews/{reviewId}/photos/report`
+
+**Report a Review Photo**
+
+Flags one photo on someone else's review for an admin to look at (inappropriate, not this venue, personal information, spam, other). The photo must be on that review, you cannot report your own review, and each photo can be reported once per person (409 ALREADY_REPORTED). Limited to 15 per hour.
+
+Auth: Bearer token required
+
+Parameters: `reviewId` (path, required)
+
+Body:
+
+```
+photoUrl: string
+reason: "inappropriate" | "not_this_venue" | "personal_info" | "spam" | "other"
+note?: string
+```
+
+Responses: 201, 400, 401, 404
 
 ## Player - Venues
 
