@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { registry } from './registry';
 import { SearchQuerySchema } from '../../schemas/search.schema';
 import { BookingSchema } from '../../schemas/booking.schema';
-import { ReviewSchema } from '../../schemas/review.schema';
 
 // ==========================================
 // PLAYER - VENUES
@@ -653,17 +652,35 @@ registry.registerPath({
   method: 'post',
   path: '/api/v1/reviews',
   summary: 'Submit Venue Review',
-  description: 'Submits rating and feedback review for a venue after completed booking.',
+  description:
+    'Reviews a completed booking of yours (one review per booking). Send JSON, or multipart/form-data when attaching photos: up to 3 images (JPEG, PNG, WEBP or HEIC, 10 MB each, checked by content). The five ratings are whole stars 1 to 5; the comment is at most 1000 characters. The review shows your name and profile photo. Limited to 20 per hour.',
   tags: ['Player - Reviews'],
   security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
-        'application/x-www-form-urlencoded': {
-          schema: ReviewSchema.pick({ venueId: true, overallRating: true, comment: true }),
+        'multipart/form-data': {
+          schema: z.object({
+            bookingId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0ee' }),
+            authenticityRating: z.number().int().min(1).max(5),
+            visibilityRating: z.number().int().min(1).max(5),
+            hygieneRating: z.number().int().min(1).max(5),
+            facilityRating: z.number().int().min(1).max(5),
+            serviceRating: z.number().int().min(1).max(5),
+            comment: z.string().max(1000).optional(),
+            photos: z.array(z.string().openapi({ type: 'string', format: 'binary' })).max(3).optional(),
+          }),
         },
         'application/json': {
-          schema: ReviewSchema.pick({ venueId: true, overallRating: true, comment: true }),
+          schema: z.object({
+            bookingId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0ee' }),
+            authenticityRating: z.number().int().min(1).max(5),
+            visibilityRating: z.number().int().min(1).max(5),
+            hygieneRating: z.number().int().min(1).max(5),
+            facilityRating: z.number().int().min(1).max(5),
+            serviceRating: z.number().int().min(1).max(5),
+            comment: z.string().max(1000).optional(),
+          }),
         },
       },
     },

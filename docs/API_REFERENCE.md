@@ -2485,16 +2485,20 @@ Responses: 200, 400, 401, 403, 404
 
 **Submit Venue Review**
 
-Submits rating and feedback review for a venue after completed booking.
+Reviews a completed booking of yours (one review per booking). Send JSON, or multipart/form-data when attaching photos: up to 3 images (JPEG, PNG, WEBP or HEIC, 10 MB each, checked by content). The five ratings are whole stars 1 to 5; the comment is at most 1000 characters. The review shows your name and profile photo. Limited to 20 per hour.
 
 Auth: Bearer token required
 
 Body:
 
 ```
-venueId: string
-overallRating: number
-comment: string
+bookingId: string
+authenticityRating: integer
+visibilityRating: integer
+hygieneRating: integer
+facilityRating: integer
+serviceRating: integer
+comment?: string
 ```
 
 Responses: 201, 401

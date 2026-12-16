@@ -3713,7 +3713,7 @@
     "/api/v1/reviews": {
       "post": {
         "summary": "Submit Venue Review",
-        "description": "Submits rating and feedback review for a venue after completed booking.",
+        "description": "Reviews a completed booking of yours (one review per booking). Send JSON, or multipart/form-data when attaching photos: up to 3 images (JPEG, PNG, WEBP or HEIC, 10 MB each, checked by content). The five ratings are whole stars 1 to 5; the comment is at most 1000 characters. The review shows your name and profile photo. Limited to 20 per hour.",
         "tags": [
           "Player - Reviews"
         ],
@@ -3724,30 +3724,59 @@
         ],
         "requestBody": {
           "content": {
-            "application/x-www-form-urlencoded": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "properties": {
-                  "venueId": {
+                  "bookingId": {
                     "type": "string",
-                    "description": "Venue MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                    "example": "66a1b2c3d4e5f6a7b8c9d0ee"
                   },
-                  "overallRating": {
-                    "type": "number",
+                  "authenticityRating": {
+                    "type": "integer",
                     "minimum": 1,
-                    "maximum": 5,
-                    "example": 5
+                    "maximum": 5
+                  },
+                  "visibilityRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "hygieneRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "facilityRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "serviceRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
                   },
                   "comment": {
                     "type": "string",
-                    "example": "Excellent turf condition, well-maintained lights!"
+                    "maxLength": 1000
+                  },
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "maxItems": 3
                   }
                 },
                 "required": [
-                  "venueId",
-                  "overallRating",
-                  "comment"
+                  "bookingId",
+                  "authenticityRating",
+                  "visibilityRating",
+                  "hygieneRating",
+                  "facilityRating",
+                  "serviceRating"
                 ]
               }
             },
@@ -3755,26 +3784,47 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "venueId": {
+                  "bookingId": {
                     "type": "string",
-                    "description": "Venue MongoDB ObjectId",
-                    "example": "66a1b2c3d4e5f6a7b8c9d0e2"
+                    "example": "66a1b2c3d4e5f6a7b8c9d0ee"
                   },
-                  "overallRating": {
-                    "type": "number",
+                  "authenticityRating": {
+                    "type": "integer",
                     "minimum": 1,
-                    "maximum": 5,
-                    "example": 5
+                    "maximum": 5
+                  },
+                  "visibilityRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "hygieneRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "facilityRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "serviceRating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
                   },
                   "comment": {
                     "type": "string",
-                    "example": "Excellent turf condition, well-maintained lights!"
+                    "maxLength": 1000
                   }
                 },
                 "required": [
-                  "venueId",
-                  "overallRating",
-                  "comment"
+                  "bookingId",
+                  "authenticityRating",
+                  "visibilityRating",
+                  "hygieneRating",
+                  "facilityRating",
+                  "serviceRating"
                 ]
               }
             }

@@ -77,12 +77,14 @@ test('the friends list carries the friendship id (needed to remove a friend) and
 });
 
 test('lookup by code returns only what a stranger may see', async () => {
-  const [A, B] = [await mk(), await mk()];
+  const [A, B] = [await mk(), await mk({ avatar: { publicId: 'secret-storage-id', url: 'https://img.test/b.jpg' } })];
   const r = await lookup(A, `  ${B.code.toLowerCase()} `);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const { user, relationship } = r.body.data;
   assert.equal(relationship, 'none');
   assert.equal(String(user._id), String(B._id));
+  assert.equal(user.profilePhoto, 'https://img.test/b.jpg', 'the photo comes from avatar.url');
+  assert.ok(!JSON.stringify(r.body).includes('secret-storage-id'), 'the storage id is not exposed');
   assert.ok(Object.keys(user).every((k) => ['_id', 'name', 'profilePhoto', 'city'].includes(k)), `unexpected fields: ${Object.keys(user)}`);
   const text = JSON.stringify(r.body);
   assert.ok(!text.includes(B.email) && !text.includes(B.phone) && !/secret\.test/.test(text), 'no email or phone in the response');

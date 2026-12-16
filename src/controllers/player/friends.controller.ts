@@ -7,6 +7,15 @@ import { Types } from 'mongoose';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 
+/** What other players may see of someone: never an email, phone or storage id. The photo lives at avatar.url. */
+const FACE = 'name avatar city';
+const faceOf = (u: { _id: unknown; name?: string; avatar?: { url?: string } | null; city?: string }) => ({
+  _id: u._id,
+  name: u.name,
+  profilePhoto: u.avatar?.url || undefined,
+  city: u.city,
+});
+
 export const listFriends = asyncHandler(async (req: Request, res: Response) => {
   const friendships = await Friendship.find({
     participants: req.user!._id,
@@ -21,9 +30,9 @@ export const listFriends = asyncHandler(async (req: Request, res: Response) => {
   }
 
   const users = await User.find({ _id: { $in: [...friendshipOf.keys()] }, status: 'active' })
-    .select('name profilePhoto city lastSeen totalBookings')
+    .select(`${FACE} lastSeen totalBookings`)
     .lean();
-  const friends = users.map((u) => ({ ...u, friendshipId: friendshipOf.get(String(u._id)) }));
+  const friends = users.map((u) => ({ ...faceOf(u), lastSeen: u.lastSeen, totalBookings: u.totalBookings, friendshipId: friendshipOf.get(String(u._id)) }));
 
   res.json(new ApiResponse(200, { friends }));
 });
@@ -55,7 +64,7 @@ export const lookupByReferralCode = asyncHandler(async (req: Request, res: Respo
   const raw = typeof req.query.code === 'string' ? req.query.code.trim().toUpperCase() : '';
   if (!REFERRAL_CODE.test(raw)) throw new ApiError(400, 'Enter a valid referral code, like PITCH-AB3D-7K');
 
-  const target = await User.findOne({ referralCode: raw, role: 'player', status: 'active' }).select('name profilePhoto city').lean();
+  const target = await User.findOne({ referralCode: raw, role: 'player', status: 'active' }).select(FACE).lean();
   if (!target) throw new NotFoundError('No player found with that code');
   if (String(target._id) === String(req.user!._id)) throw new ApiError(400, 'That is your own code');
 
@@ -66,7 +75,7 @@ export const lookupByReferralCode = asyncHandler(async (req: Request, res: Respo
   if (friendship?.status === 'accepted') relationship = 'friends';
   else if (friendship?.status === 'pending') relationship = String(friendship.requestedBy) === String(req.user!._id) ? 'request_sent' : 'request_received';
 
-  res.json(new ApiResponse(200, { user: target, relationship, friendshipId: friendship?._id }));
+  res.json(new ApiResponse(200, { user: faceOf(target), relationship, friendshipId: friendship?._id }));
 });
 
 export const sendFriendRequest = asyncHandler(async (req: Request, res: Response) => {
@@ -140,11 +149,11 @@ export const listPendingRequests = asyncHandler(async (req: Request, res: Respon
     friendships.map(async (f) => {
       const [a, b] = f.participants as unknown as Types.ObjectId[];
       const otherId = a.toString() === req.user!._id.toString() ? b : a;
-      const other = await User.findById(otherId).select('name profilePhoto city').lean();
+      const other = await User.findById(otherId).select(FACE).lean();
       return {
         friendshipId: f._id,
         direction: f.requestedBy.toString() === req.user!._id.toString() ? 'sent' : 'received',
-        user: other,
+        user: other ? faceOf(other) : null,
       };
     })
   );

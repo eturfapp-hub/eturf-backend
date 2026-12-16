@@ -2,7 +2,7 @@ import { Review } from '../models/Review.model';
 import { Booking } from '../models/Booking.model';
 import { Venue } from '../models/Venue.model';
 import { ConflictError, NotFoundError } from '../utils/ApiError';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 
 interface SubmitReviewInput {
   playerId: Types.ObjectId;
@@ -18,8 +18,13 @@ interface SubmitReviewInput {
   highlightPhotos?: string[];
 }
 
+/** Review, booking flag and the venue's averages change together or not at all. */
 export async function submitReview(input: SubmitReviewInput) {
-  const booking = await Booking.findOne({ _id: input.bookingId, playerId: input.playerId });
+  return mongoose.connection.transaction((session) => submitReviewIn(input, session));
+}
+
+async function submitReviewIn(input: SubmitReviewInput, session: mongoose.ClientSession) {
+  const booking = await Booking.findOne({ _id: input.bookingId, playerId: input.playerId }).session(session);
   if (!booking) throw new NotFoundError('Booking not found');
   if (booking.status !== 'completed') {
     throw new ConflictError('NOT_COMPLETED', 'Can only review completed bookings');
@@ -39,7 +44,7 @@ export async function submitReview(input: SubmitReviewInput) {
     ).toFixed(2)
   );
 
-  const review = await Review.create({
+  const [review] = await Review.create([{
     playerId: input.playerId,
     playerName: input.playerName,
     playerPhoto: input.playerPhoto,
@@ -56,26 +61,36 @@ export async function submitReview(input: SubmitReviewInput) {
     overallRating,
     comment: input.comment,
     highlightPhotos: input.highlightPhotos ?? [],
-  });
+  }], { session });
 
   booking.hasReview = true;
-  await booking.save();
+  await booking.save({ session });
 
-  // Recalculate all 6 avg fields on the venue
-  const allReviews = await Review.find({ venueId: booking.venueId }).lean();
-  const count = allReviews.length;
-  const avg = (field: keyof typeof allReviews[0]) =>
-    parseFloat((allReviews.reduce((s, r) => s + (r[field] as number), 0) / count).toFixed(2));
+  // Recalculate the venue's averages in the database instead of loading every review into memory.
+  const [stats] = await Review.aggregate([
+    { $match: { venueId: booking.venueId } },
+    { $group: {
+      _id: null,
+      count: { $sum: 1 },
+      overall: { $avg: '$overallRating' },
+      authenticity: { $avg: '$authenticityRating' },
+      visibility: { $avg: '$visibilityRating' },
+      hygiene: { $avg: '$hygieneRating' },
+      facility: { $avg: '$facilityRating' },
+      service: { $avg: '$serviceRating' },
+    } },
+  ]).session(session);
+  const round = (n: number) => parseFloat(n.toFixed(2));
 
   await Venue.findByIdAndUpdate(booking.venueId, {
-    avgRating: avg('overallRating'),
-    avgAuthenticityRating: avg('authenticityRating'),
-    avgVisibilityRating: avg('visibilityRating'),
-    avgHygieneRating: avg('hygieneRating'),
-    avgFacilityRating: avg('facilityRating'),
-    avgServiceRating: avg('serviceRating'),
-    totalReviews: count,
-  });
+    avgRating: round(stats.overall),
+    avgAuthenticityRating: round(stats.authenticity),
+    avgVisibilityRating: round(stats.visibility),
+    avgHygieneRating: round(stats.hygiene),
+    avgFacilityRating: round(stats.facility),
+    avgServiceRating: round(stats.service),
+    totalReviews: stats.count,
+  }, { session });
 
   return review;
 }
