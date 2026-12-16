@@ -16,6 +16,7 @@ import { resolveCoupon } from './coupon.service';
 import { emailService } from './email.service';
 import { Types } from 'mongoose';
 import { splitCommission } from '../utils/money';
+import { computePointsRedemption } from '../utils/pointsRedemption';
 import { logger } from '../utils/logger';
 
 /**
@@ -94,6 +95,8 @@ interface CreateBookingInput {
   slotId: string;
   paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
   couponCode?: string;
+  /** Spend as many of the player's points as the rules allow on this booking (ET-084). */
+  usePoints?: boolean;
 }
 
 /**
@@ -107,6 +110,24 @@ export async function releaseCouponUse(code: string | undefined | null, session:
 }
 
 /**
+ * Gives back the points a booking spent. Every way a booking ends (cancel by the player, by the owner or an admin,
+ * or the payment expiring) calls this inside the transaction that ends it; those transitions are guarded so each
+ * booking ends once, which makes the return happen once.
+ */
+export async function releasePointsUse(
+  booking: { _id: Types.ObjectId | unknown; playerId: Types.ObjectId; pointsUsed?: number },
+  session: mongoose.ClientSession
+): Promise<void> {
+  const points = booking.pointsUsed ?? 0;
+  if (points < 1) return;
+  await User.updateOne({ _id: booking.playerId }, { $inc: { totalPoints: points } }, { session });
+  await PointHistory.create(
+    [{ userId: booking.playerId, amount: points, type: 'redemption_return' as const, description: 'Points returned: booking not completed', bookingId: booking._id as Types.ObjectId, createdBy: booking.playerId }],
+    { session }
+  );
+}
+
+/**
  * Every state change below runs in one MongoDB transaction through `mongoose.connection.transaction`,
  * which also retries it when it loses a write conflict to a concurrent request. Two taps on "pay", a
  * cancel racing a payment, or the expiry job racing either therefore resolve to exactly one winner.
@@ -116,6 +137,11 @@ export async function createBooking(input: CreateBookingInput) {
   const config = await PlatformConfig.findOne().lean();
   const expiryMinutes = config?.paymentExpiryMinutes ?? 15;
   const commissionRate = config?.commissionRate ?? 0.15;
+  const redemption = {
+    enabled: config?.pointsRedemptionEnabled ?? false,
+    takaPerPoint: config?.pointsTakaValue ?? 1,
+    maxPercentPerBooking: config?.pointsMaxPercentPerBooking ?? 20,
+  };
 
   const { booking, venueId, slotId, slotDate } = await mongoose.connection.transaction(async (session) => {
     const slot = await Slot.findOne({ _id: input.slotId, status: 'available' }).session(session);
@@ -165,7 +191,35 @@ export async function createBooking(input: CreateBookingInput) {
 
     const priceAfterDiscount = slot.price - discountAmount;
     // Whole taka: the fee is rounded once and the owner's share is the remainder, so the parts add up exactly.
-    const { platformFee, ownerPayout } = splitCommission(priceAfterDiscount, commissionRate);
+    const split = splitCommission(priceAfterDiscount, commissionRate);
+    const { ownerPayout } = split;
+
+    // Points (ET-084): the player pays less, the owner is paid the same, the platform's commission covers the difference.
+    let pointsUsed = 0;
+    let pointsDiscount = 0;
+    if (input.usePoints) {
+      if (!redemption.enabled) throw new ConflictError('POINTS_DISABLED', 'Points cannot be used on bookings right now');
+      const player = await User.findById(input.playerId).select('totalPoints').session(session).lean();
+      const spend = computePointsRedemption({
+        priceAfterCoupon: priceAfterDiscount,
+        commissionRate,
+        availablePoints: player?.totalPoints ?? 0,
+        config: redemption,
+      });
+      if (spend.pointsUsed > 0) {
+        // The balance check and the deduction are one atomic step, so two bookings can never spend the same points.
+        const taken = await User.findOneAndUpdate(
+          { _id: input.playerId, totalPoints: { $gte: spend.pointsUsed } },
+          { $inc: { totalPoints: -spend.pointsUsed } },
+          { session }
+        );
+        if (!taken) throw new ConflictError('INSUFFICIENT_POINTS', 'Not enough points');
+        pointsUsed = spend.pointsUsed;
+        pointsDiscount = spend.discount;
+      }
+    }
+    const platformFee = split.platformFee - pointsDiscount;
+    const totalAmount = priceAfterDiscount - pointsDiscount;
 
     const [created] = await Booking.create(
       [
@@ -181,11 +235,13 @@ export async function createBooking(input: CreateBookingInput) {
           date: slot.date,
           startTime: slot.startTime,
           endTime: slot.endTime,
-          totalAmount: priceAfterDiscount,
+          totalAmount,
           platformFee,
           ownerPayout,
           couponCode: appliedCode,
           discountAmount,
+          pointsUsed,
+          pointsDiscount,
           status: 'pending_payment',
           paymentStatus: 'unpaid',
           paymentMethod: input.paymentMethod,
@@ -198,6 +254,13 @@ export async function createBooking(input: CreateBookingInput) {
 
     slot.bookingId = created._id as Types.ObjectId;
     await slot.save({ session });
+
+    if (pointsUsed > 0) {
+      await PointHistory.create(
+        [{ userId: input.playerId, amount: -pointsUsed, type: 'redemption', description: `Spent on booking ${created.bookingRef}`, bookingId: created._id, createdBy: input.playerId }],
+        { session }
+      );
+    }
 
     return { booking: created, venueId: venue._id.toString(), slotId: slot._id.toString(), slotDate: slot.date };
   });
@@ -324,6 +387,7 @@ export async function cancelBooking(
       );
     }
     await releaseCouponUse(found.couponCode, session);
+    await releasePointsUse(found, session);
     return found;
   });
 

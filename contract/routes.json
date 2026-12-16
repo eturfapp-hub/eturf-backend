@@ -115,6 +115,14 @@
     },
     {
       "method": "GET",
+      "path": "/admin/platform-config/points-redemption"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/platform-config/points-redemption"
+    },
+    {
+      "method": "GET",
       "path": "/admin/pricing-requests"
     },
     {
@@ -212,6 +220,10 @@
     {
       "method": "PUT",
       "path": "/admin/venues/:venueId/suspend"
+    },
+    {
+      "method": "GET",
+      "path": "/ads"
     },
     {
       "method": "POST",
@@ -312,6 +324,10 @@
     {
       "method": "GET",
       "path": "/owner/bookings"
+    },
+    {
+      "method": "POST",
+      "path": "/owner/bookings/:bookingId/check-in"
     },
     {
       "method": "POST",
@@ -688,6 +704,10 @@
     {
       "method": "POST",
       "path": "/profile/phone/request-otp"
+    },
+    {
+      "method": "GET",
+      "path": "/profile/points-redemption"
     },
     {
       "method": "GET",

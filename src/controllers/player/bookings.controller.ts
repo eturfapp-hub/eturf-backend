@@ -13,6 +13,7 @@ const createSchema = z.object({
   slotId: z.string(),
   paymentMethod: z.enum(['bkash', 'nagad', 'card', 'cash']),
   couponCode: z.string().trim().min(1).optional(),
+  usePoints: z.boolean().optional(),
 });
 
 const validateCouponSchema = z.object({

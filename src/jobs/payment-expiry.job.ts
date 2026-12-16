@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { Booking } from '../models/Booking.model';
 import { Slot } from '../models/Slot.model';
 import { sendNotification } from '../services/notification.service';
-import { releaseCouponUse } from '../services/booking.service';
+import { releaseCouponUse, releasePointsUse } from '../services/booking.service';
 import { emitSlotUpdate } from '../socket/slot.socket';
 import { logger } from '../utils/logger';
 import { captureException } from '../utils/monitoring';
@@ -36,6 +36,7 @@ export async function releaseExpiredBooking(bookingId: string, now: Date = new D
       );
     }
     await releaseCouponUse(found.couponCode, session);
+    await releasePointsUse(found, session);
     return found;
   });
   if (!booking) return false;

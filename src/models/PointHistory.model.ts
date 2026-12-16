@@ -6,7 +6,8 @@ export type PointHistoryType =
   | 'booking_reward'   // Points awarded after a confirmed booking
   | 'referral_reward'  // Points awarded when a referral completes their first booking
   | 'admin_grant'      // Manual grant by an admin
-  | 'redemption';      // Points spent / redeemed
+  | 'redemption'       // Points spent on a booking
+  | 'redemption_return'; // Points given back because that booking was cancelled or expired
 
 // ─── Interface ────────────────────────────────────────────────────────────────
 
@@ -42,7 +43,7 @@ const pointHistorySchema = new Schema<IPointHistory>(
     },
     type: {
       type: String,
-      enum: ['booking_reward', 'referral_reward', 'admin_grant', 'redemption'],
+      enum: ['booking_reward', 'referral_reward', 'admin_grant', 'redemption', 'redemption_return'],
       required: true,
       index: true,
     },

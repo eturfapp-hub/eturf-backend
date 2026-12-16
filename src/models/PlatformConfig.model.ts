@@ -8,6 +8,12 @@ export interface IPlatformConfig extends Document {
   /** Most referral rewards one referrer can earn; 0 means no limit (ET-047). */
   referralMaxRewardsPerReferrer: number;
   maxReviewPhotos: number;
+  /** Spending points on a booking (ET-084). Off by default: an admin turns it on and sets the value. */
+  pointsRedemptionEnabled: boolean;
+  /** Taka one point is worth (whole taka). */
+  pointsTakaValue: number;
+  /** Most of a booking's price points can cover, in percent. */
+  pointsMaxPercentPerBooking: number;
   reviewSubCategories: string[];
   supportPhone: string;
   maintenanceMode: boolean;
@@ -26,6 +32,9 @@ const platformConfigSchema = new Schema<IPlatformConfig>(
     referralRewardBDT: { type: Number, default: 20 },
     referralMaxRewardsPerReferrer: { type: Number, default: 10, min: 0 },
     maxReviewPhotos: { type: Number, default: 3 },
+    pointsRedemptionEnabled: { type: Boolean, default: false },
+    pointsTakaValue: { type: Number, default: 1, min: 1, validate: { validator: Number.isInteger, message: 'pointsTakaValue must be a whole number' } },
+    pointsMaxPercentPerBooking: { type: Number, default: 20, min: 0, max: 100 },
     reviewSubCategories: {
       type: [String],
       default: ['Authenticity', 'Visibility', 'Hygiene', 'Facility', 'Service'],

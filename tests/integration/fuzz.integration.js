@@ -146,7 +146,7 @@ const PARAM_FIXTURES = () => ({
   venueId: w.venueId, pitchId: w.pitchId, slotId: w.slotId, bookingId: w.bookingId, couponId: w.couponId,
   userId: w.other, staffId: w.staff, id: w.venueId, reviewId: w.reviewId,
 });
-const PUBLIC = [/^auth\//, /^venues(\/|$)/, /^profile\/offers$/];
+const PUBLIC = [/^auth\//, /^venues(\/|$)/, /^ads\/?$/, /^profile\/offers$/];
 const identities = (r) => {
   const p = rel(r);
   if (PUBLIC.some((x) => x.test(p))) return [['anon', null]];

@@ -2714,6 +2714,10 @@
                   "couponCode": {
                     "type": "string",
                     "example": "WELCOME100"
+                  },
+                  "usePoints": {
+                    "type": "boolean",
+                    "description": "Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same."
                   }
                 },
                 "required": [
@@ -2750,6 +2754,10 @@
                   "couponCode": {
                     "type": "string",
                     "example": "WELCOME100"
+                  },
+                  "usePoints": {
+                    "type": "boolean",
+                    "description": "Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same."
                   }
                 },
                 "required": [
@@ -3377,6 +3385,44 @@
         }
       }
     },
+    "/api/v1/profile/points-redemption": {
+      "get": {
+        "summary": "Preview Spending Points on a Booking",
+        "description": "For a booking price (after any coupon), shows whether spending points is on, how many points the player holds, how many would be used and what it saves. It uses the same calculation as the booking, so the number shown is the number charged; the booking re-checks everything.",
+        "tags": [
+          "Player - Profile"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "1000",
+              "description": "Price in whole taka"
+            },
+            "required": true,
+            "description": "Price in whole taka",
+            "name": "price",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          }
+        }
+      }
+    },
     "/api/v1/profile/milestones": {
       "get": {
         "summary": "Get Player Achievement Milestones",
@@ -3908,6 +3954,31 @@
           },
           "404": {
             "$ref": "#/components/responses/404_NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/ads": {
+      "get": {
+        "summary": "List Live Ads",
+        "description": "The ads the app may show now: active, inside their dates, for one placement (?position=, default home_hero), in the admin's order, at most 10. Public. Only title, image, target and https link are returned; an ad whose link or target is unusable is left out.",
+        "tags": [
+          "Public - Ads"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "home_hero"
+            },
+            "required": false,
+            "name": "position",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
           }
         }
       }
@@ -5898,6 +5969,51 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/bookings/{bookingId}/check-in": {
+      "post": {
+        "summary": "Check In a Booking",
+        "description": "Marks that the players have arrived. Owners, and staff assigned to the venue. Only a confirmed booking dated today (Dhaka time) can be checked in, once: 409 NOT_CONFIRMED, NOT_TODAY or ALREADY_CHECKED_IN otherwise. Status and money do not change. Staff without view_financials get the booking without its money split.",
+        "tags": [
+          "Owner - Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ee"
+            },
+            "required": true,
+            "name": "bookingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/401_Unauthorized"
@@ -7918,6 +8034,80 @@
           },
           "409": {
             "$ref": "#/components/responses/409_Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/platform-config/points-redemption": {
+      "get": {
+        "summary": "Read the Rules for Spending Points",
+        "description": "Whether players can spend points on bookings, what a point is worth, and the most of a booking points may cover.",
+        "tags": [
+          "Admin - Platform Settings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the Rules for Spending Points",
+        "description": "Turns spending on or off (off by default), sets the taka one point is worth (whole number 1 to 1000) and the percent cap per booking (0 to 100). The discount comes out of the platform commission, so it can never exceed it whatever is set here.",
+        "tags": [
+          "Admin - Platform Settings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "takaPerPoint": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "maxPercentPerBooking": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "takaPerPoint",
+                  "maxPercentPerBooking"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_Forbidden"
           }
         }
       }

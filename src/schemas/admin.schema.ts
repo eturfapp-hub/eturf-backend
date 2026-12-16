@@ -50,10 +50,10 @@ export const ExecuteDisbursementSchema = z
 // Ad Campaign Schemas
 export const CreateAdSchema = z.object({
   title: z.string().min(2).openapi({ example: 'Monsoon Football Carnival 2026' }),
-  imageUrl: z.string().url().openapi({ example: 'https://res.cloudinary.com/eturf/image/upload/v1234/carnival_banner.jpg' }),
+  imageUrl: z.string().url().refine((u) => u.startsWith('https://'), 'must be an https link').openapi({ example: 'https://res.cloudinary.com/eturf/image/upload/v1234/carnival_banner.jpg' }),
   targetType: z.enum(['venue', 'external_link', 'pitch']).openapi({ example: 'venue' }),
-  targetId: z.string().optional().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0eb' }),
-  targetUrl: z.string().optional().openapi({ example: 'https://eturf.com/promo/weekend' }),
+  targetId: z.string().regex(/^[a-f0-9]{24}$/i, 'must be a venue id').optional().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0eb' }),
+  targetUrl: z.string().url().refine((u) => u.startsWith('https://'), 'must be an https link').optional().openapi({ example: 'https://eturf.com/promo/weekend' }),
   position: z.string().default('home_hero').openapi({ example: 'home_hero' }),
   displayOrder: z.number().default(1).openapi({ example: 1 }),
   startDate: z.string().openapi({ example: '2026-08-01T00:00:00.000Z' }),

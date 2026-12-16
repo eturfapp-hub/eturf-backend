@@ -1028,3 +1028,37 @@ registry.registerPath({
     409: { $ref: '#/components/responses/409_Conflict' },
   },
 });
+
+// ==========================================
+// ADMIN - POINTS REDEMPTION RULES
+// ==========================================
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/platform-config/points-redemption',
+  summary: 'Read the Rules for Spending Points',
+  description: 'Whether players can spend points on bookings, what a point is worth, and the most of a booking points may cover.',
+  tags: ['Admin - Platform Settings'],
+  security: [{ bearerAuth: [] }],
+  responses: { 200: { $ref: '#/components/responses/200_OK' }, 403: { $ref: '#/components/responses/403_Forbidden' } },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/admin/platform-config/points-redemption',
+  summary: 'Set the Rules for Spending Points',
+  description:
+    'Turns spending on or off (off by default), sets the taka one point is worth (whole number 1 to 1000) and the percent cap per booking (0 to 100). The discount comes out of the platform commission, so it can never exceed it whatever is set here.',
+  tags: ['Admin - Platform Settings'],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({ enabled: z.boolean(), takaPerPoint: z.number().int().min(1).max(1000), maxPercentPerBooking: z.number().min(0).max(100) }),
+        },
+      },
+    },
+  },
+  responses: { 200: { $ref: '#/components/responses/200_OK' }, 400: { $ref: '#/components/responses/400_BadRequest' }, 403: { $ref: '#/components/responses/403_Forbidden' } },
+});

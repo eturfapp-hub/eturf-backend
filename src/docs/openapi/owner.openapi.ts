@@ -911,3 +911,22 @@ registry.registerPath({
     409: { $ref: '#/components/responses/409_Conflict' },
   },
 });
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/owner/bookings/{bookingId}/check-in',
+  summary: 'Check In a Booking',
+  description:
+    'Marks that the players have arrived. Owners, and staff assigned to the venue. Only a confirmed booking dated today (Dhaka time) can be checked in, once: 409 NOT_CONFIRMED, NOT_TODAY or ALREADY_CHECKED_IN otherwise. Status and money do not change. Staff without view_financials get the booking without its money split.',
+  tags: ['Owner - Bookings'],
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ bookingId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0ee' }) }) },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+    403: { $ref: '#/components/responses/403_Forbidden' },
+    404: { $ref: '#/components/responses/404_NotFound' },
+    409: { $ref: '#/components/responses/409_Conflict' },
+  },
+});

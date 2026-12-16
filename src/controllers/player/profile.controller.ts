@@ -5,6 +5,9 @@ import { Notification } from '../../models/Notification.model';
 import { Venue } from '../../models/Venue.model';
 import { Promotion } from '../../models/Promotion.model';
 import { Referral } from '../../models/Referral.model';
+import { PointHistory } from '../../models/PointHistory.model';
+import { PlatformConfig } from '../../models/PlatformConfig.model';
+import { computePointsRedemption } from '../../utils/pointsRedemption';
 import {
   issueOtp,
   verifyAndConsumeOtp,
@@ -240,13 +243,44 @@ export const getMilestones = asyncHandler(async (req: Request, res: Response) =>
   const bookings = user?.totalBookings ?? 0;
   const points = user?.totalPoints ?? 0;
 
+  // A tier is earned, so it counts every point ever earned. Spending points on a booking must not demote the player.
+  const earnedAgg = await PointHistory.aggregate<{ total: number }>([
+    { $match: { userId: req.user!._id, amount: { $gt: 0 }, type: { $in: ['booking_reward', 'referral_reward', 'admin_grant'] } } },
+    { $group: { _id: null, total: { $sum: '$amount' } } },
+  ]);
+  const earned = Math.max(points, earnedAgg[0]?.total ?? 0);
+
   const currentTier = [...MILESTONE_TIERS]
     .reverse()
-    .find((t) => bookings >= t.minBookings && points >= t.minPoints) ?? MILESTONE_TIERS[0];
+    .find((t) => bookings >= t.minBookings && earned >= t.minPoints) ?? MILESTONE_TIERS[0];
 
   const nextTier = MILESTONE_TIERS[MILESTONE_TIERS.indexOf(currentTier) + 1] ?? null;
 
-  res.json(new ApiResponse(200, { points, totalBookings: bookings, currentTier, nextTier, tiers: MILESTONE_TIERS }));
+  res.json(new ApiResponse(200, { points, earnedPoints: earned, totalBookings: bookings, currentTier, nextTier, tiers: MILESTONE_TIERS }));
+});
+
+const redemptionQuery = z.object({ price: z.coerce.number().int().min(0).max(10_000_000) });
+
+/**
+ * What the player's points would save on a booking of this price (after any coupon). The same calculation the booking
+ * itself uses, so the number shown is the number charged; only a preview, the booking re-checks everything.
+ */
+export const previewPointsRedemption = asyncHandler(async (req: Request, res: Response) => {
+  const { price } = redemptionQuery.parse(req.query);
+  const [user, config] = await Promise.all([User.findById(req.user!._id).select('totalPoints').lean(), PlatformConfig.findOne().lean()]);
+  const rules = {
+    enabled: config?.pointsRedemptionEnabled ?? false,
+    takaPerPoint: config?.pointsTakaValue ?? 1,
+    maxPercentPerBooking: config?.pointsMaxPercentPerBooking ?? 20,
+  };
+  const availablePoints = user?.totalPoints ?? 0;
+  const { pointsUsed, discount } = computePointsRedemption({
+    priceAfterCoupon: price,
+    commissionRate: config?.commissionRate ?? 0.15,
+    availablePoints,
+    config: rules,
+  });
+  res.json(new ApiResponse(200, { enabled: rules.enabled, availablePoints, takaPerPoint: rules.takaPerPoint, pointsUsed, discount, payable: price - discount }));
 });
 
 export const getReferral = asyncHandler(async (req: Request, res: Response) => {

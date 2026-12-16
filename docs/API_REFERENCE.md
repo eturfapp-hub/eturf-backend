@@ -4,7 +4,7 @@
 > `tests/contract.test.js` fails when this document describes a route the API does not serve, or when a route is missing from it.
 > Interactive version: `/docs` (Swagger UI) and `openapi.json`. Hand-written background (envelope, errors, realtime events, jobs) is in `API_DOCUMENTATION.md`.
 
-Base path: `/api/v1` · 188 operations
+Base path: `/api/v1` · 193 operations
 
 ## Contents
 
@@ -17,13 +17,14 @@ Base path: `/api/v1` · 188 operations
 - [Admin - Notifications](#admin---notifications) (1)
 - [Admin - Owner Applications](#admin---owner-applications) (5)
 - [Admin - Owner Payouts](#admin---owner-payouts) (2)
+- [Admin - Platform Settings](#admin---platform-settings) (2)
 - [Admin - Refunds](#admin---refunds) (4)
 - [Admin - Review Moderation](#admin---review-moderation) (2)
 - [Admin - Security Audit Logs](#admin---security-audit-logs) (1)
 - [Admin - Systems Health](#admin---systems-health) (1)
 - [Admin - User & Venue Management](#admin---user--venue-management) (13)
 - [Authentication](#authentication) (9)
-- [Owner - Bookings](#owner---bookings) (5)
+- [Owner - Bookings](#owner---bookings) (6)
 - [Owner - Coupons](#owner---coupons) (4)
 - [Owner - Dashboard & Analytics](#owner---dashboard--analytics) (9)
 - [Owner - Grounds](#owner---grounds) (12)
@@ -34,9 +35,10 @@ Base path: `/api/v1` · 188 operations
 - [Owner - Staff Management](#owner---staff-management) (20)
 - [Player - Bookings](#player---bookings) (6)
 - [Player - Friends](#player---friends) (9)
-- [Player - Profile](#player---profile) (25)
+- [Player - Profile](#player---profile) (26)
 - [Player - Reviews](#player---reviews) (2)
 - [Player - Venues](#player---venues) (4)
+- [Public - Ads](#public---ads) (1)
 
 ## Admin - Ads
 
@@ -498,6 +500,36 @@ endDate: string
 
 Responses: 201, 400
 
+## Admin - Platform Settings
+
+### `GET /admin/platform-config/points-redemption`
+
+**Read the Rules for Spending Points**
+
+Whether players can spend points on bookings, what a point is worth, and the most of a booking points may cover.
+
+Auth: Bearer token required
+
+Responses: 200, 403
+
+### `PUT /admin/platform-config/points-redemption`
+
+**Set the Rules for Spending Points**
+
+Turns spending on or off (off by default), sets the taka one point is worth (whole number 1 to 1000) and the percent cap per booking (0 to 100). The discount comes out of the platform commission, so it can never exceed it whatever is set here.
+
+Auth: Bearer token required
+
+Body:
+
+```
+enabled: boolean
+takaPerPoint: integer
+maxPercentPerBooking: number
+```
+
+Responses: 200, 400, 403
+
 ## Admin - Refunds
 
 ### `GET /admin/refunds`
@@ -944,6 +976,18 @@ Fetches incoming player bookings with filter by status and date.
 Auth: Bearer token required
 
 Responses: 200
+
+### `POST /owner/bookings/{bookingId}/check-in`
+
+**Check In a Booking**
+
+Marks that the players have arrived. Owners, and staff assigned to the venue. Only a confirmed booking dated today (Dhaka time) can be checked in, once: 409 NOT_CONFIRMED, NOT_TODAY or ALREADY_CHECKED_IN otherwise. Status and money do not change. Staff without view_financials get the booking without its money split.
+
+Auth: Bearer token required
+
+Parameters: `bookingId` (path, required)
+
+Responses: 200, 400, 401, 403, 404, 409
 
 ### `POST /owner/bookings/{bookingId}/notify`
 
@@ -2030,6 +2074,7 @@ pitchId: string
 slotId: string
 date: string
 couponCode?: string
+usePoints?: boolean
 ```
 
 Responses: 201, 400, 401, 409
@@ -2392,6 +2437,18 @@ phoneNumber: string
 
 Responses: 200, 401
 
+### `GET /profile/points-redemption`
+
+**Preview Spending Points on a Booking**
+
+For a booking price (after any coupon), shows whether spending points is on, how many points the player holds, how many would be used and what it saves. It uses the same calculation as the booking, so the number shown is the number charged; the booking re-checks everything.
+
+Auth: Bearer token required
+
+Parameters: `price` (query, required)
+
+Responses: 200, 400, 401
+
 ### `GET /profile/referral`
 
 **Get Player Referral Code & Rewards**
@@ -2603,4 +2660,18 @@ Auth: none
 Parameters: `venueId` (path, required), `date` (query)
 
 Responses: 200, 404
+
+## Public - Ads
+
+### `GET /ads`
+
+**List Live Ads**
+
+The ads the app may show now: active, inside their dates, for one placement (?position=, default home_hero), in the admin's order, at most 10. Public. Only title, image, target and https link are returned; an ad whose link or target is unusable is left out.
+
+Auth: none
+
+Parameters: `position` (query)
+
+Responses: 200
 

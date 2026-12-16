@@ -20,6 +20,7 @@ import { buildAllowedOrigins, isOriginAllowed, shouldServeDocs, API_CSP } from '
 
 import authRoutes from './routes/auth.routes';
 import venueRoutes from './routes/player/venues.routes';
+import adsRoutes from './routes/player/ads.routes';
 import ownerGroundRoutes from './routes/owner/grounds.routes';
 import ownerSlotRoutes from './routes/owner/slots.routes';
 import bookingRoutes from './routes/player/bookings.routes';
@@ -52,6 +53,7 @@ import adminAdRoutes from './routes/admin/ads.routes';
 import adminNotificationRoutes from './routes/admin/notifications.routes';
 import adminDisputeRoutes from './routes/admin/disputes.routes';
 import adminReviewReportRoutes from './routes/admin/reviewReports.routes';
+import adminPlatformConfigRoutes from './routes/admin/platformConfig.routes';
 import adminAuditLogRoutes from './routes/admin/auditLogs.routes';
 import adminSystemsStatusRoutes from './routes/admin/systemsStatus.routes';
 
@@ -136,6 +138,7 @@ app.use('/api/v1/bookings', auditMutations());
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/venues', venueRoutes);
+app.use('/api/v1/ads', adsRoutes);
 app.use('/api/v1/owner/grounds', ownerGroundRoutes);
 app.use('/api/v1/owner/slots', ownerSlotRoutes);
 app.use('/api/v1/bookings', bookingRoutes);
@@ -168,6 +171,7 @@ app.use('/api/v1/admin/ads', adminAdRoutes);
 app.use('/api/v1/admin/notifications', adminNotificationRoutes);
 app.use('/api/v1/admin/disputes', adminDisputeRoutes);
 app.use('/api/v1/admin/review-reports', adminReviewReportRoutes);
+app.use('/api/v1/admin/platform-config', adminPlatformConfigRoutes);
 app.use('/api/v1/admin/audit-logs', adminAuditLogRoutes);
 app.use('/api/v1/admin/systems-status', adminSystemsStatusRoutes);
 

@@ -19,6 +19,9 @@ export interface IBooking extends Document {
   ownerPayout: number;
   couponCode?: string;
   discountAmount: number;
+  /** Points the player spent on this booking and the taka they saved; the platform's commission pays for it (ET-084). */
+  pointsUsed: number;
+  pointsDiscount: number;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'completed';
   paymentStatus: 'unpaid' | 'paid' | 'refunded';
   paymentMethod: 'bkash' | 'nagad' | 'card' | 'cash';
@@ -26,6 +29,9 @@ export interface IBooking extends Document {
   paymentExpiry?: Date;
   cancelledBy?: string;
   cancelReason?: string;
+  /** Set when venue staff mark that the players have arrived (ET-086). */
+  checkedInAt?: Date;
+  checkedInBy?: Types.ObjectId;
   hasReview: boolean;
   payoutId?: Types.ObjectId;
   isManual: boolean;
@@ -55,6 +61,8 @@ const bookingSchema = new Schema<IBooking>(
     ownerPayout: { ...MONEY_FIELD, required: true },
     couponCode: String,
     discountAmount: { ...MONEY_FIELD, default: 0 },
+    pointsUsed: { type: Number, default: 0, min: 0 },
+    pointsDiscount: { ...MONEY_FIELD, default: 0 },
     status: {
       type: String,
       enum: ['pending_payment', 'confirmed', 'cancelled', 'completed'],
@@ -67,6 +75,8 @@ const bookingSchema = new Schema<IBooking>(
     paymentExpiry: Date,
     cancelledBy: String,
     cancelReason: String,
+    checkedInAt: { type: Date },
+    checkedInBy: { type: Schema.Types.ObjectId, ref: 'User' },
     hasReview: { type: Boolean, default: false },
     // Set once the booking has been included in an owner payout (prevents double settlement).
     payoutId: { type: Schema.Types.ObjectId, ref: 'Payout', index: true, sparse: true },

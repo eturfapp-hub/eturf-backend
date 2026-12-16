@@ -6,10 +6,11 @@ import { Booking } from '../../models/Booking.model';
 import { Slot } from '../../models/Slot.model';
 import { Pitch } from '../../models/Pitch.model';
 import { sendNotification } from '../../services/notification.service';
-import { releaseCouponUse } from '../../services/booking.service';
+import { releaseCouponUse, releasePointsUse } from '../../services/booking.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { ApiError, NotFoundError, ConflictError } from '../../utils/ApiError';
+import { dhakaDateStr } from '../../utils/dhakaTime';
 import { assertVenueAccess, assertBookingAccess, getVenueScope, redactBookingFinancials } from '../../utils/authHelpers';
 import { searchRegex } from '../../utils/queryParams';
 
@@ -257,6 +258,30 @@ const updateStatusSchema = z
     message: 'status or paymentStatus is required',
   });
 
+/**
+ * Marks that the players have arrived (ET-086). For owners and for staff assigned to the venue. Only a confirmed,
+ * real booking on its own day can be checked in, and only once: the check is part of the update itself, so two
+ * staff tapping at the same moment record one check-in. It does not change the booking's status or any money.
+ */
+export const checkInBooking = asyncHandler(async (req: Request, res: Response) => {
+  const initial = await assertBookingAccess(req, req.params.bookingId);
+  if (initial.category === 'maintenance') throw new ApiError(400, 'A maintenance block cannot be checked in');
+  if (initial.date !== dhakaDateStr()) throw new ConflictError('NOT_TODAY', 'Only bookings for today can be checked in');
+
+  const updated = await Booking.findOneAndUpdate(
+    { _id: initial._id, status: 'confirmed', checkedInAt: { $exists: false } },
+    { $set: { checkedInAt: new Date(), checkedInBy: req.user!._id } },
+    { returnDocument: 'after' }
+  ).lean();
+  if (!updated) {
+    const now = await Booking.findById(initial._id).select('status checkedInAt').lean();
+    if (now?.checkedInAt) throw new ConflictError('ALREADY_CHECKED_IN', 'This booking is already checked in');
+    throw new ConflictError('NOT_CONFIRMED', 'Only a confirmed booking can be checked in');
+  }
+  const scope = await getVenueScope(req);
+  res.json(new ApiResponse(200, { booking: redactBookingFinancials(updated, scope) }, 'Checked in'));
+});
+
 export const updateBookingStatus = asyncHandler(async (req: Request, res: Response) => {
   const { bookingId } = req.params;
   const { status, paymentStatus } = updateStatusSchema.parse(req.body ?? {});
@@ -285,7 +310,8 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
       }
     }
 
-    const heldCoupon = ['pending_payment', 'confirmed'].includes(b.status) ? b.couponCode : undefined;
+    const wasActive = ['pending_payment', 'confirmed'].includes(b.status);
+    const heldCoupon = wasActive ? b.couponCode : undefined;
     if (status) b.status = status;
     if (paymentStatus) b.paymentStatus = paymentStatus;
     await b.save({ session });
@@ -304,6 +330,7 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
     } else if (status === 'cancelled') {
       await Slot.updateMany(ownSlots, { status: 'available', bookingId: null, reservedBy: null, reservedUntil: null }, { session });
       await releaseCouponUse(heldCoupon, session);
+      if (wasActive) await releasePointsUse(b, session);
     }
     return b;
   });

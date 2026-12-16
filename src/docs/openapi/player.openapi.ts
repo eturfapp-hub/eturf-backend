@@ -103,11 +103,13 @@ registry.registerPath({
         'application/x-www-form-urlencoded': {
           schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }).extend({
             couponCode: z.string().optional().openapi({ example: 'WELCOME100' }),
+            usePoints: z.boolean().optional().openapi({ description: 'Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same.' }),
           }),
         },
         'application/json': {
           schema: BookingSchema.pick({ venueId: true, pitchId: true, slotId: true, date: true }).extend({
             couponCode: z.string().optional().openapi({ example: 'WELCOME100' }),
+            usePoints: z.boolean().optional().openapi({ description: 'Spend as many points as the rules allow (409 POINTS_DISABLED when spending is off). The platform commission pays for it; the owner is paid the same.' }),
           }),
         },
       },
@@ -444,6 +446,22 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'get',
+  path: '/api/v1/profile/points-redemption',
+  summary: 'Preview Spending Points on a Booking',
+  description:
+    'For a booking price (after any coupon), shows whether spending points is on, how many points the player holds, how many would be used and what it saves. It uses the same calculation as the booking, so the number shown is the number charged; the booking re-checks everything.',
+  tags: ['Player - Profile'],
+  security: [{ bearerAuth: [] }],
+  request: { query: z.object({ price: z.string().openapi({ example: '1000', description: 'Price in whole taka' }) }) },
+  responses: {
+    200: { $ref: '#/components/responses/200_OK' },
+    400: { $ref: '#/components/responses/400_BadRequest' },
+    401: { $ref: '#/components/responses/401_Unauthorized' },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
   path: '/api/v1/profile/milestones',
   summary: 'Get Player Achievement Milestones',
   description: 'Fetches badges, matches played, and player stats.',
@@ -719,4 +737,15 @@ registry.registerPath({
     401: { $ref: '#/components/responses/401_Unauthorized' },
     404: { $ref: '#/components/responses/404_NotFound' },
   },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/ads',
+  summary: 'List Live Ads',
+  description:
+    'The ads the app may show now: active, inside their dates, for one placement (?position=, default home_hero), in the admin\'s order, at most 10. Public. Only title, image, target and https link are returned; an ad whose link or target is unusable is left out.',
+  tags: ['Public - Ads'],
+  request: { query: z.object({ position: z.string().optional().openapi({ example: 'home_hero' }) }) },
+  responses: { 200: { $ref: '#/components/responses/200_OK' } },
 });

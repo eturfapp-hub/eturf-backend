@@ -55,6 +55,7 @@ const rel = (r) => r.path.replace('/api/v1/', '');
 const PUBLIC = [
   /^auth\/(send-otp|verify-otp|phone\/send-otp|phone\/verify-otp|admin\/verify-totp|refresh)$/,
   /^venues(\/|$)/, // public browsing (optional auth for the favourite flag)
+  /^ads\/?$/, // deliberately public: the live ads the home screen shows to guests too (ads.controller.ts)
   /^profile\/offers$/, // deliberately public: only promotions flagged isPublic (see profile.routes.ts)
 ];
 const isPublic = (r) => PUBLIC.some((p) => p.test(rel(r)));

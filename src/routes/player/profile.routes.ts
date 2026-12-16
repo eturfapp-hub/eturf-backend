@@ -14,6 +14,7 @@ import {
   markNotificationsRead,
   markNotificationRead,
   getMilestones,
+  previewPointsRedemption,
   getReferral,
   getFavorites,
   addFavorite,
@@ -72,6 +73,7 @@ router.put('/notifications/read', markNotificationsRead);
 router.put('/notifications/:id/read', markNotificationRead);
 
 router.get('/milestones', getMilestones);
+router.get('/points-redemption', previewPointsRedemption);
 router.get('/referral', getReferral);
 
 router.get('/favorites', getFavorites);
