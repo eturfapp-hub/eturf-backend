@@ -6089,37 +6089,7 @@
     "/api/v1/admin/owner-applications/{applicationId}/approve": {
       "put": {
         "summary": "Approve Owner Application",
-        "description": "Approves turf owner application and grants TURF_OWNER platform role.",
-        "tags": [
-          "Admin - Owner Applications"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "example": "66a1b2c3d4e5f6a7b8c9d0ea"
-            },
-            "required": true,
-            "name": "applicationId",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/200_OK"
-          }
-        }
-      }
-    },
-    "/api/v1/admin/owner-applications/{applicationId}/reject": {
-      "put": {
-        "summary": "Reject Owner Application",
-        "description": "Rejects turf owner partner application with reason notification.",
+        "description": "Approves a turf owner application in one transaction: marks it approved, creates its (pending) venue and promotes the user to owner. 409 ALREADY_APPROVED if it was already approved.",
         "tags": [
           "Admin - Owner Applications"
         ],
@@ -6141,32 +6111,16 @@
         ],
         "requestBody": {
           "content": {
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "rejectionReason": {
-                    "type": "string",
-                    "example": "Invalid trade license document."
-                  }
-                },
-                "required": [
-                  "rejectionReason"
-                ]
-              }
-            },
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
-                  "rejectionReason": {
+                  "adminNote": {
                     "type": "string",
-                    "example": "Invalid trade license document."
+                    "maxLength": 500,
+                    "example": "Documents look fine."
                   }
-                },
-                "required": [
-                  "rejectionReason"
-                ]
+                }
               }
             }
           }
@@ -6178,10 +6132,10 @@
         }
       }
     },
-    "/api/v1/admin/owner-applications/{applicationId}/request-modifications": {
+    "/api/v1/admin/owner-applications/{applicationId}/reject": {
       "put": {
-        "summary": "Request Application Modification",
-        "description": "Requests applicant to re-upload blurred or invalid documents.",
+        "summary": "Reject Owner Application",
+        "description": "Rejects an owner application and notifies the applicant with the note (3 to 500 characters, required). 409 ALREADY_APPROVED once approved.",
         "tags": [
           "Admin - Owner Applications"
         ],
@@ -6201,6 +6155,76 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adminNote": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500,
+                    "example": "Invalid trade license document."
+                  }
+                },
+                "required": [
+                  "adminNote"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_OK"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/owner-applications/{applicationId}/request-modifications": {
+      "put": {
+        "summary": "Request Application Modification",
+        "description": "Asks the applicant to fix something (note of 3 to 500 characters, required). 409 ALREADY_APPROVED once approved.",
+        "tags": [
+          "Admin - Owner Applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "66a1b2c3d4e5f6a7b8c9d0ea"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adminNote": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500,
+                    "example": "The NID photo is blurry, please upload it again."
+                  }
+                },
+                "required": [
+                  "adminNote"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "$ref": "#/components/responses/200_OK"

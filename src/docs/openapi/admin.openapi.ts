@@ -57,13 +57,23 @@ registry.registerPath({
   method: 'put',
   path: '/api/v1/admin/owner-applications/{applicationId}/approve',
   summary: 'Approve Owner Application',
-  description: 'Approves turf owner application and grants TURF_OWNER platform role.',
+  description:
+    'Approves a turf owner application in one transaction: marks it approved, creates its (pending) venue and promotes the user to owner. 409 ALREADY_APPROVED if it was already approved.',
   tags: ['Admin - Owner Applications'],
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
       applicationId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0ea' }),
     }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            adminNote: z.string().trim().max(500).optional().openapi({ example: 'Documents look fine.' }),
+          }),
+        },
+      },
+    },
   },
   responses: {
     200: { $ref: '#/components/responses/200_OK' },
@@ -74,7 +84,8 @@ registry.registerPath({
   method: 'put',
   path: '/api/v1/admin/owner-applications/{applicationId}/reject',
   summary: 'Reject Owner Application',
-  description: 'Rejects turf owner partner application with reason notification.',
+  description:
+    'Rejects an owner application and notifies the applicant with the note (3 to 500 characters, required). 409 ALREADY_APPROVED once approved.',
   tags: ['Admin - Owner Applications'],
   security: [{ bearerAuth: [] }],
   request: {
@@ -83,14 +94,9 @@ registry.registerPath({
     }),
     body: {
       content: {
-        'application/x-www-form-urlencoded': {
-          schema: z.object({
-            rejectionReason: z.string().openapi({ example: 'Invalid trade license document.' }),
-          }),
-        },
         'application/json': {
           schema: z.object({
-            rejectionReason: z.string().openapi({ example: 'Invalid trade license document.' }),
+            adminNote: z.string().trim().min(3).max(500).openapi({ example: 'Invalid trade license document.' }),
           }),
         },
       },
@@ -105,13 +111,23 @@ registry.registerPath({
   method: 'put',
   path: '/api/v1/admin/owner-applications/{applicationId}/request-modifications',
   summary: 'Request Application Modification',
-  description: 'Requests applicant to re-upload blurred or invalid documents.',
+  description:
+    'Asks the applicant to fix something (note of 3 to 500 characters, required). 409 ALREADY_APPROVED once approved.',
   tags: ['Admin - Owner Applications'],
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
       applicationId: z.string().openapi({ example: '66a1b2c3d4e5f6a7b8c9d0ea' }),
     }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            adminNote: z.string().trim().min(3).max(500).openapi({ example: 'The NID photo is blurry, please upload it again.' }),
+          }),
+        },
+      },
+    },
   },
   responses: {
     200: { $ref: '#/components/responses/200_OK' },

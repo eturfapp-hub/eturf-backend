@@ -432,19 +432,7 @@ Responses: 200
 
 **Approve Owner Application**
 
-Approves turf owner application and grants TURF_OWNER platform role.
-
-Auth: Bearer token required
-
-Parameters: `applicationId` (path, required)
-
-Responses: 200
-
-### `PUT /admin/owner-applications/{applicationId}/reject`
-
-**Reject Owner Application**
-
-Rejects turf owner partner application with reason notification.
+Approves a turf owner application in one transaction: marks it approved, creates its (pending) venue and promotes the user to owner. 409 ALREADY_APPROVED if it was already approved.
 
 Auth: Bearer token required
 
@@ -453,7 +441,25 @@ Parameters: `applicationId` (path, required)
 Body:
 
 ```
-rejectionReason: string
+adminNote?: string
+```
+
+Responses: 200
+
+### `PUT /admin/owner-applications/{applicationId}/reject`
+
+**Reject Owner Application**
+
+Rejects an owner application and notifies the applicant with the note (3 to 500 characters, required). 409 ALREADY_APPROVED once approved.
+
+Auth: Bearer token required
+
+Parameters: `applicationId` (path, required)
+
+Body:
+
+```
+adminNote: string
 ```
 
 Responses: 200
@@ -462,11 +468,17 @@ Responses: 200
 
 **Request Application Modification**
 
-Requests applicant to re-upload blurred or invalid documents.
+Asks the applicant to fix something (note of 3 to 500 characters, required). 409 ALREADY_APPROVED once approved.
 
 Auth: Bearer token required
 
 Parameters: `applicationId` (path, required)
+
+Body:
+
+```
+adminNote: string
+```
 
 Responses: 200
 
