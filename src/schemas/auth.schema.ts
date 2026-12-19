@@ -3,8 +3,8 @@ import { registry } from '../docs/openapi/registry';
 import { UserSchema } from './user.schema';
 
 // Target App Context — 'owner' enforces existing owner/staff role check
-export const TargetAppSchema = z.enum(['player', 'owner']).optional().openapi({
-  description: "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+export const TargetAppSchema = z.enum(['player', 'owner', 'admin']).optional().openapi({
+  description: "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
   example: 'owner',
 });
 

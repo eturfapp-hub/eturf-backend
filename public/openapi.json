@@ -1798,9 +1798,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   }
                 },
@@ -1823,9 +1824,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   }
                 },
@@ -1880,9 +1882,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   },
                   "deviceId": {
@@ -1938,9 +1941,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   },
                   "deviceId": {
@@ -2019,9 +2023,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   }
                 },
@@ -2048,9 +2053,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   }
                 },
@@ -2107,9 +2113,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   },
                   "deviceId": {
@@ -2164,9 +2171,10 @@
                     "type": "string",
                     "enum": [
                       "player",
-                      "owner"
+                      "owner",
+                      "admin"
                     ],
-                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement.",
+                    "description": "Target application context. If 'owner', enforces existing owner/staff account requirement. If 'admin' (admin panel), only an existing admin gets a code and no account is ever created.",
                     "example": "owner"
                   },
                   "deviceId": {

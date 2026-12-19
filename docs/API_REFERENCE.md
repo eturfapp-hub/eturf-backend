@@ -922,7 +922,7 @@ Body:
 ```
 countryCode?: string
 phoneNumber: string
-targetApp?: "player" | "owner"
+targetApp?: "player" | "owner" | "admin"
 ```
 
 Responses: 200, 400, 429
@@ -941,7 +941,7 @@ Body:
 countryCode?: string
 phoneNumber: string
 otp: string
-targetApp?: "player" | "owner"
+targetApp?: "player" | "owner" | "admin"
 deviceId?: string
 platform?: "ios" | "android" | "web"
 pushToken?: string
@@ -998,7 +998,7 @@ Body:
 
 ```
 email: string
-targetApp?: "player" | "owner"
+targetApp?: "player" | "owner" | "admin"
 ```
 
 Responses: 200, 400, 429, 500
@@ -1016,7 +1016,7 @@ Body:
 ```
 email: string
 otp: string
-targetApp?: "player" | "owner"
+targetApp?: "player" | "owner" | "admin"
 deviceId?: string
 platform?: "ios" | "android" | "web"
 pushToken?: string

@@ -139,6 +139,47 @@ test('an admin token without the second factor is refused with ADMIN_2FA_REQUIRE
   assert.equal(res.body.code, 'ADMIN_2FA_REQUIRED');
 });
 
+// ─── ET-103: admin panel sign-in (targetApp 'admin') ─────────────────────────────
+test("admin panel: an email code is only issued to an existing admin, and the answer is the same either way", async () => {
+  const stranger = `stranger-${Date.now()}@x.test`;
+  const playerEmail = `player-${Date.now()}@x.test`;
+  await col('users').insertOne({ _id: oid(), name: 'P', role: 'player', status: 'active', email: playerEmail, referralCode: String(oid()) });
+  const before = await col('otps').countDocuments({});
+  const a = await request(app).post('/api/v1/auth/send-otp').send({ email: stranger, targetApp: 'admin' });
+  const b = await request(app).post('/api/v1/auth/send-otp').send({ email: playerEmail, targetApp: 'admin' });
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.deepEqual(a.body.data, b.body.data);
+  assert.equal(await col('otps').countDocuments({}), before, 'no code may be created for a non-admin');
+});
+
+test('admin panel: a valid code for a non-admin never signs in and never creates an account', async () => {
+  const email = `nobody-${Date.now()}@x.test`;
+  const code = await otp.issueOtp({ email }, 0);
+  const res = await request(app).post('/api/v1/auth/verify-otp').send({ email, otp: code, targetApp: 'admin' });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.code, 'OTP_INVALID');
+  assert.equal(res.body.data?.token, undefined);
+  assert.equal(await col('users').countDocuments({ email }), 0, 'no player account may be created by the admin panel');
+
+  const playerEmail = `existing-${Date.now()}@x.test`;
+  await col('users').insertOne({ _id: oid(), name: 'P', role: 'player', status: 'active', email: playerEmail, referralCode: String(oid()) });
+  const code2 = await otp.issueOtp({ email: playerEmail }, 0);
+  const res2 = await request(app).post('/api/v1/auth/verify-otp').send({ email: playerEmail, otp: code2, targetApp: 'admin' });
+  assert.equal(res2.status, 400);
+  assert.equal(res2.body.code, 'OTP_INVALID');
+  assert.equal(res2.body.data?.token, undefined);
+});
+
+test('admin panel: a real admin passes the guard and reaches the second-factor step (never a plain session)', async () => {
+  const email = `adm-${Date.now()}@x.test`;
+  await col('users').insertOne({ _id: oid(), name: 'A', role: 'admin', status: 'active', email, referralCode: String(oid()) });
+  const code = await otp.issueOtp({ email }, 0);
+  const res = await request(app).post('/api/v1/auth/verify-otp').send({ email, otp: code, targetApp: 'admin' });
+  assert.notEqual(res.status, 400, 'an admin must not be rejected as OTP_INVALID');
+  assert.equal(res.body.data?.token, undefined, 'a code alone must never yield a session for an admin');
+});
+
 // ─── ET-038: input hardening ─────────────────────────────────────────────────
 test('ET-038: Mongo operator injection in query string or body is rejected (400)', async () => {
   assert.equal((await request(app).get('/api/v1/venues?city[$ne]=x')).status, 400);

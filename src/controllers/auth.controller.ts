@@ -25,13 +25,13 @@ const ALLOWED_OWNER_ROLES = ['owner', 'staff'];
 
 const sendOtpSchema = z.object({
   email: z.string().email(),
-  targetApp: z.enum(['player', 'owner']).optional(),
+  targetApp: z.enum(['player', 'owner', 'admin']).optional(),
 });
 
 const verifyOtpSchema = z.object({
   email: z.string().email(),
   otp: z.string().length(6),
-  targetApp: z.enum(['player', 'owner']).optional(),
+  targetApp: z.enum(['player', 'owner', 'admin']).optional(),
   // Device registration fields
   deviceId: z.string().optional(),
   platform: z.enum(['ios', 'android', 'web']).optional(),
@@ -154,6 +154,16 @@ export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
     }
   }
 
+  // Admin panel: only an existing admin gets a code (same answer either way), so the panel cannot be
+  // used to mail codes to arbitrary addresses or to discover which emails are admins.
+  if (targetApp === 'admin') {
+    const existingUser = await User.findOne({ email: lowercaseEmail }).select('role').lean();
+    if (!existingUser || existingUser.role !== 'admin') {
+      res.json(okResponse);
+      return;
+    }
+  }
+
   const otp = await issueOtp({ email: lowercaseEmail });
   const sent = await emailService.sendVerificationOtp(lowercaseEmail, otp);
   if (!sent && env.NODE_ENV !== 'development') {
@@ -176,6 +186,11 @@ export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {
     if (!existingUser || !ALLOWED_OWNER_ROLES.includes(existingUser.role)) {
       throw new ApiError(403, 'Account not authorized for Owner Portal.');
     }
+  }
+
+  // Admin panel sign-in never creates or signs in a non-admin account; the failure looks like a wrong code.
+  if (body.targetApp === 'admin' && existingUser?.role !== 'admin') {
+    throw new ApiError(400, 'Invalid or expired OTP', [], 'OTP_INVALID');
   }
 
   // Admins never receive a session from a single email/phone code: they must also pass the authenticator step.

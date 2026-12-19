@@ -45,4 +45,4 @@ Signing in as an admin with the email or phone code does not give a session. It 
 ## Known gaps
 - No password or account recovery: losing access to the email address means losing the account.
 - Admin recovery codes do not exist; recovery means an operator re-running `admin:setup`.
-- The admin web app that would host the two-step sign-in screen is not built (ET-061).
+- Admin panel sign-in (ET-103): send the email code with `targetApp: "admin"` on both `/auth/send-otp` and `/auth/verify-otp`. Only an existing admin is sent a code (the answer is identical for anyone else), and verifying never creates an account or a session for a non-admin; it answers the generic `OTP_INVALID`. The admin session lasts 8 hours and has no refresh token. The panel itself is being wired up under ET-103 to ET-124.
